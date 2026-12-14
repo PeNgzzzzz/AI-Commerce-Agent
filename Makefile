@@ -2,13 +2,17 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 export PYTHON_BIN ?= $(PYTHON)
 export HF_HOME ?= $(CURDIR)/backend/.artifacts/huggingface
 export TOKENIZERS_PARALLELISM ?= false
+EVAL_SPLIT ?= dev
+EVAL_DIR ?= backend/.artifacts/eval
+REPORT_DIR ?= $(EVAL_DIR)
+LOCAL_STRATEGIES ?= keyword bm25 bm25-rules dense cross image hybrid filtered rules
 NPM ?= npm
 KAGGLE_MAX_PRODUCTS ?= 1200
 KAGGLE_MAX_PER_ARTICLE ?= 60
 KAGGLE_MIN_ARTICLE_COUNT ?= 20
 KAGGLE_SAMPLE_SEED ?= 42
 
-.PHONY: install-core build-local-indexes
+.PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -40,14 +44,30 @@ rebuild-indexes:
 test:
 	USE_MOCK_OPENAI=true PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
 
-eval:
-	PYTHONPATH=. $(PYTHON) eval/eval_retrieval.py
+eval-data:
+	$(PYTHON) -m eval.build_queries
 
-eval-debug:
-	PYTHONPATH=. $(PYTHON) eval/eval_retrieval.py --debug-query text_running_shoes --debug-query multimodal_running_from_formal --debug-query multimodal_basketball_from_sandal --debug-output eval/results/debug.json
+check-eval-data:
+	$(PYTHON) -m eval.build_queries --check
+
+eval: check-eval-data
+	$(PYTHON) -m eval.eval_retrieval --split $(EVAL_SPLIT) --modes text --strategies keyword bm25 bm25-rules --warmup --output $(EVAL_DIR)/lexical-$(EVAL_SPLIT).json
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes
+
+eval-local: check-eval-data build-local-indexes
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 $(PYTHON) -m eval.eval_retrieval --split $(EVAL_SPLIT) --strategies $(LOCAL_STRATEGIES) --warmup --output $(EVAL_DIR)/local-$(EVAL_SPLIT).json --report $(REPORT_DIR)/local-$(EVAL_SPLIT).md
+
+eval-unseen: build-local-indexes
+	$(PYTHON) -m eval.build_unseen --check
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 $(PYTHON) -m eval.eval_retrieval --queries eval/unseen.jsonl --split $(EVAL_SPLIT) --strategies image hybrid filtered rules --warmup --output $(EVAL_DIR)/unseen-$(EVAL_SPLIT).json --report $(REPORT_DIR)/unseen-$(EVAL_SPLIT).md
+
+eval-legacy: build-local-indexes
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 $(PYTHON) -m eval.eval_retrieval --queries eval/queries.jsonl --strategies rules --warmup --output $(EVAL_DIR)/legacy.json
+
+eval-debug: build-local-indexes
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 $(PYTHON) -m eval.eval_retrieval --queries eval/queries.jsonl --strategies rules --debug-query text_running_shoes --debug-query multimodal_running_from_formal --debug-query multimodal_basketball_from_sandal --debug-output $(EVAL_DIR)/debug.json
 
 backend:
 	$(PYTHON) -m uvicorn backend.main:app --host 0.0.0.0 --port 8000

@@ -1,360 +1,407 @@
+"""Run comparable retrieval experiments. The default needs only the bundled catalog."""
+
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
-import statistics
+import platform
+import sys
 import time
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from PIL import Image
 
-from backend.agent import is_generic_visual_query
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from backend.config import get_settings
-from backend.embeddings import ensure_indexes_loaded, load_catalog, resolve_catalog_image_path
-from backend.retrieval import retrieve_products, retrieve_products_debug
+from backend.embeddings import (
+    ensure_indexes_loaded,
+    load_catalog,
+    resolve_catalog_image_path,
+)
+from backend.retrieval import LEXICAL_STRATEGIES as LEXICAL
+from backend.retrieval import (
+    STRATEGIES,
+    get_lexical_index,
+    retrieve_products_debug,
+)
+from eval.build_queries import BENCHMARK, ROOT, VERSION, render
+from eval.dataset import load_queries, validate_queries
+from eval.metrics import evaluate_query, excluded_id, paired_comparison, summarize
 
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_QUERIES_PATH = REPO_ROOT / "eval" / "queries.jsonl"
 settings = get_settings()
 
-os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-os.environ.setdefault("TRANSFORMERS_NO_ADVISORY_WARNINGS", "1")
-if settings.hf_token:
-    os.environ.setdefault("HF_TOKEN", settings.hf_token)
 
-
-def load_queries(path: Path) -> list[dict]:
-    queries: list[dict] = []
-    with path.open("r", encoding="utf-8") as file:
-        for line in file:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            queries.append(json.loads(line))
-    return queries
-
-
-def build_catalog_index() -> dict[str, dict]:
-    return {str(product["id"]): product for product in load_catalog()}
+def applicable(strategy: str, mode: str) -> bool:
+    if strategy == "image":
+        return mode != "text"
+    if strategy == "cross":
+        return mode == "text"
+    if strategy in LEXICAL or strategy in {"dense", "llm"}:
+        return mode != "image"
+    return True
 
 
 def load_query_image(query: dict, catalog_by_id: dict[str, dict]) -> Image.Image:
-    image_product_id = str(query["image_product_id"])
-    product = catalog_by_id[image_product_id]
-    image_path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
-    if not image_path:
-        raise FileNotFoundError(f"Could not resolve image for product {image_product_id}")
-    with Image.open(image_path) as image:
-        return image.convert("RGB")
+    if "external_image_id" in query:
+        path = settings.images_dir / f"{query['external_image_id']}.jpg"
+    else:
+        product = catalog_by_id[str(query["image_product_id"])]
+        path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
+    if not path or not Path(path).is_file():
+        raise FileNotFoundError(f"Missing image for query {query['id']}")
+    with Image.open(path) as image:
+        rgb = image.convert("RGB")
+    if "pixels_sha256" in query and hashlib.sha256(rgb.tobytes()).hexdigest() != query["pixels_sha256"]:
+        raise ValueError(f"Image pixels changed for {query['id']}")
+    return rgb
 
 
-def run_query(query: dict, top_k: int, catalog_by_id: dict[str, dict]) -> tuple[list[dict], float]:
+def run_query_debug(
+    query: dict,
+    top_k: int,
+    catalog_by_id: dict[str, dict],
+    strategy: str = "default",
+):
+    # No gold categories, constraints, relevance grades or preferences enter the search.
     start = time.perf_counter()
     mode = query["mode"]
-    if mode == "text":
-        products = retrieve_products(
-            query=query["query"],
-            user_profile=None,
-            top_k=top_k,
-            mode="text",
-        )
-    elif mode == "image":
-        image = load_query_image(query, catalog_by_id)
-        products = retrieve_products(
-            image=image,
-            user_profile=None,
-            top_k=top_k,
-            mode="image",
-        )
-    elif mode == "multimodal":
-        text_query = query.get("query", "")
-        image = load_query_image(query, catalog_by_id)
-        products = retrieve_products(
-            query=text_query,
-            image=image,
-            user_profile=None,
-            top_k=top_k,
-            mode="multimodal",
-            generic_visual_query=is_generic_visual_query(text_query),
-        )
-    else:
-        raise ValueError(f"Unsupported mode: {mode}")
-    latency_ms = (time.perf_counter() - start) * 1000
-    return products, latency_ms
+    use_image = mode != "text" and strategy not in LEXICAL and strategy != "dense"
+    image = load_query_image(query, catalog_by_id) if use_image else None
+    payload = retrieve_products_debug(
+        query=query.get("query", ""),
+        image=image,
+        mode=mode,
+        top_k=top_k,
+        exclude_id=excluded_id(query),
+        strategy=strategy,
+    )
+    return payload, (time.perf_counter() - start) * 1000
 
 
-def run_query_debug(query: dict, top_k: int, catalog_by_id: dict[str, dict]) -> tuple[dict, float]:
-    start = time.perf_counter()
-    mode = query["mode"]
-    if mode == "text":
-        payload = retrieve_products_debug(
-            query=query["query"],
-            user_profile=None,
-            top_k=top_k,
-            mode="text",
-        )
-    elif mode == "image":
-        image = load_query_image(query, catalog_by_id)
-        payload = retrieve_products_debug(
-            image=image,
-            user_profile=None,
-            top_k=top_k,
-            mode="image",
-        )
-    elif mode == "multimodal":
-        text_query = query.get("query", "")
-        image = load_query_image(query, catalog_by_id)
-        payload = retrieve_products_debug(
-            query=text_query,
-            image=image,
-            user_profile=None,
-            top_k=top_k,
-            mode="multimodal",
-            generic_visual_query=is_generic_visual_query(text_query),
-        )
-    else:
-        raise ValueError(f"Unsupported mode: {mode}")
-    latency_ms = (time.perf_counter() - start) * 1000
-    return payload, latency_ms
-
-
-def product_text(product: dict) -> str:
-    return " ".join(
-        [
-            product.get("name", ""),
-            product.get("brand", ""),
-            product.get("category", ""),
-            product.get("subcategory", ""),
-            product.get("description", ""),
-            product.get("visual_description", ""),
-            " ".join(product.get("features", [])),
-            " ".join(product.get("tags", [])),
-            " ".join(product.get("use_cases", [])),
-        ]
-    ).lower()
-
-
-def reciprocal_rank(results: list[dict], positive_ids: set[str]) -> float:
-    if not positive_ids:
-        return 0.0
-    for rank, product in enumerate(results, start=1):
-        if str(product["id"]) in positive_ids:
-            return 1.0 / rank
-    return 0.0
-
-
-def evaluate_query(query: dict, results: list[dict], latency_ms: float) -> dict:
-    result_ids = [str(product["id"]) for product in results]
-    top_result = results[0] if results else None
-    positive_ids = {str(product_id) for product_id in query.get("positive_product_ids", [])}
-    expected_categories = set(query.get("expected_categories", []))
-    expected_subcategories = set(query.get("expected_subcategories", []))
-    expected_keywords = [keyword.lower() for keyword in query.get("expected_keywords", [])]
-
-    strict_hit_at_3 = int(any(product_id in positive_ids for product_id in result_ids[:3])) if positive_ids else 0
-    strict_hit_at_5 = int(any(product_id in positive_ids for product_id in result_ids[:5])) if positive_ids else 0
-    strict_mrr = reciprocal_rank(results, positive_ids)
-
-    semantic_category_hit = int(
-        any(product.get("category") in expected_categories for product in results[:3])
-    ) if expected_categories else 0
-    semantic_subcategory_hit = int(
-        any(product.get("subcategory") in expected_subcategories for product in results[:3])
-    ) if expected_subcategories else 0
-    semantic_keyword_hit = int(
-        any(
-            any(keyword in product_text(product) for keyword in expected_keywords)
-            for product in results[:3]
-        )
-    ) if expected_keywords else 0
+def _compact_debug(query, strategy, payload, latency_ms):
+    def compact(p):
+        return {key: p.get(key) for key in ("id", "name", "category", "subcategory", "match_debug")}
 
     return {
         "id": query["id"],
         "mode": query["mode"],
         "query": query.get("query", ""),
-        "latency_ms": round(latency_ms, 2),
-        "top_result_id": str(top_result["id"]) if top_result else None,
-        "top_result_name": top_result["name"] if top_result else None,
-        "top_result_subcategory": top_result.get("subcategory") if top_result else None,
-        "strict_hit_at_3": strict_hit_at_3,
-        "strict_hit_at_5": strict_hit_at_5,
-        "strict_mrr": round(strict_mrr, 4),
-        "semantic_category_hit_at_3": semantic_category_hit,
-        "semantic_subcategory_hit_at_3": semantic_subcategory_hit,
-        "semantic_keyword_hit_at_3": semantic_keyword_hit,
-        "result_ids": result_ids,
+        "strategy": strategy,
+        "latency_ms": round(latency_ms, 3),
+        **{
+            key: [compact(p) for p in payload[key]]
+            for key in (
+                "candidate_pool",
+                "heuristic_reranked",
+                "llm_reranked",
+                "final_results",
+            )
+            if key in payload
+        },
     }
 
 
-def summarize(rows: list[dict]) -> dict:
-    def avg(key: str) -> float:
-        return round(statistics.mean(row[key] for row in rows), 4) if rows else 0.0
-
-    summary = {
-        "query_count": len(rows),
-        "strict_hit_at_3": avg("strict_hit_at_3"),
-        "strict_hit_at_5": avg("strict_hit_at_5"),
-        "strict_mrr": avg("strict_mrr"),
-        "semantic_category_hit_at_3": avg("semantic_category_hit_at_3"),
-        "semantic_subcategory_hit_at_3": avg("semantic_subcategory_hit_at_3"),
-        "semantic_keyword_hit_at_3": avg("semantic_keyword_hit_at_3"),
-        "avg_latency_ms": round(statistics.mean(row["latency_ms"] for row in rows), 2) if rows else 0.0,
-    }
-
-    by_mode: dict[str, dict] = {}
-    for mode in sorted({row["mode"] for row in rows}):
-        mode_rows = [row for row in rows if row["mode"] == mode]
-        by_mode[mode] = {
-            "query_count": len(mode_rows),
-            "strict_hit_at_3": round(statistics.mean(row["strict_hit_at_3"] for row in mode_rows), 4),
-            "strict_hit_at_5": round(statistics.mean(row["strict_hit_at_5"] for row in mode_rows), 4),
-            "strict_mrr": round(statistics.mean(row["strict_mrr"] for row in mode_rows), 4),
-            "semantic_category_hit_at_3": round(statistics.mean(row["semantic_category_hit_at_3"] for row in mode_rows), 4),
-            "semantic_subcategory_hit_at_3": round(statistics.mean(row["semantic_subcategory_hit_at_3"] for row in mode_rows), 4),
-            "semantic_keyword_hit_at_3": round(statistics.mean(row["semantic_keyword_hit_at_3"] for row in mode_rows), 4),
-            "avg_latency_ms": round(statistics.mean(row["latency_ms"] for row in mode_rows), 2),
-        }
-    summary["by_mode"] = by_mode
-    return summary
-
-
-def print_summary(summary: dict, rows: list[dict]) -> None:
-    print("Retrieval Evaluation Summary")
-    print("==========================")
-    print(f"Queries: {summary['query_count']}")
-    print(f"Strict Hit@3: {summary['strict_hit_at_3']:.3f}")
-    print(f"Strict Hit@5: {summary['strict_hit_at_5']:.3f}")
-    print(f"Strict MRR: {summary['strict_mrr']:.3f}")
-    print(f"Semantic Category Hit@3: {summary['semantic_category_hit_at_3']:.3f}")
-    print(f"Semantic Subcategory Hit@3: {summary['semantic_subcategory_hit_at_3']:.3f}")
-    print(f"Semantic Keyword Hit@3: {summary['semantic_keyword_hit_at_3']:.3f}")
-    print(f"Average Latency (ms): {summary['avg_latency_ms']:.2f}")
-    print()
-    print("By Mode")
-    print("-------")
-    for mode, mode_summary in summary["by_mode"].items():
-        print(
-            f"{mode:10} queries={mode_summary['query_count']:>2} "
-            f"strict_hit@3={mode_summary['strict_hit_at_3']:.3f} "
-            f"strict_mrr={mode_summary['strict_mrr']:.3f} "
-            f"semantic_subcategory@3={mode_summary['semantic_subcategory_hit_at_3']:.3f} "
-            f"latency_ms={mode_summary['avg_latency_ms']:.2f}"
+def evaluate(queries, catalog, top_k, strategy, debug_ids, warmup=False):
+    selected = [q for q in queries if applicable(strategy, q["mode"])]
+    if not selected:
+        raise ValueError(f"No applicable inputs for {strategy} in the selected modes")
+    rows, debug = [], []
+    warmed = set()
+    for query in selected:
+        if warmup and query["mode"] not in warmed:
+            run_query_debug(query, top_k, catalog, strategy)
+            warmed.add(query["mode"])
+        payload, latency_ms = run_query_debug(query, top_k, catalog, strategy)
+        rows.append(
+            evaluate_query(
+                query,
+                payload["final_results"],
+                latency_ms,
+                top_k,
+                candidate_pool=payload["candidate_pool"],
+            )
         )
-    print()
-    print("Per Query")
-    print("---------")
-    for row in rows:
-        print(
-            f"{row['id']:28} mode={row['mode']:10} "
-            f"top1={row['top_result_subcategory'] or '-':15} "
-            f"strict_hit@3={row['strict_hit_at_3']} "
-            f"strict_mrr={row['strict_mrr']:.3f} "
-            f"semantic_subcat@3={row['semantic_subcategory_hit_at_3']} "
-            f"latency_ms={row['latency_ms']:.2f}"
-        )
-
-
-def _compact_product(product: dict) -> dict:
-    return {
-        "id": str(product.get("id")),
-        "name": product.get("name"),
-        "category": product.get("category"),
-        "subcategory": product.get("subcategory"),
-        "match_debug": product.get("match_debug", {}),
-    }
-
-
-def build_debug_dump(
-    queries: list[dict],
-    query_ids: set[str],
-    top_k: int,
-    catalog_by_id: dict[str, dict],
-) -> list[dict]:
-    dumps: list[dict] = []
-    for query in queries:
-        if query["id"] not in query_ids:
-            continue
-        payload, latency_ms = run_query_debug(query, top_k=top_k, catalog_by_id=catalog_by_id)
-        dumps.append(
-            {
-                "id": query["id"],
-                "mode": query["mode"],
-                "query": query.get("query", ""),
-                "latency_ms": round(latency_ms, 2),
-                "candidate_pool": [_compact_product(product) for product in payload["candidate_pool"]],
-                "heuristic_reranked": [_compact_product(product) for product in payload["heuristic_reranked"]],
-                "llm_reranked": [_compact_product(product) for product in payload["llm_reranked"]],
-                "final_results": [_compact_product(product) for product in payload["final_results"]],
-            }
-        )
-    return dumps
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate retrieval quality for the AI Commerce Agent.")
-    parser.add_argument("--queries", type=Path, default=DEFAULT_QUERIES_PATH, help="Path to a JSONL query set.")
-    parser.add_argument("--top-k", type=int, default=5, help="Number of retrieval results to score per query.")
-    parser.add_argument("--output", type=Path, default=None, help="Optional path to save full JSON results.")
-    parser.add_argument(
-        "--debug-query",
-        action="append",
-        default=[],
-        help="Query id to dump candidate pool and rerank stages for. Can be passed multiple times.",
-    )
-    parser.add_argument(
-        "--debug-output",
-        type=Path,
-        default=None,
-        help="Optional path to save rerank debug dumps as JSON.",
-    )
-    args = parser.parse_args()
-
-    ensure_indexes_loaded(force_rebuild=False)
-    catalog_by_id = build_catalog_index()
-    queries = load_queries(args.queries)
-
-    rows: list[dict] = []
-    for query in queries:
-        results, latency_ms = run_query(query, top_k=args.top_k, catalog_by_id=catalog_by_id)
-        rows.append(evaluate_query(query, results, latency_ms))
-
+        if query["id"] in debug_ids:
+            debug.append(_compact_debug(query, strategy, payload, latency_ms))
     summary = summarize(rows)
-    print_summary(summary, rows)
+    if strategy == "llm":
+        attempted = sum(len(row["result_ids"]) > 1 for row in rows)
+        summary["llm_attempt_count"] = attempted
+        if attempted != summary["llm_applied_count"]:
+            print(
+                f"WARNING: {attempted - summary['llm_applied_count']} LLM calls fell back to rules.",
+                file=sys.stderr,
+            )
+    return {"summary": summary, "rows": rows, "debug_dumps": debug}
 
-    debug_dumps = []
-    if args.debug_query:
-        debug_dumps = build_debug_dump(
-            queries=queries,
-            query_ids=set(args.debug_query),
-            top_k=args.top_k,
-            catalog_by_id=catalog_by_id,
+
+def _format(value) -> str:
+    return "—" if value is None else f"{value:.4f}"
+
+
+def table(runs: dict, top_k: int) -> str:
+    lines = [
+        f"| Mode | Strategy | Ranked | Hit@3 | MRR@{top_k} | Recall@{top_k} | nDCG@5 | Constraints@3 | Exact@1 | Empty | P50 ms | P95 ms |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for mode in ("text", "image", "multimodal"):
+        for name, run in runs.items():
+            summary = run["summary"]["by_mode"].get(mode)
+            if not summary:
+                continue
+            values = [
+                _format(summary[key])
+                for key in (
+                    "strict_hit_at_3",
+                    "strict_mrr",
+                    "recall_at_k",
+                    "ndcg_at_5",
+                    "constraint_satisfaction_at_3",
+                    "exact_hit_at_1",
+                    "no_match_accuracy",
+                    "p50_latency_ms",
+                    "p95_latency_ms",
+                )
+            ]
+            n = summary["denominators"]["strict_hit_at_3"]
+            lines.append("| " + " | ".join([mode, name, str(n), *values]) + " |")
+    return "\n".join(lines)
+
+
+def comparisons(runs: dict) -> dict:
+    return {
+        f"{before} → {after}": paired_comparison(runs[before]["rows"], runs[after]["rows"])
+        for before, after in (
+            ("bm25", "bm25-rules"),
+            ("hybrid", "filtered"),
+            ("filtered", "rules"),
+            ("hybrid", "rules"),
+            ("rules", "llm"),
         )
-        print()
-        print("Debug Dumps")
-        print("-----------")
-        for dump in debug_dumps:
-            print(f"{dump['id']} ({dump['mode']})")
-            print(f"  candidate_pool: {[item['subcategory'] + ':' + item['id'] for item in dump['candidate_pool'][:5]]}")
-            print(f"  heuristic:      {[item['subcategory'] + ':' + item['id'] for item in dump['heuristic_reranked'][:5]]}")
-            print(f"  llm:            {[item['subcategory'] + ':' + item['id'] for item in dump['llm_reranked'][:5]]}")
-            print(f"  final:          {[item['subcategory'] + ':' + item['id'] for item in dump['final_results'][:5]]}")
+        if before in runs and after in runs
+    }
 
+
+def comparison_table(pairs: dict) -> str:
+    if not pairs:
+        return ""
+    lines = [
+        "## Paired nDCG@5 changes",
+        "",
+        "| Transition | Mode | Queries | Wins / ties / losses | Mean change | 95% bootstrap interval |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for transition, modes in pairs.items():
+        for mode, row in modes.items():
+            interval = row["bootstrap_95"]
+            bounds = f"[{interval[0]:.4f}, {interval[1]:.4f}]" if interval else "—"
+            lines.append(
+                f"| {transition} | {mode} | {row['pairs']} | {row['wins']} / {row['ties']} / "
+                f"{row['losses']} | {row['ndcg_at_5_delta']:+.4f} | {bounds} |"
+            )
+    return "\n".join(lines)
+
+
+def task_table(run: dict) -> str:
+    lines = [
+        "## Rules by task",
+        "",
+        "| Task | Cases | Hit@3 | Recall@K | nDCG@5 | Constraints@3 | Hard negative@3 ↓ |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for task, row in run["summary"]["by_task"].items():
+        if row["ndcg_at_5"] is None:
+            continue
+        values = [
+            _format(row[key])
+            for key in (
+                "strict_hit_at_3",
+                "recall_at_k",
+                "ndcg_at_5",
+                "constraint_satisfaction_at_3",
+                "hard_negative_hit_at_3",
+            )
+        ]
+        lines.append("| " + " | ".join([task, str(row["query_count"]), *values]) + " |")
+    return "\n".join(lines)
+
+
+def candidate_table(run: dict) -> str:
+    lines = [
+        "## Candidate coverage and ranking errors for rules",
+        "",
+        "| Mode | Ranked | Pool hit | Pool recall | Ideal pool nDCG@5 | Actual nDCG@5 | No positive in pool | Positive outside top 3 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for mode, row in run["summary"]["by_mode"].items():
+        n = row["denominators"]["candidate_hit"]
+        if not n:
+            continue
+        values = [
+            _format(row[key])
+            for key in ("candidate_hit", "candidate_recall", "candidate_ndcg_ceiling_at_5", "ndcg_at_5")
+        ]
+        errors = row["miss_counts_at_3"]
+        fields = [mode, str(n), *values, str(errors["candidate"]), str(errors["ranking"])]
+        lines.append("| " + " | ".join(fields) + " |")
+    lines.extend(
+        [
+            "",
+            (
+                "The pool is captured after filtering and before reranking. "
+                "The last two columns partition Hit@3 misses. The ideal ordering uses labels only for diagnosis."
+            ),
+        ]
+    )
+    return "\n".join(lines)
+
+
+def source_hash() -> str:
+    code = hashlib.sha256()
+    for folder in (ROOT / "backend", ROOT / "eval"):
+        for path in sorted(folder.glob("*.py")):
+            code.update(path.read_bytes())
+    return code.hexdigest()
+
+
+def metadata(args, selected: list[dict]) -> dict:
+    packages = {}
+    for name in ("numpy", "Pillow", "faiss-cpu", "transformers", "torch", "openai"):
+        try:
+            packages[name] = version(name)
+        except PackageNotFoundError:
+            pass
+    lexical_only = set(args.strategies) <= LEXICAL
+    return {
+        "suite": VERSION if args.queries.resolve() == BENCHMARK else args.queries.name,
+        "query_count": len(selected),
+        "splits": sorted({q.get("split", "legacy") for q in selected}),
+        "modes": sorted({q["mode"] for q in selected}),
+        "top_k": args.top_k,
+        "warmup": args.warmup,
+        "strategies": args.strategies,
+        "candidate_pool": max(settings.rerank_candidate_pool_size, args.top_k, 6),
+        "catalog_sha256": hashlib.sha256(settings.catalog_path.read_bytes()).hexdigest(),
+        "suite_sha256": hashlib.sha256(args.queries.read_bytes()).hexdigest(),
+        "code_sha256": source_hash(),
+        "packages": packages,
+        "python": platform.python_version(),
+        "platform": f"{platform.system()} {platform.machine()}",
+        "engine": None if lexical_only else settings.vector_engine,
+        "text_model": None
+        if lexical_only
+        else (settings.clip_model_name if settings.clip_text_enabled else settings.text_embedding_model),
+        "clip_model": None if lexical_only else settings.clip_model_name,
+        "llm_model": settings.llm_rerank_model if "llm" in args.strategies else None,
+    }
+
+
+def save(path: Path, content: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content.rstrip() + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--queries", type=Path, default=BENCHMARK)
+    parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
+    parser.add_argument("--modes", nargs="+", choices=["text", "image", "multimodal"])
+    parser.add_argument("--strategies", nargs="+", choices=sorted(STRATEGIES), default=["bm25-rules"])
+    parser.add_argument("--top-k", type=int, default=20)
+    parser.add_argument("--warmup", action="store_true", help="One unscored request per mode and strategy.")
+    parser.add_argument("--output", type=Path, help="JSON with configuration, per-query rows and summaries.")
+    parser.add_argument("--report", type=Path, help="Compact Markdown comparison.")
+    parser.add_argument("--debug-query", action="append", default=[])
+    parser.add_argument("--debug-output", type=Path)
+    args = parser.parse_args()
+    if args.top_k < 5:
+        parser.error("--top-k must be at least 5 to compute Hit@5 and nDCG@5")
+    if len(set(args.strategies)) != len(args.strategies):
+        parser.error("Specify each strategy only once")
+    if args.queries.resolve() == BENCHMARK and args.queries.read_text(encoding="utf-8") != render(
+        settings.catalog_path
+    ):
+        parser.error("Bundled benchmark differs from the catalog. Run make check-eval-data or use --queries.")
+    products = load_catalog()
+    catalog = {str(p["id"]): p for p in products}
+    if len(catalog) != len(products):
+        parser.error("Duplicate product IDs")
+    queries = load_queries(args.queries)
+    validate_queries(queries, catalog)
+    modes = args.modes or (["text"] if set(args.strategies) <= LEXICAL else ["text", "image", "multimodal"])
+    selected = [
+        q
+        for q in queries
+        if q["mode"] in modes and (args.split == "all" or q.get("split", args.split) == args.split)
+    ]
+    if not selected:
+        parser.error("No queries selected")
+    if any(not any(applicable(strategy, q["mode"]) for q in selected) for strategy in args.strategies):
+        parser.error("One or more strategies cannot run on the selected modes")
+    debug_ids = set(args.debug_query)
+    if debug_ids - {q["id"] for q in selected}:
+        parser.error("Debug query not in selected suite, split and modes")
+    if "cross" in args.strategies and not settings.clip_text_enabled:
+        parser.error("The cross baseline requires local CLIP (USE_MOCK_OPENAI=true).")
+    if "llm" in args.strategies and (settings.use_mock_openai or not settings.openai_api_key):
+        parser.error("LLM experiments require live OpenAI and a key. Use 'rules' for the local model.")
+    if not set(args.strategies) <= LEXICAL:
+        if (
+            not settings.clip_text_enabled
+            and not settings.openai_api_key
+            and set(args.strategies) != {"image"}
+        ):
+            parser.error("Run make eval-local for CLIP or configure OpenAI explicitly.")
+        # Evaluating a changed catalog should never trigger a paid index rebuild.
+        ensure_indexes_loaded(allow_build=False)
+    get_lexical_index()
+    meta = metadata(args, selected)
+    runs = {}
+    for strategy in args.strategies:
+        print(f"Running {strategy} ...", file=sys.stderr, flush=True)
+        runs[strategy] = evaluate(selected, catalog, args.top_k, strategy, debug_ids, args.warmup)
+    pairs = comparisons(runs)
+    comparison = table(runs, args.top_k)
+    print(comparison)
+    dumps = [d for run in runs.values() for d in run["debug_dumps"]]
     if args.output:
-        payload = {
-            "queries_path": str(args.queries),
-            "top_k": args.top_k,
-            "summary": summary,
-            "rows": rows,
-            "debug_dumps": debug_dumps,
-        }
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        payload = {"metadata": meta, "runs": runs, "comparisons": pairs}
+        if len(runs) == 1:
+            # Keep original single-run JSON consumers working.
+            payload = {"metadata": meta, "top_k": args.top_k, **next(iter(runs.values()))}
+        save(args.output, json.dumps(payload, indent=2, ensure_ascii=False))
     if args.debug_output:
-        args.debug_output.parent.mkdir(parents=True, exist_ok=True)
-        args.debug_output.write_text(json.dumps(debug_dumps, indent=2), encoding="utf-8")
+        save(args.debug_output, json.dumps(dumps, indent=2, ensure_ascii=False))
+    for d in dumps:
+        print(d["id"], d["strategy"], [p["id"] for p in d["final_results"][:5]])
+    if args.report:
+        methodology = os.path.relpath(ROOT / "docs/results.md", args.report.parent)
+        packages = ", ".join(f"{k} {v}" for k, v in meta["packages"].items())
+        report = (
+            "# Retrieval benchmark\n\n"
+            f"Suite `{meta['suite']}` · {', '.join(meta['splits'])} · {len(selected)} selected queries · "
+            f"{len(products)} products · {meta['platform']} · Python {meta['python']}\n\n"
+            f"Text model `{meta['text_model'] or 'none'}` · Image model `{meta['clip_model'] or 'none'}` · "
+            f"Vector engine `{meta['engine'] or 'none'}` · Candidate pool {meta['candidate_pool']} · "
+            f"Warmup {'on' if meta['warmup'] else 'off'}\n\n"
+            f"{comparison}\n\n"
+            f"{comparison_table(pairs)}\n\n"
+            f"{task_table(runs['rules']) if 'rules' in runs else ''}\n\n"
+            f"{candidate_table(runs['rules']) if 'rules' in runs else ''}\n\n"
+            "Ranked counts exclude exact identification and no-match diagnostics. "
+            "Only compare rows within the same mode. Timings measure retrieval, including query encoding, "
+            f"on this machine. See [methodology]({methodology}).\n\n"
+            f"- Versions · {packages}\n"
+            f"- Catalog SHA-256 `{meta['catalog_sha256']}`\n"
+            f"- Suite SHA-256 `{meta['suite_sha256']}`\n"
+            f"- Python source SHA-256 `{meta['code_sha256']}`\n"
+        )
+        save(args.report, report)
 
 
 if __name__ == "__main__":

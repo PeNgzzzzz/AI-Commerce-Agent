@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .config import get_settings
 from .constraints import Constraints
 from .dialogue import Conversation
-from .shopping_language import Request
+from .shopping_language import Request, confirmation_reply
 
 settings = get_settings()
 
@@ -46,17 +47,32 @@ class ConversationReply(Arguments):
 
 class Question(Arguments):
     field: Literal[
-        "product", "budget", "color", "brand", "compare", "details", "similar", "cheaper", "priority"
+        "product",
+        "budget",
+        "color",
+        "brand",
+        "compare",
+        "details",
+        "similar",
+        "cheaper",
+        "priority",
+        "photo",
     ]
 
 
 TOOLS = {
     "search_products": (Terms, "Start a new catalog search. Supply concise English product terms."),
-    "refine_search": (Terms, "Change the current search. Supply only the latest shopping terms in English."),
+    "refine_search": (
+        Terms,
+        "Change the current search. Supply only the latest shopping terms in English.",
+    ),
     "find_cheaper": (Selection, "Search below the price of one visible item. Keep the other filters."),
     "find_similar": (Selection, "Search by the photo of one visible item. Exclude that item."),
     "get_product_details": (Selection, "Inspect one item in the current list by its 1-based position."),
-    "compare_products": (Comparison, "Compare two or three distinct 1-based positions in the current list."),
+    "compare_products": (
+        Comparison,
+        "Compare two or three distinct 1-based positions in the current list.",
+    ),
     "choose_product": (
         Decision,
         "Pick from the compared items or shortlist using the shopper's explicit priority. If unclear ask for priority.",
@@ -78,6 +94,24 @@ REFERENCE_TOOLS = {
     "cheaper": "find_cheaper",
     "similar": "find_similar",
 }
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    name: str
+    arguments: str
+    call_id: str
+
+
+@dataclass(frozen=True)
+class Planner:
+    name: str
+    propose: Callable[[list[dict], list[dict]], ToolCall]
+    fallback: bool = True
+
+
+class PlanRejected(Exception):
+    """A model call failed validation and the caller disabled local recovery."""
 
 
 @dataclass(frozen=True)
@@ -116,9 +150,12 @@ def selection(which: str, request: Request, state: Conversation) -> Action:
 
 def decision(request: Request, state: Conversation) -> Action | None:
     text = request.text
-    price = re.search(r"\b(?:lowest price|price first|least expensive|pick the cheapest)\b", text)
+    price = re.search(
+        r"\b(?:lowest price|price (?:comes )?first|least expensive|(?:pick|choose) (?:the )?cheapest)\b",
+        text,
+    )
     rating = re.search(
-        r"\b(?:(?:best|top|highest)[ -](?:rated|rating|reviews)|most stars|rating first)\b", text
+        r"\b(?:(?:best|top|highest)[ -](?:rated|rating|reviews)|most stars|rating (?:comes )?first)\b", text
     )
     if state.pending == "priority":
         price = price or re.search(r"\b(?:price|cost|cheapest|cheaper|cheap)\b", text)
@@ -127,6 +164,8 @@ def decision(request: Request, state: Conversation) -> Action | None:
         r"\b(?:help me (?:choose|decide)|pick one|which (?:one )?(?:should i|is (?:best|better)|do you recommend)|choose for me)\b",
         text,
     )
+    if pick or state.pending == "priority":
+        price = price or re.search(r"\b(?:spend less|save money|less expensive|cheaper|cheapest)\b", text)
     if not (price or rating or pick):
         return None
     if not state.visible:
@@ -157,27 +196,59 @@ def local_action(request: Request, state: Conversation, *, after_search: bool = 
         return Action("read_only", {})
     if text in {"reset", "start over", "new search", "clear search"}:
         return Action("start_over", {})
+    relaxing = (state.pending or "").startswith("relax_")
+    has_edits = bool(changes != Constraints() or request.clear)
+    if relaxing or request.clear:
+        answer = confirmation_reply(request.raw)
+        if answer == "decline" and (request.clear or not has_edits):
+            return Action("decline", {})
+        if relaxing:
+            if answer == "accept":
+                return Action("accept_relaxation", {})
+            # A non-answer must never become a fresh unconstrained search. Explicit
+            # slot edits, a new article or a deliberate new search may still proceed.
+            if (answer == "uncertain" and request.clear) or (
+                not has_edits and not text.startswith("new search")
+            ):
+                return Action("ask_clarification", {"field": state.pending})
     if not text:
         return ask("product")
     if text in {"yes", "yes please", "sure", "ok", "okay", "no", "no thanks", "no thank you"}:
-        if (state.pending or "").startswith("relax_"):
-            return Action("decline" if text.startswith("no") else "accept_relaxation", {})
         return Action.checked("help")
     if re.fullmatch(r"(?:hi|hello|hey|help|thank you|thanks|what can you do|how does this work)", text):
         return Action.checked("help")
     if re.fullmatch(
-        r"(?:show (?:me )?|see |are there )?(?:some |any )?(?:more|more options|next|next page|more results|others|other options)",
+        r"(?:please )?(?:show (?:me )?|see |are there )?(?:some |any )?"
+        r"(?:more|more options|next|next page|more results|others|other options)(?:,? please)?",
         text,
     ):
         return Action.checked("show_more") if state.search else ask("product")
 
-    has_edits = bool(changes != Constraints() or request.clear)
     if not has_edits and (choice := decision(request, state)):
         return choice
     if request.compare and not has_edits:
         return selection("compare", request, state)
+    if not request.refs:
+        has_photo = state.search is not None and state.search.image_embedding is not None
+        if re.search(r"\b(?:photo|picture|image)\b", text):
+            if not has_photo or state.search.exclude_id is not None:
+                return ask("photo")
+            return Action.checked("refine_search", query=request.query or text)
+        # A modifier after an upload edits that photo. An explicit item or
+        # a pronoun pointing at the shortlist still goes through selection().
+        if (
+            has_photo
+            and has_edits
+            and not changes.subcategories
+            and not state.focus
+            and re.search(r"\b(?:similar|alternatives?)\b", text)
+            and not re.search(r"\b(?:it|that|one of|these|them|options?)\b", text)
+        ):
+            return Action.checked("refine_search", query=request.query or text)
     if request.refs or not changes.subcategories:
-        if re.search(r"\b(?:similar|alternatives?|like (?:it|that|#\d+|the (?:first|second|third)))\b", text):
+        if re.search(
+            r"\b(?:similar|alternatives?|like (?:it|that|#\d+|the (?:first|second|third)))\b", text
+        ):
             return selection("similar", request, state)
         if re.search(
             r"\b(?:cheaper|too expensive|less expensive|lower priced|lower price|more affordable)\b", text
@@ -194,7 +265,9 @@ def local_action(request: Request, state: Conversation, *, after_search: bool = 
         return selection("details", request, state)
     if not has_edits and (
         request.refs
-        or re.search(r"\b(?:details?|material|tell me about|how much|its price|what price|in stock)\b", text)
+        or re.search(
+            r"\b(?:details?|material|tell me about|how much|its price|what price|in stock)\b", text
+        )
     ):
         return selection("details", request, state)
     if (
@@ -286,29 +359,39 @@ def model_messages(state: Conversation, request: Request) -> list[dict]:
     ]
 
 
-def model_action(
-    client, messages: list[dict], state: Conversation, *, after_search: bool
-) -> tuple[Action, dict]:
-    """Parse one native function call, rejecting invalid arguments before any tool executes."""
-    allowed = FOLLOW_UP if after_search else set(TOOLS) - {"finish"}
-    response = client.chat.completions.create(
+def openai_completion(client, messages: list[dict], tools: list[dict]):
+    return client.with_options(max_retries=0).chat.completions.create(
         model=settings.chat_model,
         messages=list(messages),
-        tools=[_schema(name) for name in sorted(allowed)],
+        tools=tools,
         tool_choice="required",
         parallel_tool_calls=False,
         store=False,
         timeout=settings.agent_timeout_seconds,
     )
+
+
+def openai_call(response) -> ToolCall:
     calls = response.choices[0].message.tool_calls
     if not calls or len(calls) != 1:
         raise ValueError("Expected exactly one tool call")
     call = calls[0]
-    name = call.function.name
-    if call.type != "function" or name not in allowed or not isinstance(call.id, str) or not call.id:
+    if call.type != "function":
+        raise ValueError("Expected a function call")
+    return ToolCall(call.function.name, call.function.arguments, call.id)
+
+
+def model_action(
+    planner: Planner, messages: list[dict], state: Conversation, *, after_search: bool
+) -> tuple[Action, dict]:
+    """Validate a single proposal before any provider can trigger a shopping tool."""
+    allowed = FOLLOW_UP if after_search else set(TOOLS) - {"finish"}
+    call = planner.propose(list(messages), [_schema(name) for name in sorted(allowed)])
+    name = call.name
+    if name not in allowed or not isinstance(call.call_id, str) or not call.call_id:
         raise ValueError("Unexpected tool")
     schema = TOOLS[name][0]
-    args = schema.model_validate_json(call.function.arguments).model_dump()
+    args = schema.model_validate_json(call.arguments).model_dump()
     refs = args.get("positions", [args["position"]] if "position" in args else [])
     if any(p > len(state.visible) for p in refs) or len(refs) != len(set(refs)):
         raise ValueError("Invalid result position")
@@ -322,7 +405,7 @@ def model_action(
         "role": "assistant",
         "tool_calls": [
             {
-                "id": call.id,
+                "id": call.call_id,
                 "type": "function",
                 "function": {"name": name, "arguments": json.dumps(args)},
             }
@@ -335,9 +418,16 @@ def validate_plan(action: Action, local: Action, request: Request, state: Conver
     """A planner may interpret free text, but cannot change an explicit selection or clear filters."""
     if action == local:
         return
+    if (
+        local.name == "finish"
+        and action.name in {"compare_products", "get_product_details"}
+        and not request.refs
+    ):
+        # Unrequested selections change the meaning of the shopper's next "it" or "pick one".
+        raise ValueError("Unexpected selection after search")
     if local.name in REFERENCE_TOOLS.values() or local.name in {"choose_product", "show_more"}:
         raise ValueError("Changed selection")
-    if action.name == "choose_product" or local.args.get("field") == "priority":
+    if action.name == "choose_product" or local.args.get("field") in {"priority", "photo"}:
         raise ValueError("Missing or changed decision criterion")
     if local.name == "ask_clarification" and (request.refs or local.args["field"] in REFERENCE_TOOLS):
         raise ValueError("Unresolved selection")
@@ -349,9 +439,19 @@ def validate_plan(action: Action, local: Action, request: Request, state: Conver
         raise ValueError("Unexpected conversation reply")
     if (
         local.name in {"refine_search", "search_products"}
-        and (request.changes != Constraints() or request.clear or request.carry or request.compare)
+        and (
+            request.changes != Constraints()
+            or request.clear
+            or request.carry
+            or request.compare
+            or (local.name == "refine_search" and state.search and state.search.image_embedding is not None)
+        )
         and action.name != local.name
     ):
         raise ValueError("Changed explicit filters")
-    if local.name == "refine_search" and action.name == "search_products" and state.filters != Constraints():
+    if (
+        local.name == "refine_search"
+        and action.name == "search_products"
+        and state.filters != Constraints()
+    ):
         raise ValueError("Unexpected filter reset")

@@ -61,10 +61,11 @@ def main():
             expect(submit).to_be_visible()
             return reply.value.json()
 
-        first = send("black backpacks in stock under $80 excluding Adidas", "/chat")
+        first = send("black backpacks in stock under $80 excluding Adidas, not a handbag", "/chat")
         assert first.headers["x-request-id"] and "app;dur=" in first.headers["server-timing"]
         session = first.request.headers["x-session-id"]
         assert session and {p["id"] for p in first.json()["products"]} == {"9490", "18162"}
+        expect(page.get_by_text("Exclude handbags", exact=True)).to_be_visible()
         expect(similar).to_have_count(2)
         backpack = page.get_by_role("img", name="Puma Unisex Apex Black Backpack")
         expect(backpack).to_be_visible()
@@ -116,6 +117,13 @@ def main():
         assert not cheaper["agent"]["filters"]["max_inclusive"]
         empty = send("under $1", "/chat").json()
         assert not empty["products"] and empty["agent"]["pending"] == "relax_budget"
+        uncertain = send("可以吗？", "/chat").json()
+        assert uncertain["agent"]["pending"] == "relax_budget"
+        declined = send("不可以", "/chat").json()
+        assert declined["agent"]["steps"][0]["name"] == "decline"
+        assert declined["agent"]["filters"] == empty["agent"]["filters"]
+        expect(page.get_by_label("Search filters").last).to_contain_text("< $1")
+        assert send("under $1", "/chat").json()["agent"]["pending"] == "relax_budget"
         recovered = follow_up("Yes")
         assert recovered["products"] and "max_price" not in recovered["agent"]["filters"]
         clear.press("Enter")
@@ -132,6 +140,16 @@ def main():
         edit = send("under $80", "/chat").json()
         assert edit["agent"]["visual"] and edit["agent"]["filters"]["colors"] == ["black"]
         assert edit["products"] and all(p["price"] < 80 for p in edit["products"])
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/46055.jpg")
+        photo = send("", "/chat-multimodal").json()
+        assert photo["agent"]["visual"] and photo["products"][0]["id"] == "46055"
+        follow = send(
+            "Find something similar to the photo I just uploaded for at most $68.", "/chat"
+        ).json()
+        assert follow["agent"]["steps"][0]["name"] == "refine_search"
+        assert follow["agent"]["visual"] and follow["agent"]["pending"] is None
+        assert follow["products"] and all(p["price"] <= 68 for p in follow["products"])
+        expect(page.get_by_label("Search filters").last).to_contain_text("≤ $68")
         # Simulate a request that completed after the UI stopped listening.
         finished = context.request.post(
             first.url, headers={"X-Session-Id": session}, data={"message": "watches"}

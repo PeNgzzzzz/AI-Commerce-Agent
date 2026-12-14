@@ -53,6 +53,8 @@ flowchart LR
 
 Photo uploads enter through `search_image` or `search_multimodal`. The UI can also supply a catalog ID directly for **Search Similar**. The model only receives numbered positions. A request for checkout gets a read-only response. No tool places orders or changes inventory.
 
+After a bare upload, a request such as “Find a similar alternative for at most $80” edits the uploaded photo. “Similar to #2” switches to the second card and excludes its ID. A pronoun with several candidates and no focus requires clarification. The conversation stores only the active visual embedding. After a switch to a card, a request for the original upload prompts for the photo again.
+
 ### Native tool calling
 
 The live planner sends function schemas and a compact session summary to Chat Completions. Pydantic rejects extra fields and incorrect argument types. The executor checks positions against the current list and keeps explicit constraints from the shopper's message. A model rewrite can change retrieval terms but cannot remove an explicit price limit.
@@ -66,6 +68,8 @@ Use `make dev-openai-ltr` to combine the live planner with CLIP and a trained ra
 ### State and recovery
 
 [Session state](../backend/dialogue.py) holds the active filters, descriptive terms, optional image vector, visible page, seen IDs, focus, comparison group and pending question. Filter edits use the [shopping vocabulary](../backend/shopping_language.py). A missing position prompts for clarification. An empty result clears selectable positions. Before offering to remove a filter, the service checks whether that single change would admit a catalog item. A shopper can decline or supply a different condition.
+
+The server checks consent against the original reply before the vocabulary translation can discard a negation. “不可以” declines, “可以吗？” keeps the question open and “同意” accepts the proposed change. A revised range replaces both endpoints. “Price first” chooses within the comparison group, while “price of the first one” inspects item 1.
 
 The local service serializes requests and resets for each session. [Redis deployments](operations.md#session-lifecycle) check that the session did not change during a turn before committing. The browser supplies the last acknowledged turn number. If an earlier request finishes after cancellation, the next text request refreshes the list without acting on a stale position. The [API contract](../backend/README.md#continuing-a-conversation) also describes expiry and the difference between starting over and deleting saved preferences.
 

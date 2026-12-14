@@ -21,6 +21,7 @@ function activeFilters(agent) {
   const labels = []
   if (agent.visual) labels.push('Photo reference')
   if (f.subcategories) labels.push(f.subcategories.join(' / ').replaceAll('_', ' '))
+  if (f.excluded_subcategories) labels.push('Exclude ' + f.excluded_subcategories.join(', ').replaceAll('_', ' '))
   if (f.colors) labels.push(f.colors.join(' / '))
   if (f.brands) labels.push(f.brands.join(' / '))
   if (f.min_price != null) labels.push((f.min_inclusive ? '≥ $' : '> $') + f.min_price)

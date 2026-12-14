@@ -47,7 +47,11 @@ _ALIASES = {
     "joggers": "track_pants",
     "necktie": "ties",
 }
-_NEGATION = re.compile(r"\b(?:not|no|exclude|excluding|except|without|anything but|avoid)\s+(?:the )?$")
+_NEGATIVE_PREFIX = (
+    r"\b(?:not|no|exclude|excluding|except|without|anything but|avoid|skip|leave out|instead of)"
+    r"\s+(?:(?:a|an|the) )?"
+)
+_NEGATION = re.compile(_NEGATIVE_PREFIX + "$")
 _UPPER = re.compile(
     r"(<=|<|less than|under|below|up to|at most|no more than|max(?:imum)?(?: of)?|budget of)\s*\$?\s*(\d+(?:\.\d+)?)\b"
 )
@@ -63,7 +67,9 @@ def _mentions(pattern: re.Pattern, words: str):
     negated = False
     for match in pattern.finditer(words):
         between = words[previous_end : match.start()]
-        negated = bool(_NEGATION.search(between)) or (negated and between.strip() in {"and", "or", "nor"})
+        negated = bool(_NEGATION.search(between)) or bool(
+            negated and re.fullmatch(r"(?:and|or|nor)(?: a| an| the)?", between.strip())
+        )
         yield match[0], negated
         previous_end = match.end()
 
@@ -91,8 +97,11 @@ class Constraints:
     min_inclusive: bool = True
     in_stock: bool = False
     brands: frozenset[str] = frozenset()
+    excluded_subcategories: frozenset[str] = frozenset()
 
     def matches(self, product: dict) -> bool:
+        if product.get("subcategory") in self.excluded_subcategories:
+            return False
         if self.subcategories and product.get("subcategory") not in self.subcategories:
             return False
         if self.colors or self.excluded_colors:
@@ -139,21 +148,32 @@ class CatalogVocabulary:
         self.article_pattern = pattern(self.articles)
         self.color_pattern = pattern(colors - {"na", "multi"})
         self.brand_pattern = pattern(brands)
+        modifier = rf"(?:{self.color_pattern.pattern}|{self.brand_pattern.pattern})"
+        self.rejected_phrase = re.compile(
+            _NEGATIVE_PREFIX + rf"(?:{modifier} ){{1,2}}({self.article_pattern.pattern})"
+        )
 
     def parse(self, query: str, *, include_brands: bool = False) -> Constraints:
         # A complementary item ("a tie to go with my white shirt") is context.
         target = re.split(
-            r"\b(?:to go with|to wear with|to keep my|to match my)\b", query, maxsplit=1, flags=re.IGNORECASE
+            r"\b(?:to go with|to wear with|to keep my|to match my)\b",
+            query,
+            maxsplit=1,
+            flags=re.IGNORECASE,
         )[0]
         words = _words(target)
+        # In "a black backpack, not a black handbag", the second color belongs
+        # only to the rejected article. Keep single-article color edits intact.
+        if len({self.articles[m[0]] for m in self.article_pattern.finditer(words)}) > 1:
+            words = self.rejected_phrase.sub(r"exclude \1", words)
         subcategories = set()
+        excluded_subcategories = set()
         colors = set()
         excluded_colors = set()
         excluded_brands = set()
         brands = set()
-        for match in self.article_pattern.finditer(words):
-            if not _NEGATION.search(words[: match.start()]):
-                subcategories.add(self.articles[match[0]])
+        for article, negated in _mentions(self.article_pattern, words):
+            (excluded_subcategories if negated else subcategories).add(self.articles[article])
         for color, negated in _mentions(self.color_pattern, words):
             (excluded_colors if negated else colors).add(color)
         for brand, negated in _mentions(self.brand_pattern, words):
@@ -165,6 +185,7 @@ class CatalogVocabulary:
         lower = _LOWER.search(_UPPER.sub(" ", query.lower()))
         return Constraints(
             subcategories=frozenset(subcategories),
+            excluded_subcategories=frozenset(excluded_subcategories),
             colors=frozenset(colors),
             excluded_colors=frozenset(excluded_colors),
             excluded_brands=frozenset(excluded_brands),

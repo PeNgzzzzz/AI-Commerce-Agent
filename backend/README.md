@@ -44,6 +44,10 @@ Responses keep `type`, `response` and `products`. Successful shopping requests a
 | `focus`, `compared`, `selected` | The item referred to by “it”, the current comparison group and the positions selected in this reply |
 | `pending`, `suggestions` | Outstanding question and follow-ups that can be sent as text |
 
+The filter object includes positive lists such as `subcategories`, `brands` and `colors` and their `excluded_` counterparts. For example, `backpacks, not a handbag` sets `subcategories` to `["backpacks"]` and `excluded_subcategories` to `["handbags"]`. A lower or upper price limit includes a matching `min_inclusive` or `max_inclusive` flag.
+
+When `pending` is `relax_budget`, an explicit yes removes the price bounds. A refusal keeps the filters. An undecided reply preserves the question. `pending: photo` asks for an upload when the original photo is unavailable. The session keeps one active visual vector, so searching by a product card replaces the original reference.
+
 An inspection can return only the requested products. A compound search returns the entire new page with `selected` identifying the subset. If `expected_turn` disagrees with the server, the response has type `context-sync` and the current products. The server leaves the attempted request unapplied. Refresh the visible list before asking again. Clients omitting the precondition retain the original API behavior.
 
 ## Runtime profiles

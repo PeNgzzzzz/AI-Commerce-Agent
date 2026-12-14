@@ -68,6 +68,12 @@ _ZH = {
     "不含": "exclude",
     "类似": "similar",
     "相似": "similar",
+    "原图": "original photo",
+    "上传的图片": "uploaded photo",
+    "上传的照片": "uploaded photo",
+    "上传的图": "uploaded photo",
+    "这张照片": "this photo",
+    "这张图": "this photo",
     "同款": "similar",
     "像它": "similar",
     "更便宜": "cheaper",
@@ -88,8 +94,11 @@ _ZH = {
     "选哪个": "help me choose",
     "买哪个": "help me choose",
     "推荐哪": "help me choose",
+    "选最便宜": "pick the cheapest",
+    "挑最便宜": "pick the cheapest",
     "最便宜": "cheapest",
     "换一批": "show more",
+    "下一页": "next page",
     "更多": "show more",
     "对比": "compare",
     "比较": "compare",
@@ -98,7 +107,6 @@ _ZH = {
     "介绍": "details",
     "多少钱": "price",
     "材质": "material",
-    "最后一个": "last one",
     "重新开始": "start over",
     "重新搜索": "new search",
     "可以": "yes",
@@ -117,13 +125,19 @@ _ZH_PATTERN = re.compile("|".join(sorted(_ZH, key=len, reverse=True)))
 _ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 _NUMBERS = "零一二三四五六七八九十"
 _AMOUNT = r"\$?\s*(\d+(?:\.\d+)?)"
+_RANGE = re.compile(
+    r"(?<![a-z0-9#.$])(?:from\s+|make it\s+|预算\s*)?\$?\s*(\d+(?:\.\d+)?)"
+    r"\s*(?:美元|美金|元)?\s*(?:to\s+|[-–—至到])\s*\$?\s*(\d+(?:\.\d+)?)(?![a-z0-9])"
+)
 _CLEAR = {
     "color": r"\b(?:any colou?r|all colou?rs|no colou?r preference|remove (?:the )?colou?r(?: filter)?)\b",
     "brand": r"\b(?:any brand|all brands|remove (?:the )?brand(?: filter)?)\b",
     "stock": r"\b(?:any availability|include (?:all stock|preorders?|out of stock)|remove (?:the )?stock(?: filter)?)\b",
     "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter)?)|any (?:price|budget)|no (?:budget|price limit))\b",
 }
-_COMPARE = re.compile(r"\b(?:compare|comparison|vs|versus|differences?|cheapest|which (?:is|one|of))\b")
+_COMPARE = re.compile(
+    r"\b(?:compare|comparison|vs|versus|side[ -]by[ -]side|differences?|cheapest|which (?:is|one|of))\b"
+)
 _COMPOUND = re.compile(r"\b(?:and |then )?(?:then )?(compare|tell me about|show details for)\b")
 _FAMILIES = {
     r"\b(?:shoes?|sneakers?)\b": {"formal_shoes", "casual_shoes", "sports_shoes"},
@@ -144,10 +158,50 @@ def _number(text: str) -> int:
     return _NUMBERS.index(text) if text in _NUMBERS else int(text[:6])
 
 
+def confirmation_reply(raw: str) -> str | None:
+    """Interpret the unmodified reply. Translation may discard negation and question marks."""
+    reply = " ".join(raw.lower().replace("’", "'").split()).strip(" !.,，。！")
+    if re.fullmatch(r"yes(?:,? please)?|sure|ok(?:ay)?|可以|好[的啊]?|同意|确认|是的", reply):
+        return "accept"
+    if re.fullmatch(r"no(?:,? (?:thanks|thank you))?|不用[了]?|不需要|不行|不|算了", reply):
+        return "decline"
+    if re.search(
+        r"不(?:要|用|同意|可以|允许|想|能|行)|别(?:取消|放宽|去掉)|保留(?:原来的)?预算"
+        r"|\b(?:do not|don't|never|cannot|can't|not)\b|^no[, ]+(?!budget|price (?:limit|cap)|more than)"
+        r"|\bkeep (?:the |my )?(?:budget|price limit|price cap)\b",
+        reply,
+    ):
+        return "decline"
+    if (
+        "?" in reply
+        or "？" in reply
+        or re.search(r"吗$|不确定|再想想|也许|\b(?:maybe|unsure|perhaps|let me think)\b", reply)
+    ):
+        return "uncertain"
+    return None
+
+
 def normalize(message: str) -> str:
     text = message.strip().lower().replace("gray", "grey").replace("’", "'")
+    # "Cap" alone is also a catalog article. Resolve price and position phrases first.
+    text = re.sub(
+        _AMOUNT + r"\s+(?:price cap|price ceiling|spending limit|budget)\b", r" at most \1 ", text
+    )
+    text = re.sub(r"\b(?:price cap|price ceiling|spending limit)\b", "budget", text)
+    text = re.sub(r"\bceiling (?:of|at)\s*" + _AMOUNT, r"at most \1", text)
+    text = re.sub(r"\btop (?=two\b|three\b|\d+\b)", "first ", text)
+    text = re.sub(r"\btop[ -](rated|rating|reviews)\b", r"highest \1", text)
+    text = re.sub(
+        r"\bcompare (?:item |option |number |product )?#?(\d+) to #?(\d+)\b",
+        r"compare #\1 and #\2",
+        text,
+    )
+    # Parse both endpoints before a prefix such as "make it" consumes the lower one.
+    text = _RANGE.sub(r" at least \1 at most \2 ", text)
     if re.search("[\u4e00-\u9fff]", text):
         text = re.sub(r"比(.{1,12}?)(?:更)?便宜", r" cheaper than \1 ", text)
+        text = re.sub("最后一?[个件款双副条顶只]", " last one ", text)
+        text = re.sub("中间(?:的|那)?一?[个件款双副条顶只]", " middle one ", text)
         text = re.sub(r"第([一二三四五六七八九十]|\d+)", lambda m: f" #{_number(m[1])} ", text)
         text = re.sub(r"前([两二三]|\d+)", lambda m: f" first {_number(m[1])} ", text)
         text = re.sub(_AMOUNT + r"\s*(?:美元|美金|元)?(?:以内|以下)", r" at most \1 ", text)
@@ -166,6 +220,11 @@ def normalize(message: str) -> str:
     text = re.sub(_AMOUNT + r"\s+or (?:less|lower)\b", r" at most \1", text)
     text = re.sub(r"\b(?:don't want|do not want|anything but)\b", "exclude", text)
     text = re.sub(
+        r"\b(?:(?:what's |what is )?available (?:right )?now|currently available|available (?:items )?only)\b",
+        "in stock",
+        text,
+    )
+    text = re.sub(
         r"\b(?:number|item|option|product) (one|two|three)\b",
         lambda m: "#" + str(("one", "two", "three").index(m[1]) + 1),
         text,
@@ -178,13 +237,17 @@ def normalize(message: str) -> str:
 def positions(text: str, count: int) -> list[int]:
     """Resolve ordinals without interpreting a budget as an item number."""
     clean = strip_price_bounds(text)
+    clean = re.sub(r"\b(?:price|rating) (?:comes )?first\b", " ", clean)
+    # In "details for #2 first", first describes the order of actions.
+    clean = re.sub(r"((?:#\s*|\b(?:option|item|number|product) )\d+) first\b", r"\1", clean)
     group = re.search(r"\b(?:top|first) (two|three|\d+)\b", clean)
     if group:
         n = {"two": 2, "three": 3}.get(group[1]) or int(group[1][:6])
         return list(range(1, n + 1)) if 1 <= n <= 3 else [0]
     ordinals = "|".join(_ORDINALS)
     pattern = (
-        rf"\b({ordinals}|last)\b|(?:#\s*|\b(?:option|item|number|product) )(\d+)\b|\b(\d+)(?:st|nd|rd|th)\b"
+        rf"\b({ordinals}|last|middle(?= (?:one|item|option|product)\b|$))\b"
+        r"|(?:#\s*|\b(?:option|item|number|product) )(\d+)\b|\b(\d+)(?:st|nd|rd|th)\b"
     )
     if _COMPARE.search(clean) or re.fullmatch(r"[\d #,]+(?:and [#\d ]+)?", clean):
         pattern += r"|(?<![\w$.])(\d+)\b"
@@ -193,6 +256,8 @@ def positions(text: str, count: int) -> list[int]:
         word = next(value for value in match.groups() if value is not None)
         if word == "last":
             result.append(count)
+        elif word == "middle":
+            result.append(count // 2 + 1 if count % 2 else 0)
         elif word in _ORDINALS:
             result.append(_ORDINALS.index(word) + 1)
         else:
@@ -239,14 +304,15 @@ class Request:
             query = re.sub(r"^compare (?:the )?(?:(?:first|top) (?:two|three|\d+) )?", "", text)
         query = re.sub(r"^new search\b[ ,:]*", "", query)
         # An item worn with the target (for example, socks inside shoes) is context.
-        target = re.split(r"\b(?:to (?:go|wear) (?:with|inside)|to match my|to keep my)\b", text, maxsplit=1)[
-            0
-        ]
+        target = re.split(
+            r"\b(?:to (?:go|wear) (?:with|inside)|to match my|to keep my)\b", text, maxsplit=1
+        )[0]
         changes = vocabulary.parse(target, include_brands=True)
         if not changes.subcategories:
             for pattern, articles in _FAMILIES.items():
                 if re.search(pattern, target):
-                    changes = replace(changes, subcategories=frozenset(articles))
+                    eligible = articles - changes.excluded_subcategories
+                    changes = replace(changes, subcategories=frozenset(eligible or articles))
                     break
         chinese = bool(re.search("[\u4e00-\u9fff]", raw))
         carry = set(re.findall(r"\b(?:same|keep (?:the |my )?)(?: )?(budget|brand|color|stock)\b", text))

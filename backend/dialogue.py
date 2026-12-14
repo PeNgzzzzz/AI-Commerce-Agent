@@ -144,7 +144,11 @@ def recall(user_id: str) -> Conversation:
 
 
 def remember(user_id: str, state: Conversation, message: str, answer: str) -> int:
-    history = (*state.history, {"role": "user", "content": message}, {"role": "assistant", "content": answer})
+    history = (
+        *state.history,
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": answer},
+    )
     updated = replace(
         state,
         turn=state.turn + 1,
@@ -200,10 +204,17 @@ def merge_filters(previous: Constraints, changes: Constraints, clear: set[str]) 
     brands, excluded_brands = values(
         previous.brands, changes.brands, previous.excluded_brands, changes.excluded_brands
     )
+    articles, excluded_articles = values(
+        previous.subcategories,
+        changes.subcategories,
+        previous.excluded_subcategories,
+        changes.excluded_subcategories,
+    )
     lower = changes if changes.min_price is not None else previous
     upper = changes if changes.max_price is not None else previous
     return Constraints(
-        subcategories=changes.subcategories or previous.subcategories,
+        subcategories=articles,
+        excluded_subcategories=excluded_articles,
         colors=colors,
         excluded_colors=excluded_colors,
         brands=brands,

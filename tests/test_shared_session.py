@@ -25,7 +25,12 @@ class SessionCodecTests(unittest.TestCase):
         card = {**ref, "match_debug": {"ranker": "ltr-guarded", "rule_position": 2}}
         search = dialogue.Search(
             "cheap black bags",
-            filters=dialogue.Constraints(colors=frozenset({"black"}), max_price=85, max_inclusive=False),
+            filters=dialogue.Constraints(
+                colors=frozenset({"black"}),
+                max_price=85,
+                max_inclusive=False,
+                excluded_subcategories=frozenset({"handbags"}),
+            ),
             image_embedding=np.array([0.12345, 0.986], dtype=np.float32),
             mode="multimodal",
         )
@@ -38,6 +43,8 @@ class SessionCodecTests(unittest.TestCase):
         self.assertEqual(restored.visible, (card,))
         self.assertEqual(restored.search.image_embedding.dtype, np.float32)
         np.testing.assert_array_equal(restored.search.image_embedding, search.image_embedding)
+        del packed["search"]["filters"]["excluded_subcategories"]
+        self.assertEqual(dialogue._unpack(packed).filters.excluded_subcategories, frozenset())
         packed["search"]["image_embedding"] = [float("nan")]
         with self.assertRaises(shared_session.SessionUnavailable):
             dialogue._unpack(packed)

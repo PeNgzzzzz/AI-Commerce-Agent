@@ -76,6 +76,208 @@ class AgentCase(unittest.TestCase):
 
 
 class DialogueTests(AgentCase):
+    def test_relaxation_requires_an_unambiguous_answer_in_the_original_language(self):
+        prompt = "找蓝色双肩包，预算不超过80美元，只看有货的，不要阿迪达斯"
+        for answer in (
+            "不同意",
+            "不可以",
+            "我不同意取消预算",
+            "请不要取消预算",
+            "no, keep my budget",
+            "yes, but keep the price cap",
+            "don't remove the budget",
+            "No thanks",
+        ):
+            with self.subTest(answer=answer):
+                initial = self.chat(prompt, answer.encode().hex())
+                self.assertEqual(initial["agent"]["pending"], "relax_budget")
+                response = self.chat(answer, answer.encode().hex())
+                self.assertEqual(names(response), ["decline"])
+                self.assertEqual(response["agent"]["filters"], initial["agent"]["filters"])
+                self.assertIsNone(response["agent"]["pending"])
+                self.assertFalse(ids(response))
+        for answer in (
+            "可以吗？",
+            "不确定",
+            "maybe",
+            "yes?",
+            "could we remove the budget?",
+            "I'll think it over",
+            "I haven't decided",
+        ):
+            with self.subTest(answer=answer):
+                initial = self.chat(prompt, answer.encode().hex())
+                question = self.chat(answer, answer.encode().hex())
+                self.assertEqual(names(question), ["ask_clarification"])
+                self.assertEqual(question["agent"]["pending"], "relax_budget")
+                self.assertEqual(question["agent"]["filters"], initial["agent"]["filters"])
+                self.assertEqual(ids(self.chat("同意", answer.encode().hex())), ["7092"])
+
+    def test_pending_price_limit_can_be_revised_or_replaced_by_a_new_topic(self):
+        self.chat("blue backpacks under $60")
+        changed = self.chat("No, make it $80")
+        self.assertEqual(changed["agent"]["filters"]["max_price"], 80)
+        self.assertEqual(changed["agent"]["pending"], "relax_budget")
+        new = self.chat("Find sunglasses instead")
+        self.assertEqual(new["agent"]["filters"], {"subcategories": ["sunglasses"]})
+        self.assertTrue(ids(new))
+        declined = self.chat("do not remove the budget")
+        self.assertEqual(names(declined), ["decline"])
+
+    def test_numbered_comparison_is_not_a_price_range(self):
+        cards = self.chat("show me jeans")["products"]
+        for question in ("compare 1 to 3", "Compare item 1 to 3", "对比1和3"):
+            with self.subTest(question=question):
+                result = self.chat(question)
+                self.assertEqual(names(result), ["compare_products"])
+                self.assertEqual(ids(result), [cards[0]["id"], cards[2]["id"]])
+                self.assertNotIn("max_price", result["agent"]["filters"])
+
+    def test_relative_positions_respect_the_current_page_and_comparison(self):
+        cards = self.chat("jeans")["products"]
+        for text in ("compare the top two", "compare the top 2"):
+            self.assertEqual(ids(self.chat(text)), [p["id"] for p in cards[:2]])
+        chosen = self.chat("选最便宜的")
+        self.assertEqual(names(chosen), ["choose_product"])
+        self.assertEqual(ids(chosen), [min(cards[:2], key=lambda p: p["price"])["id"]])
+        self.assertEqual(ids(self.chat("比较第一件跟最后一件")), [cards[0]["id"], cards[2]["id"]])
+        self.assertEqual(ids(self.chat("details for #2 first")), [cards[1]["id"]])
+        self.assertEqual(ids(self.chat("How much is the middle one?")), [cards[1]["id"]])
+        page = self.chat("Next page, please")
+        self.assertEqual(names(page), ["show_more"])
+        self.assertTrue(set(ids(page)).isdisjoint(p["id"] for p in cards))
+        self.assertEqual(ids(self.chat("中间那件多少钱？")), ids(page)[1:2])
+        self.assertEqual(self.chat("compare #1 and #1")["agent"]["pending"], "compare")
+        self.assertEqual(self.chat("Black backpacks at most $74")["agent"]["steps"][0]["count"], 2)
+        self.assertEqual(self.chat("details for the middle one")["agent"]["pending"], "details")
+
+    def test_budget_ceiling_is_inclusive_across_article_types(self):
+        for article in ("belts", "jeans", "caps"):
+            for limit in (70, 75, 80):
+                with self.subTest(article=article, limit=limit):
+                    self.reset()
+                    self.chat(f"Find {article} in stock under $90")
+                    result = self.chat(f"Set a ceiling of ${limit}, please")
+                    self.assertEqual(
+                        result["agent"]["filters"],
+                        {
+                            "subcategories": [article],
+                            "in_stock": True,
+                            "max_price": limit,
+                            "max_inclusive": True,
+                        },
+                    )
+                    self.assertTrue(ids(result))
+                    self.assertTrue(all(p["price"] <= limit for p in result["products"]))
+
+    def test_decline_can_replace_one_attribute_without_lifting_the_rest(self):
+        self.chat("blue backpacks under $80 in stock excluding Adidas")
+        result = self.chat("No, try black instead")
+        self.assertEqual(names(result), ["refine_search"])
+        self.assertEqual(set(ids(result)), {"18162", "9490"})
+        self.assertEqual(result["agent"]["filters"]["max_price"], 80)
+        self.assertEqual(result["agent"]["filters"]["excluded_brands"], ["adidas"])
+
+    def test_article_negation_and_range_edits(self):
+        for request in (
+            "I need a backpack for my laptop. Not a handbag.",
+            "backpacks, excluding a handbag or a wallet",
+            "双肩包，不要手提包",
+        ):
+            with self.subTest(request=request):
+                self.reset()
+                result = self.chat(request)
+                self.assertTrue(ids(result))
+                self.assertTrue(all(p["subcategory"] == "backpacks" for p in result["products"]))
+                self.assertIn("handbags", result["agent"]["filters"]["excluded_subcategories"])
+        result = self.chat("black")
+        self.assertIn("handbags", result["agent"]["filters"]["excluded_subcategories"])
+        self.assertEqual(self.chat("now handbags")["agent"]["filters"], {"subcategories": ["handbags"]})
+        for request in (
+            "make it $50 to $80",
+            "from $50 to $80",
+            "$50–80",
+            "预算50到80美元",
+            "between $50 and $80",
+        ):
+            with self.subTest(request=request):
+                self.reset()
+                self.chat("black backpacks under $100")
+                result = self.chat(request)
+                self.assertEqual(names(result), ["refine_search"])
+                self.assertEqual(result["agent"]["filters"]["min_price"], 50)
+                self.assertEqual(result["agent"]["filters"]["max_price"], 80)
+                self.assertTrue(ids(result))
+                self.assertTrue(all(50 <= p["price"] <= 80 for p in result["products"]))
+
+    def test_attributes_of_a_rejected_article_do_not_filter_the_target(self):
+        for request in (
+            "A black backpack, not a black Nike handbag",
+            "不要黑色手提包，我要黑色双肩包",
+        ):
+            self.reset()
+            result = self.chat(request)
+            self.assertEqual(
+                result["agent"]["filters"],
+                {
+                    "subcategories": ["backpacks"],
+                    "excluded_subcategories": ["handbags"],
+                    "colors": ["black"],
+                },
+            )
+            self.assertTrue(ids(result))
+        self.reset()
+        bags = self.chat("bags, not a handbag")["agent"]["filters"]
+        self.assertNotIn("handbags", bags["subcategories"])
+        self.assertEqual(bags["excluded_subcategories"], ["handbags"])
+        self.reset()
+        result = self.chat("top rated watches")
+        self.assertEqual(result["agent"]["filters"]["subcategories"], ["watches"])
+        self.reset()
+        self.assertEqual(self.chat("jeans with a $75 price ceiling")["agent"]["filters"]["max_price"], 75)
+
+    def test_priority_first_is_not_a_product_reference(self):
+        items = self.chat("watches")["products"]
+        self.chat("compare #3 and #2")
+        for request, key, best in (("Price first", "price", min), ("Rating first", "rating", max)):
+            self.chat("Help me choose")
+            chosen = self.chat(request)
+            self.assertEqual(names(chosen), ["choose_product"])
+            self.assertEqual(chosen["agent"]["compared"], [3, 2])
+            self.assertEqual(ids(chosen), [best([items[2], items[1]], key=lambda p: p[key])["id"]])
+        self.assertEqual(ids(self.chat("price of the first one")), [items[0]["id"]])
+
+    def test_photo_edits_and_product_references_have_different_sources(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (9, 9)).save(photo, format="JPEG")
+        vector = np.array([0.2, 0.4], dtype=np.float32)
+        sample = list(retrieval.get_lexical_index().by_id.values())[:3]
+        self.retrieve.side_effect = lambda **params: sample
+        with patch.object(agent, "get_image_embedding", return_value=vector) as encode:
+            self.client.post(
+                "/chat-multimodal",
+                headers={"X-Session-Id": "buyer"},
+                files={"file": ("photo.jpg", photo.getvalue())},
+            ).raise_for_status()
+            for text in (
+                "Find a similar alternative for at most $80.",
+                "Find something similar to the photo I just uploaded for at most $80.",
+                "按刚才上传的原图找类似的，预算不超过80美元",
+            ):
+                result = self.chat(text)
+                self.assertEqual(names(result), ["refine_search"])
+                self.assertEqual(result["agent"]["filters"]["max_price"], 80)
+                self.assertIs(self.retrieve.call_args.kwargs["image_embedding"], vector)
+                self.assertIsNone(self.retrieve.call_args.kwargs["exclude_id"])
+            self.assertEqual(self.chat("find something like it")["agent"]["pending"], "similar")
+            self.assertEqual(names(self.chat("details for #2")), ["get_product_details"])
+            self.assertEqual(names(self.chat("similar to my uploaded photo in blue")), ["refine_search"])
+            encode.assert_called_once()
+            with patch.object(agent, "_visual_reference", return_value=vector):
+                result = self.chat("find something similar to #2")
+            self.assertEqual(names(result), ["find_similar"])
+            self.assertEqual(self.retrieve.call_args.kwargs["exclude_id"], sample[1]["id"])
+
     def test_stale_browser_turn_restores_the_list_without_reinterpreting_a_reference(self):
         first = self.chat("backpacks")
         completed_after_cancel = self.chat("watches")
@@ -473,6 +675,27 @@ class PlannerTests(AgentCase):
                 self.assertEqual(create.call_count, 2)
                 self.retrieve.assert_called_once()
                 self.assertEqual(recall("buyer").turn, 1)
+
+    def test_model_cannot_add_a_comparison_or_focus_to_a_plain_search(self):
+        for follow_up in (
+            tool("compare_products", {"positions": [2, 3]}),
+            tool("get_product_details", {"position": 1}),
+        ):
+            with self.subTest(action=follow_up.function.name):
+                self.reset()
+                self.retrieve.reset_mock()
+                self.remote(
+                    completion(tool("search_products", {"query": "black backpacks"})),
+                    completion(follow_up),
+                )
+                with self.assertLogs(agent.logger, "WARNING"):
+                    result = self.chat("Show black backpacks under $100")
+                self.assertEqual(names(result), ["search_products"])
+                self.assertEqual(result["agent"]["fallback"], "planner")
+                self.assertEqual(result["agent"]["compared"], [])
+                self.assertIsNone(result["agent"]["focus"])
+                self.assertEqual(len(ids(result)), 3)
+                self.retrieve.assert_called_once()
 
     def test_model_cannot_replace_an_explicit_position_or_start_over_on_a_filter(self):
         first = self.chat("backpacks under $90")

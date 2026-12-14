@@ -6,6 +6,7 @@ from .dialogue import Conversation
 from .shopping_language import Request
 
 _QUESTIONS = {
+    "photo": ("Please upload the photo you want to use.", "请先上传要参考的原图。"),
     "product": (
         "What are you shopping for? Try backpacks or running shoes.",
         "想找什么商品？比如双肩包或跑鞋。",
@@ -34,6 +35,8 @@ _RELAX = {
 
 
 def question(request: Request, state: Conversation, field: str) -> str:
+    if field.startswith("relax_"):
+        return no_results(request, field.removeprefix("relax_"))
     question = request.say(*_QUESTIONS[field])
     if field in {"details", "compare", "cheaper", "similar"}:
         n = len(state.visible)

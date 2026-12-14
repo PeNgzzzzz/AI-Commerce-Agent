@@ -30,4 +30,4 @@ python -m playwright install chromium --only-shell
 python scripts/smoke_ui.py
 ```
 
-The test uses an isolated Chromium context. It checks actual text results, a new tab's session, comparison and selection, price recovery, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.
+The test uses an isolated Chromium context and blocks external requests. It checks actual text results, an excluded category chip, a new tab's session, comparison and selection, a declined budget change in Chinese, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.

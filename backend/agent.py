@@ -39,10 +39,14 @@ from .personalization import (
 from .planning import (
     SEARCH_TOOLS,
     Action,
+    Planner,
+    PlanRejected,
     local_action,
     model_action,
     model_messages,
     observation,
+    openai_call,
+    openai_completion,
     validate_plan,
 )
 from .retrieval import get_lexical_index, retrieve_products
@@ -70,6 +74,16 @@ def _model_errors() -> tuple[type[Exception], ...]:
 
 def get_product_by_id(product_id: str) -> dict | None:
     return get_lexical_index().by_id.get(str(product_id))
+
+
+def get_planner() -> Planner | None:
+    if settings.use_mock_openai:
+        return None
+
+    def propose(messages, tools):
+        return openai_call(openai_completion(get_openai_client(), messages, tools))
+
+    return Planner("openai", propose)
 
 
 def _selected_products(content: str | None, candidates: list) -> list:
@@ -185,7 +199,8 @@ class ShoppingTurn:
         self.state = recall(user_id)
         self.vocabulary = get_lexical_index().vocabulary
         self.request = Request.parse(message, self.vocabulary, len(self.state.visible), self.state.pending)
-        self.planner = "local" if settings.use_mock_openai else "openai"
+        self.model = get_planner()
+        self.planner = self.model.name if self.model else "local"
         self.messages = []
         self.steps = []
         self.fallback = None
@@ -195,17 +210,20 @@ class ShoppingTurn:
     def plan(self, *, after_search: bool = False) -> Action:
         local = local_action(self.request, self.state, after_search=after_search)
         # Confirmation and clearing context require the user's explicit words.
-        if local.name in {"start_over", "decline", "accept_relaxation", "read_only"}:
+        if local.name in {"start_over", "decline", "accept_relaxation", "read_only"} or local.args.get(
+            "field", ""
+        ).startswith("relax_"):
             self.planner = "local"
-        if self.planner != "openai":
+        if not self.model or self.planner != self.model.name:
             return local
         if not self.messages:
             self.messages = model_messages(self.state, self.request)
         try:
-            client = get_openai_client().with_options(max_retries=0)
-            action, message = model_action(client, self.messages, self.state, after_search=after_search)
+            action, message = model_action(self.model, self.messages, self.state, after_search=after_search)
             validate_plan(action, local, self.request, self.state)
         except _model_errors() as exc:
+            if not self.model.fallback:
+                raise PlanRejected from exc
             logger.warning("Planner unavailable or invalid (%s), using local actions", type(exc).__name__)
             self.planner = "fallback"
             self.fallback = "planner"
@@ -337,7 +355,8 @@ class ShoppingTurn:
             elif action.name == "decline":
                 self.state = replace(self.state, pending=None)
                 answer = say(
-                    "I kept all the filters. What would you like to change?", "已保留全部条件，想修改哪一项？"
+                    "I kept all the filters. What would you like to change?",
+                    "已保留全部条件，想修改哪一项？",
                 )
             elif action.name == "read_only":
                 answer = say(
@@ -370,7 +389,9 @@ class ShoppingTurn:
                 self.steps.append({"name": "show_more", "status": "empty", "count": 0})
                 return self.reply(
                     "recommendation",
-                    req.say("There are no more matches with these filters.", "当前条件下没有更多匹配商品。"),
+                    req.say(
+                        "There are no more matches with these filters.", "当前条件下没有更多匹配商品。"
+                    ),
                 )
             return self.retrieve(action, state.search)
 
@@ -378,7 +399,11 @@ class ShoppingTurn:
         base = Search() if fresh or not state.search else state.search
         changes, clear = req.changes, set(req.clear)
         if fresh and req.carry:
-            base = Search(filters=replace(state.filters, subcategories=frozenset()))
+            base = Search(
+                filters=replace(
+                    state.filters, subcategories=frozenset(), excluded_subcategories=frozenset()
+                )
+            )
             clear.update({"budget", "brand", "color", "stock"} - req.carry)
         if state.pending == "budget" and (changes.max_price is not None or changes.min_price is not None):
             clear.add("budget")
@@ -395,19 +420,34 @@ class ShoppingTurn:
                 if filters.max_price is None or limit <= filters.max_price:
                     filters = replace(filters, max_price=limit, max_inclusive=False)
             else:
-                image_path = resolve_catalog_image_path(reference.get("image_path") or reference.get("image"))
+                image_path = resolve_catalog_image_path(
+                    reference.get("image_path") or reference.get("image")
+                )
                 if not image_path:
                     return self.unavailable(action.name)
                 return self.visual(image_path, reference=reference, filters=filters, action=action)
 
         terms = action.args.get("query", "")
+        if re.search("[\u4e00-\u9fff]", terms):
+            # Small planners can echo Chinese search terms into an English catalog.
+            terms = normalize(terms) or req.query
         topic = req.topic if terms == req.query else topic_terms(normalize(terms), self.vocabulary)
         if not fresh:
             if not terms or changes.subcategories or not topic:
                 topic = base.topic or topic
             else:
                 topic = " ".join(dict.fromkeys((base.topic + " " + topic).split()))[:500]
-        query = terms if fresh and not req.carry else _effective_query(topic, filters)
+        # A complete request after a bare upload has the same inputs as a
+        # combined upload. For a bare slot change, keep the concise slot query.
+        first_photo_request = (
+            base.image_embedding is not None
+            and not base.query
+            and base.filters == Constraints()
+            and (topic or re.search(r"\b(?:this|same|similar|like|alternatives?)\b", req.text))
+        )
+        query = (
+            terms if (fresh and not req.carry) or first_photo_request else _effective_query(topic, filters)
+        )
         search = replace(
             base,
             query=query,
@@ -559,7 +599,7 @@ class ShoppingTurn:
                 self.state = replace(self.state, pending=f"relax_{slot}")
             return self.reply(kind, replies.no_results(req, slot))
 
-        if self.planner == "openai":
+        if self.model and self.planner == self.model.name:
             self.messages.append(
                 {
                     "role": "tool",
@@ -596,7 +636,9 @@ def process_multimodal_query(user_input: str, image_path: str, user_id: str = "d
         return ShoppingTurn(user_id, user_input).visual(image_path, multimodal=True)
 
 
-def process_image_query(image_path: str, user_id: str = "default", *, exclude_id: str | None = None) -> dict:
+def process_image_query(
+    image_path: str, user_id: str = "default", *, exclude_id: str | None = None
+) -> dict:
     with session_lock(user_id):
         turn = ShoppingTurn(user_id, "")
         if exclude_id is None:

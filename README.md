@@ -4,7 +4,7 @@ A shopping assistant for searching a fashion catalog by description, reference p
 
 Try `Find black backpacks in stock under $80 excluding Adidas and compare the first two`. Then ask `Help me choose` or `Cheaper than #2`. The local planner runs without an API key. The optional OpenAI planner calls the same shopping tools.
 
-[Shopping agent](docs/agent.md) · [Architecture](docs/architecture.md) · [Learning to rank](docs/learning-to-rank.md) · [Retrieval evaluation](docs/results.md) · [Serving and deployment](docs/operations.md) · [Backend API](backend/README.md) · [Frontend](frontend/README.md)
+[Shopping agent](docs/agent.md) · [Planner evaluation](docs/planner-evaluation.md) · [Architecture](docs/architecture.md) · [Learning to rank](docs/learning-to-rank.md) · [Retrieval evaluation](docs/results.md) · [Serving and deployment](docs/operations.md) · [Backend API](backend/README.md) · [Frontend](frontend/README.md)
 
 ## Multi-turn shopping
 
@@ -12,7 +12,19 @@ The planner can search and then compare the returned items in a single turn. The
 
 ![The assistant compares two qualifying backpacks and shows the five-dollar difference](docs/agent-comparison.png)
 
-The local planner passed **26 scripted dialogues across 84 turns** with both rules and guarded LambdaMART. Clearing conversation state before every request while keeping session preferences reduced complete dialogues to 6/26 and correct references to 3/23. These are regression scenarios with simulated prices, ratings and stock. Live model behavior and shopper outcomes remain unmeasured.
+The local planner passed **26 scripted dialogues across 84 turns** with both rules and guarded LambdaMART. Clearing conversation state before every request while keeping session preferences reduced complete dialogues to 6/26 and correct references to 3/23. Prices, ratings and stock are simulated.
+
+The [planner comparison](docs/planner-evaluation.md) holds CLIP and guarded LambdaMART fixed. It uses 43 English, Chinese and mixed-language development dialogues, followed by 12 new dialogues with the code frozen. A dialogue passes only if every turn succeeds.
+
+| Planner | [First pass](eval/results/planner-qwen-first.md) | [After fixes](eval/results/planner-qwen.md) | [New dialogues](eval/results/planner-audit.md) |
+|---|---:|---:|---:|
+| Local rules | 37/43 | 43/43 | 9/12 |
+| Qwen3-0.6B without recovery | 5/43 | 5/43 | 0/12 |
+| Qwen3-0.6B with local recovery | 28/43 | 41/43 | 7/12 |
+
+On the new dialogues, hybrid planning fell back to local actions on 22 of 28 model-routed turns. The local planner had the highest completion rate and a median response time of 22 ms on this CPU run. The sample is small and the model comparison covers one local checkpoint.
+
+In the [earlier photo follow-up benchmark](eval/results/agent-photos.md), the planner changes raised Hit@3 from 37/63 to 57/63 with guarded LambdaMART. Only 41/63 edits returned exclusively relevant cards.
 
 See the [decision flow and evaluation protocol](docs/agent.md), [test scenarios](eval/agent_dialogues.jsonl), [rules report](eval/results/agent-local.md) and [LambdaMART report](eval/results/agent-ltr.md).
 
@@ -66,11 +78,12 @@ make install-core
 make test
 make eval
 make eval-agent
+make eval-planner verify-planner verify-agent-photos
 make verify-ltr
 make verify-api
 ```
 
-`make eval` runs three lexical baselines on development queries. `make eval-agent` exercises 22 text dialogues, checks all 394 first-turn text rankings against direct retrieval and replays 296 two-turn edits. `make verify-ltr` recomputes the held-out ranking report from saved predictions. `make verify-api` recomputes both service reports from 4,320 saved request timings. These commands require no CLIP weights, LightGBM installation, Kaggle images or API keys.
+`make eval` runs three lexical baselines on development queries. `make eval-agent` exercises 22 text dialogues, checks all 394 first-turn text rankings against direct retrieval and replays 296 two-turn edits. `make eval-planner` runs 36 more text dialogues. `make verify-planner verify-agent-photos` recomputes the planner and photo reports from saved observations. `make verify-ltr` checks the held-out ranking report from saved predictions. `make verify-api` recomputes both service reports from 4,320 saved request timings. These commands require no CLIP weights, LightGBM installation, Kaggle images or API keys.
 
 The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
 
@@ -106,6 +119,7 @@ make train-ltr
 make eval-ltr
 make test-agent-stack
 make eval-agent-local eval-agent-ltr
+make eval-planner-local eval-agent-photos
 make check-agent-search
 make dev-ltr
 ```

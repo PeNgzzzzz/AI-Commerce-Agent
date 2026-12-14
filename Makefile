@@ -24,8 +24,8 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes dev-local
 .PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
-.PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai
-.PHONY: eval-agent-photos eval-planner-audit
+.PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai verify-planner
+.PHONY: eval-agent-photos verify-agent-photos eval-planner-audit
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -130,8 +130,16 @@ eval-planner-audit: build-local-indexes
 eval-planner-openai: build-local-indexes
 	$(LTR_RUN) -m eval.planner_benchmark --provider openai --profile ltr-guarded --output $(EVAL_DIR)/planner-openai.jsonl $(PLANNER_ARGS)
 
+verify-planner:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.planner_benchmark --verify --output eval/results/planner-qwen-first.jsonl
+	$(OFFLINE_ENV) $(PYTHON) -m eval.planner_benchmark --verify --output eval/results/planner-qwen.jsonl
+	$(OFFLINE_ENV) $(PYTHON) -m eval.planner_benchmark --verify --output eval/results/planner-audit.jsonl
+
 eval-agent-photos: check-ltr-data
 	$(LTR_RUN) -m eval.agent_photos --dir $(REPORT_DIR)
+
+verify-agent-photos:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.agent_photos --dir eval/results --verify
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

@@ -80,6 +80,9 @@ The local service serializes requests and resets for each session. [Redis deploy
 | `make eval-agent` | Core dependencies and the checked-in catalog. Runs 22 text scenarios with BM25 plus rules and checks ranking parity and two-turn edits. |
 | `make eval-agent-local` | Local setup with images and CLIP. Runs all 26 scenarios with the production rules pipeline. |
 | `make eval-agent-ltr` | Also requires the trained model. Runs the same scenarios with guarded LambdaMART. |
+| `make eval-planner` | Runs the text subset of the additional bilingual planner scenarios with core dependencies. |
+| `make verify-planner verify-agent-photos` | Rescores the saved model calls and photo edits offline. |
+| `make eval-planner-local eval-agent-photos` | Runs the full planner suite and photo edits with local images, CLIP and a trained ranker. |
 | `make check-agent-search` | Checks direct retrieval against the HTTP agent with both local rankers. |
 | `make test-agent-stack` | Runs native LightGBM, the SDK transport test and mocked function calls over real CLIP and LambdaMART. |
 | `make test-all` | Adds Redis transaction, conflict, expiry and reset tests to the model stack. |
@@ -98,7 +101,7 @@ The [runner](../eval/eval_agent.py) submits [hand-authored turns](../eval/agent_
 | [CLIP with guarded LambdaMART](../eval/results/agent-ltr.md) | 26/26 | 84/84 | 23/23 | 65/65 |
 | Either CLIP configuration without conversation state | 6/26 | 33/84 | 3/23 | 22/65 |
 
-These are behavior checks built during development. The control quantifies dependence on conversation state. It does not establish a gain over another agent or an effect on buyers. The native SDK test uses an in-memory HTTP transport. No paid model was evaluated.
+These behavior checks measure dependence on conversation state. The [planner benchmark](planner-evaluation.md) separately tests real Qwen inference, rejected plans and local recovery. The OpenAI SDK test uses an in-memory HTTP transport. No paid model was evaluated.
 
 ### Search regression checks
 

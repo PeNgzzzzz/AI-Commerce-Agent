@@ -23,6 +23,7 @@ jobs:
       - run: make test-redis verify-api
       - run: make eval
       - run: make eval-agent
+      - run: make eval-planner verify-planner verify-agent-photos
       - run: make verify-ltr
       - run: make install-ltr
       - run: make test-ltr

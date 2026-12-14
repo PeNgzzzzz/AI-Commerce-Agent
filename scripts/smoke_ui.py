@@ -149,7 +149,19 @@ def main():
         assert follow["agent"]["steps"][0]["name"] == "refine_search"
         assert follow["agent"]["visual"] and follow["agent"]["pending"] is None
         assert follow["products"] and all(p["price"] <= 68 for p in follow["products"])
+        assert all(p["subcategory"] == "bracelet" for p in follow["products"])
+        assert "subcategories" not in follow["agent"]["filters"]
         expect(page.get_by_label("Search filters").last).to_contain_text("≤ $68")
+        # A new photo and explicit color replace the old budget. The inferred type stays local.
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/16193.jpg")
+        grey = send("Can you find this style in grey?", "/chat-multimodal").json()
+        assert grey["agent"]["filters"] == {"colors": ["grey"]}
+        assert len(grey["products"]) == 3
+        assert all(p["subcategory"] == "sweaters" and p["color"] == "Grey" for p in grey["products"])
+        current = page.get_by_role("region", name=f"Shopping turn {grey['agent']['turn']}", exact=True)
+        expect(current.get_by_role("article")).to_have_count(3)
+        for product in grey["products"]:
+            expect(current.get_by_role("img", name=product["name"], exact=True)).to_be_visible()
         # Simulate a request that completed after the UI stopped listening.
         finished = context.request.post(
             first.url, headers={"X-Session-Id": session}, data={"message": "watches"}

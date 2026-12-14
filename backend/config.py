@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     enable_personalization: bool = True
     enable_reranking: bool = True
     local_ranker: Literal["rules", "ltr", "ltr-guarded"] = "rules"
+    visual_category_policy: Literal["legacy", "adaptive"] = "adaptive"
     enable_llm_reranking: bool = False
     llm_rerank_model: str = "gpt-4o-mini"
     llm_rerank_top_n: int = 8

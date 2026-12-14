@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import replace
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 from .config import get_settings
 from .constraints import CatalogVocabulary, Constraints, is_generic_visual_query
@@ -23,6 +23,7 @@ from .reranking import (
     product_text,
     rerank_products,
 )
+from .visual_category import CategoryPolicy, category_index
 
 settings = get_settings()
 
@@ -195,6 +196,7 @@ def _merge_candidates(
     constraints: Constraints,
     exclude_id: str | None,
     cross_scores: dict[str, float],
+    reserved: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     keyword_scores = _normalize_score_map(keyword_scores)
     dense_scores = _normalize_score_map(dense_scores)
@@ -204,7 +206,9 @@ def _merge_candidates(
     product_map = get_lexical_index().by_id
 
     merged: list[dict[str, Any]] = []
-    for product_id in set(keyword_scores).union(dense_scores, image_scores, seed_scores, cross_scores):
+    for product_id in set(keyword_scores).union(
+        dense_scores, image_scores, seed_scores, cross_scores, reserved
+    ):
         if product_id == exclude_id or not constraints.matches(product_map[product_id]):
             continue
         product = dict(product_map[product_id])
@@ -241,9 +245,19 @@ def _merge_candidates(
             ],
             "match_reasons": [],
         }
+        if product_id in reserved:
+            product["match_debug"]["article_seed"] = True
         merged.append(product)
 
     merged.sort(key=lambda product: (-product["match_debug"]["base_hybrid_score"], str(product["id"])))
+    if reserved and len(merged) > candidate_pool_size:
+        # Reserve slots at the tail, preserving the original fusion scores and order.
+        keep = set(reserved).intersection(str(p["id"]) for p in merged)
+        for product in merged:
+            if len(keep) == candidate_pool_size:
+                break
+            keep.add(str(product["id"]))
+        merged = [p for p in merged if str(p["id"]) in keep]
     return merged[:candidate_pool_size]
 
 
@@ -322,6 +336,7 @@ def retrieve_products_debug(
     image_embedding=None,
     strategy: str = "default",
     include_ltr_features: bool = False,
+    category_policy: CategoryPolicy | Literal["legacy"] | None = None,
 ) -> dict[str, Any]:
     """Run one pipeline. All stages are captured from the same invocation."""
     if strategy not in STRATEGIES:
@@ -348,7 +363,6 @@ def retrieve_products_debug(
         raise ValueError("Feature capture requires the rules candidate pipeline")
     if (include_ltr_features or use_ltr) and not settings.clip_text_enabled:
         raise ValueError("LambdaMART requires the local CLIP profile")
-    vectors = {} if include_ltr_features or use_ltr else None
     use_rules = (
         use_ltr
         or strategy in {"rules", "llm", "bm25-rules"}
@@ -365,6 +379,25 @@ def retrieve_products_debug(
         constraints = index.vocabulary.parse(raw) if use_filters else Constraints()
     intents = detect_query_intents(raw, constraints) if use_rules else set()
     lexical_only = strategy in LEXICAL_STRATEGIES
+    if category_policy is None:
+        category_policy = CategoryPolicy() if settings.visual_category_policy == "adaptive" else "legacy"
+    adaptive = settings.clip_text_enabled and category_policy != "legacy"
+    visual_edit = (
+        use_rules
+        and not lexical_only
+        and mode == "multimodal"
+        and not intents
+        and not constraints.subcategories
+        and not (adaptive and constraints.excluded_subcategories)
+        and (image is not None or image_embedding is not None)
+        and (
+            bool(constraints.colors)
+            or (adaptive and bool(constraints.excluded_colors))
+            or constraints.max_price is not None
+            or constraints.min_price is not None
+        )
+    )
+    vectors = {} if include_ltr_features or use_ltr or (visual_edit and adaptive) else None
     keyword_scores, dense_scores, image_scores, seed_scores, cross_scores = {}, {}, {}, {}, {}
     if strategy == "cross" and not settings.clip_text_enabled:
         raise ValueError("The cross baseline requires CLIP text embeddings")
@@ -385,15 +418,28 @@ def retrieve_products_debug(
         )
     if exclude_id is not None:
         keyword_scores.pop(exclude_id, None)
+    prediction = None
+    reserved = ()
+    details = {}
     if intents:
         seed_scores = _intent_seed_scores(raw, intents)
-    elif (
-        use_rules
-        and mode == "multimodal"
-        and not constraints.subcategories
-        and (constraints.colors or constraints.max_price is not None or constraints.min_price is not None)
-    ):
-        # A request to modify a visual attribute should usually retain the article.
+    elif visual_edit and adaptive:
+        articles = category_index()
+        prediction = articles.predict(vectors["image"], exclude_id)
+        if prediction is not None:
+            constraints, seeds = articles.route(
+                prediction, vectors["image"], constraints, exclude_id, category_policy
+            )
+            reserved = tuple(seeds[: pool_size // 2])
+            details["visual_category"] = {
+                "article": prediction.article,
+                "confidence": prediction.confidence,
+                "exact": prediction.exact,
+                "allowed": sorted(constraints.subcategories),
+                "reserved": list(reserved),
+            }
+    elif visual_edit:
+        # Historical baseline and non-CLIP text profiles.
         article = _consistent_article(image_scores, index.by_id)
         if article:
             constraints = replace(constraints, subcategories=frozenset({article}))
@@ -425,6 +471,7 @@ def retrieve_products_debug(
         constraints=constraints,
         exclude_id=exclude_id,
         cross_scores=cross_scores,
+        reserved=reserved,
     )
     ranked = candidates
     if use_rules:
@@ -439,8 +486,7 @@ def retrieve_products_debug(
             constraints=constraints,
         )
     final = ranked
-    details = {}
-    if vectors is not None:
+    if include_ltr_features or use_ltr:
         from .ltr_features import feature_index
 
         features = feature_index().matrix(raw, ranked, vectors, exclude_id)
@@ -461,13 +507,16 @@ def retrieve_products_debug(
             mode=mode,
             top_n=min(settings.llm_rerank_top_n, len(ranked)),
         )
+    before_category = final
+    if prediction is not None and category_policy.rerank:
+        final = prediction.rerank(final)
     return {
         "mode": mode,
         "query": query,
         "strategy": strategy,
         "candidate_pool": candidates,
         "heuristic_reranked": ranked,
-        "llm_reranked": ranked if use_ltr else final,
+        "llm_reranked": ranked if use_ltr else before_category,
         **details,
         "final_results": final[:top_k],
     }

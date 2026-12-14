@@ -30,6 +30,7 @@ from backend.retrieval import (
     get_lexical_index,
     retrieve_products_debug,
 )
+from backend.visual_category import CategoryPolicy
 from eval.build_queries import BENCHMARK, ROOT, VERSION, render
 from eval.dataset import load_queries, validate_queries
 from eval.metrics import evaluate_query, excluded_id, paired_comparison, summarize
@@ -69,6 +70,7 @@ def run_query_debug(
     strategy: str = "default",
     *,
     include_ltr_features: bool = False,
+    category_policy: str = "legacy",
 ):
     # No gold categories, constraints, relevance grades or preferences enter the search.
     start = time.perf_counter()
@@ -83,6 +85,8 @@ def run_query_debug(
         exclude_id=excluded_id(query),
         strategy=strategy,
         include_ltr_features=include_ltr_features,
+        # Preserve the original training pools unless the caller opts into the new comparison.
+        category_policy=CategoryPolicy() if category_policy == "adaptive" else "legacy",
     )
     return payload, (time.perf_counter() - start) * 1000
 
@@ -97,6 +101,7 @@ def _compact_debug(query, strategy, payload, latency_ms):
         "query": query.get("query", ""),
         "strategy": strategy,
         "latency_ms": round(latency_ms, 3),
+        **({"visual_category": payload["visual_category"]} if "visual_category" in payload else {}),
         **{
             key: [compact(p) for p in payload[key]]
             for key in (
@@ -111,7 +116,7 @@ def _compact_debug(query, strategy, payload, latency_ms):
     }
 
 
-def evaluate(queries, catalog, top_k, strategy, debug_ids, warmup=False):
+def evaluate(queries, catalog, top_k, strategy, debug_ids, warmup=False, *, category_policy="legacy"):
     selected = [q for q in queries if applicable(strategy, q["mode"])]
     if not selected:
         raise ValueError(f"No applicable inputs for {strategy} in the selected modes")
@@ -119,9 +124,11 @@ def evaluate(queries, catalog, top_k, strategy, debug_ids, warmup=False):
     warmed = set()
     for query in selected:
         if warmup and query["mode"] not in warmed:
-            run_query_debug(query, top_k, catalog, strategy)
+            run_query_debug(query, top_k, catalog, strategy, category_policy=category_policy)
             warmed.add(query["mode"])
-        payload, latency_ms = run_query_debug(query, top_k, catalog, strategy)
+        payload, latency_ms = run_query_debug(
+            query, top_k, catalog, strategy, category_policy=category_policy
+        )
         rows.append(
             evaluate_query(
                 query,
@@ -297,6 +304,7 @@ def metadata(args, selected: list[dict]) -> dict:
         "top_k": args.top_k,
         "warmup": args.warmup,
         "strategies": args.strategies,
+        "visual_category_policy": args.category_policy,
         "candidate_pool": max(settings.rerank_candidate_pool_size, args.top_k, 6),
         "catalog_sha256": hashlib.sha256(settings.catalog_path.read_bytes()).hexdigest(),
         "suite_sha256": hashlib.sha256(args.queries.read_bytes()).hexdigest(),
@@ -325,9 +333,17 @@ def main():
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     parser.add_argument("--modes", nargs="+", choices=["text", "image", "multimodal"])
     parser.add_argument("--strategies", nargs="+", choices=sorted(STRATEGIES), default=["bm25-rules"])
+    parser.add_argument(
+        "--category-policy",
+        choices=("legacy", "adaptive"),
+        default="legacy",
+        help="Article handling on CLIP edits. Historical retrieval experiments use legacy.",
+    )
     parser.add_argument("--top-k", type=int, default=20)
     parser.add_argument("--warmup", action="store_true", help="One unscored request per mode and strategy.")
-    parser.add_argument("--output", type=Path, help="JSON with configuration, per-query rows and summaries.")
+    parser.add_argument(
+        "--output", type=Path, help="JSON with configuration, per-query rows and summaries."
+    )
     parser.add_argument("--report", type=Path, help="Compact Markdown comparison.")
     parser.add_argument("--debug-query", action="append", default=[])
     parser.add_argument("--debug-output", type=Path)
@@ -339,7 +355,9 @@ def main():
     if args.queries.resolve() == BENCHMARK and args.queries.read_text(encoding="utf-8") != render(
         settings.catalog_path
     ):
-        parser.error("Bundled benchmark differs from the catalog. Run make check-eval-data or use --queries.")
+        parser.error(
+            "Bundled benchmark differs from the catalog. Run make check-eval-data or use --queries."
+        )
     products = load_catalog()
     catalog = {str(p["id"]): p for p in products}
     if len(catalog) != len(products):
@@ -361,6 +379,8 @@ def main():
         parser.error("Debug query not in selected suite, split and modes")
     if "cross" in args.strategies and not settings.clip_text_enabled:
         parser.error("The cross baseline requires local CLIP (USE_MOCK_OPENAI=true).")
+    if args.category_policy == "adaptive" and not settings.clip_text_enabled:
+        parser.error("The adaptive photo policy requires local CLIP (USE_MOCK_OPENAI=true).")
     if LTR_STRATEGIES.intersection(args.strategies):
         if not settings.clip_text_enabled:
             parser.error("LambdaMART requires local CLIP. Run make eval-ltr.")
@@ -384,7 +404,15 @@ def main():
     runs = {}
     for strategy in args.strategies:
         print(f"Running {strategy} ...", file=sys.stderr, flush=True)
-        runs[strategy] = evaluate(selected, catalog, args.top_k, strategy, debug_ids, args.warmup)
+        runs[strategy] = evaluate(
+            selected,
+            catalog,
+            args.top_k,
+            strategy,
+            debug_ids,
+            args.warmup,
+            category_policy=args.category_policy,
+        )
     pairs = comparisons(runs)
     comparison = table(runs, args.top_k)
     print(comparison)
@@ -408,7 +436,7 @@ def main():
             f"{len(products)} products · {meta['platform']} · Python {meta['python']}\n\n"
             f"Text model `{meta['text_model'] or 'none'}` · Image model `{meta['clip_model'] or 'none'}` · "
             f"Vector engine `{meta['engine'] or 'none'}` · Candidate pool {meta['candidate_pool']} · "
-            f"Warmup {'on' if meta['warmup'] else 'off'}\n\n"
+            f"Warmup {'on' if meta['warmup'] else 'off'} · Photo policy `{args.category_policy}`\n\n"
             f"{comparison}\n\n"
             f"{comparison_table(pairs)}\n\n"
             f"{task_table(runs['rules']) if 'rules' in runs else ''}\n\n"

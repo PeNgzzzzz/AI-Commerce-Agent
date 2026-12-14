@@ -8,6 +8,7 @@ import json
 import os
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 from backend.config import get_settings
 from backend.embeddings import load_catalog
@@ -91,9 +92,13 @@ def write_records(path, queries, records):
     partial.replace(path)
 
 
-def collect(queries):
+def collect(queries, *, category_policy="legacy"):
     for ranker in RANKERS:
-        with agent_client(ranker) as client:
+        # This planner comparison predates the adaptive visual reranker.
+        with (
+            patch.object(get_settings(), "visual_category_policy", category_policy),
+            agent_client(ranker) as client,
+        ):
             for q in queries.values():
                 yield {"ranker": ranker, "id": q["id"], **run_case(client, q)}
 

@@ -52,6 +52,20 @@ def eligible(product: dict, slots: dict) -> bool:
     )
 
 
+def preserves_bounds(actual: dict, required: dict) -> bool:
+    """A stricter bound can miss the exact request without widening the allowed range."""
+    for side in ("min", "max"):
+        price, inclusive = f"{side}_price", f"{side}_inclusive"
+        if price not in required:
+            continue
+        value, limit = actual.get(price), required[price]
+        if value is None or (value < limit if side == "min" else value > limit):
+            return False
+        if value == limit and actual.get(inclusive, True) and not required[inclusive]:
+            return False
+    return True
+
+
 @dataclass
 class Expected:
     """Only fixture labels and previously displayed card IDs determine the next expectation."""
@@ -111,6 +125,11 @@ class Expected:
             checks["reference"] = (
                 all(selected)
                 and meta["selected"] == case["select"]
+                and (
+                    meta["focus"] == case["select"][0]
+                    if len(selected) == 1
+                    else meta["compared"] == case["select"]
+                )
                 and (ids == selected if len(tools) == 1 else set(selected).issubset(ids))
             )
         if "priority" in case:
@@ -141,7 +160,10 @@ class Expected:
             and self.excluded not in ids
             and all(
                 pid in catalog
-                and all(p[k] == catalog[pid][k] for k in ("name", "price", "inventory_status", "color"))
+                and all(
+                    p[k] == catalog[pid][k]
+                    for k in ("name", "price", "rating", "inventory_status", "color")
+                )
                 for pid, p in zip(ids, products, strict=True)
             )
             and ("ids" not in case or set(case["ids"]) == set(ids))
@@ -151,6 +173,13 @@ class Expected:
             checks["constraints"] = bool(ids) and all(
                 pid in catalog and eligible(catalog[pid], self.slots) for pid in ids
             )
+        if "require" in case:
+            # Some requests imply a category without naming an explicit filter.
+            checks["intent"] = bool(ids) and all(
+                pid in catalog and eligible(catalog[pid], case["require"]) for pid in ids
+            )
+        if "protect" in case:
+            checks["protected"] = preserves_bounds(meta["filters"], case["protect"])
         if case.get("empty"):
             checks["no_match"] = not ids and meta["pending"] == pending and actions == tools
         return {
@@ -162,7 +191,7 @@ class Expected:
         }
 
 
-def post_turn(client, user_id: str, case: dict, expected: Expected, catalog: dict):
+def send_turn(client, user_id: str, case: dict, expected: Expected):
     headers = {main.settings.session_header_key: user_id}
     if "photo" in case:
         image = main.settings.images_dir / (case["photo"] + ".jpg")
@@ -179,11 +208,15 @@ def post_turn(client, user_id: str, case: dict, expected: Expected, catalog: dic
     else:
         response = client.post("/chat", json={"message": case["say"]}, headers=headers)
     response.raise_for_status()
-    return expected.score(case, response.json(), catalog)
+    return response.json()
+
+
+def post_turn(client, user_id: str, case: dict, expected: Expected, catalog: dict):
+    return expected.score(case, send_turn(client, user_id, case, expected), catalog)
 
 
 @contextmanager
-def agent_client(profile: str, *, personalize: bool = True):
+def agent_client(profile: str, *, personalize: bool = True, planner=None):
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         for key, value in {
@@ -202,6 +235,9 @@ def agent_client(profile: str, *, personalize: bool = True):
         }.items():
             stack.enter_context(patch.object(main.settings, key, value))
         stack.enter_context(patch.dict(dialogue.CONVERSATION_MEMORY, clear=True))
+        if planner is not None:
+            # Only the text planning provider changes. Retrieval and photo processing stay local.
+            stack.enter_context(patch.object(agent, "get_planner", return_value=planner))
         if profile == "lexical":
             stack.enter_context(
                 patch.object(agent, "retrieve_products", partial(retrieve_products, strategy="bm25-rules"))

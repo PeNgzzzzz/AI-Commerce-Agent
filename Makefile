@@ -10,6 +10,7 @@ OFFLINE_ENV = USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_T
 LTR_RUN = LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) ./scripts/ltr-python.sh
 LTR_REPEATS ?= 3
 LTR_SERVING ?= ltr-guarded
+PLANNER_ARGS ?=
 API_REPEATS ?= 3
 API_CONCURRENCY ?= 4
 API_BENCH = -m eval.benchmark_api --repeats $(API_REPEATS) --concurrency $(API_CONCURRENCY)
@@ -23,6 +24,8 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes dev-local
 .PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
+.PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai
+.PHONY: eval-agent-photos eval-planner-audit
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -108,6 +111,27 @@ eval-agent-local: build-local-indexes
 
 eval-agent-ltr: build-local-indexes
 	$(LTR_RUN) -m eval.eval_agent --profile ltr-guarded --output $(EVAL_DIR)/agent-ltr.json --report $(REPORT_DIR)/agent-ltr.md
+
+eval-planner:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.planner_benchmark --output $(EVAL_DIR)/planner-lexical.jsonl
+
+eval-planner-local: build-local-indexes
+	$(LTR_RUN) -m eval.planner_benchmark --profile ltr-guarded --output $(REPORT_DIR)/planner-local.jsonl
+
+download-planner:
+	HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=120 $(PYTHON) -c "from eval.planner_models import download; print(download())"
+
+eval-planner-qwen: build-local-indexes
+	$(LTR_RUN) -m eval.planner_benchmark --provider qwen --profile ltr-guarded --output $(REPORT_DIR)/planner-qwen.jsonl $(PLANNER_ARGS)
+
+eval-planner-audit: build-local-indexes
+	$(LTR_RUN) -m eval.planner_benchmark --provider qwen --profile ltr-guarded --suite audit --output $(REPORT_DIR)/planner-audit.jsonl $(PLANNER_ARGS)
+
+eval-planner-openai: build-local-indexes
+	$(LTR_RUN) -m eval.planner_benchmark --provider openai --profile ltr-guarded --output $(EVAL_DIR)/planner-openai.jsonl $(PLANNER_ARGS)
+
+eval-agent-photos: check-ltr-data
+	$(LTR_RUN) -m eval.agent_photos --dir $(REPORT_DIR)
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

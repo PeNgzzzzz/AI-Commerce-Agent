@@ -25,6 +25,7 @@ ai-env/
 
 # Build and cache artifacts
 backend/.artifacts/
+eval/results/*.partial
 backend/__pycache__/
 frontend/node_modules/
 frontend/dist/

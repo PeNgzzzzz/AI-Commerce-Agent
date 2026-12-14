@@ -7,12 +7,13 @@ import threading
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from .agent import (
@@ -23,7 +24,11 @@ from .agent import (
 )
 from .config import get_settings
 from .dialogue import reset_memory as clear_session
-from .embeddings import ensure_indexes_loaded, warmup_retrieval_resources
+from .embeddings import ensure_indexes_loaded, get_clip_components
+from .http_service import Runtime, ServiceMiddleware
+from .ltr import get_ranker
+from .metrics import observe_turn, registry
+from .shared_session import SessionConflict, SessionUnavailable, check_session_store
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -54,12 +59,41 @@ def configure_logging() -> None:
         logging.getLogger(logger_name).setLevel(third_party_level)
 
 
+def _load_resources(*, startup: bool) -> None:
+    if not settings.use_mock_openai and not settings.openai_api_key:
+        raise RuntimeError("Configure OPENAI_API_KEY or set USE_MOCK_OPENAI=true.")
+    if settings.local_ranker != "rules" and not (settings.enable_reranking and settings.clip_text_enabled):
+        raise RuntimeError("The learned ranker requires CLIP text and reranking.")
+    ensure_indexes_loaded(
+        force_rebuild=startup and settings.force_rebuild_indexes,
+        allow_build=startup and settings.auto_build_indexes,
+    )
+    if settings.warmup_clip_model:
+        get_clip_components()
+    if settings.local_ranker != "rules":
+        get_ranker()
+
+
+def _warmup(runtime: Runtime) -> None:
+    try:
+        _load_resources(startup=True)
+        logger.info("Retrieval warmup completed")
+    except Exception:
+        runtime.failed = True
+        logger.exception("Retrieval warmup failed")
+    finally:
+        runtime.warming = False
+
+
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(application: FastAPI):
     configure_logging()
+    runtime = application.state.runtime = Runtime()
     if settings.enable_background_warmup:
+        runtime.warming = True
         threading.Thread(
-            target=warmup_retrieval_resources,
+            target=_warmup,
+            args=(runtime,),
             name="retrieval-warmup",
             daemon=True,
         ).start()
@@ -67,14 +101,16 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app.state.runtime = Runtime()
 app.mount("/images", StaticFiles(directory=str(settings.images_dir)), name="images")
+app.add_middleware(ServiceMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.normalized_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=[settings.session_header_key],
+    expose_headers=[settings.session_header_key, "X-Request-Id", "Server-Timing", "Retry-After"],
 )
 
 
@@ -87,14 +123,28 @@ class SimilarProductRequest(BaseModel):
     product_id: str = Field(min_length=1, max_length=128)
 
 
-@app.middleware("http")
-async def assign_session(request: Request, call_next):
-    # Independent clients can share an IP (NAT, localhost, reverse proxies).
-    session_id = request.headers.get(settings.session_header_key, "").strip()
-    request.state.session_id = session_id or uuid4().hex
-    response = await call_next(request)
-    response.headers[settings.session_header_key] = request.state.session_id
-    return response
+@app.exception_handler(SessionConflict)
+async def conflict_response(_: Request, __: SessionConflict):
+    return JSONResponse(
+        {"detail": "The conversation changed during this request. Please try again."}, status_code=409
+    )
+
+
+@app.exception_handler(SessionUnavailable)
+async def storage_response(_: Request, __: SessionUnavailable):
+    return JSONResponse(
+        {"detail": "Session storage is unavailable."}, status_code=503, headers={"Retry-After": "2"}
+    )
+
+
+@app.exception_handler(Exception)
+async def error_response(request: Request, _: Exception):
+    # Starlette's outer error handler runs after the request middleware unwinds.
+    return JSONResponse(
+        {"detail": "The shopping request failed."},
+        status_code=500,
+        headers={"X-Request-Id": request.state.request_id, "Cache-Control": "no-store"},
+    )
 
 
 @contextmanager
@@ -125,31 +175,44 @@ async def healthz():
 
 
 @app.get("/readyz")
-def readyz():
+def readyz(request: Request):
+    runtime = request.app.state.runtime
+    if runtime.warming:
+        raise HTTPException(status_code=503, detail="Retrieval is warming up.")
+    if runtime.failed:
+        raise HTTPException(status_code=503, detail="Retrieval startup failed.")
+    check_session_store()
     try:
-        ensure_indexes_loaded(force_rebuild=False)
-    except Exception as exc:
+        _load_resources(startup=False)
+    except (RuntimeError, OSError, ValueError, ImportError, KeyError) as exc:
         raise HTTPException(status_code=503, detail="Retrieval is unavailable.") from exc
-    return {"status": "ready"}
+    return {"status": "ready", "sessions": settings.session_backend, "ranker": settings.local_ranker}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 # Sync handlers run on FastAPI's worker pool rather than blocking its event loop.
 @app.post("/chat")
 def chat(request_data: ChatRequest, request: Request):
-    return get_agent_response(
-        request_data.message, request.state.session_id, expected_turn=request_data.expected_turn
+    return observe_turn(
+        get_agent_response(
+            request_data.message, request.state.session_id, expected_turn=request_data.expected_turn
+        )
     )
 
 
 @app.post("/search-image")
 def search_image(file: UploadFile, request: Request):
     with temporary_image(file) as path:
-        return process_image_query(path, request.state.session_id)
+        return observe_turn(process_image_query(path, request.state.session_id))
 
 
 @app.post("/search-similar-product")
 def search_similar_product(request_data: SimilarProductRequest, request: Request):
-    return process_catalog_image_query(request_data.product_id, request.state.session_id)
+    return observe_turn(process_catalog_image_query(request_data.product_id, request.state.session_id))
 
 
 @app.post("/chat-multimodal")
@@ -160,9 +223,11 @@ def chat_multimodal(
     file: Annotated[UploadFile | None, File()] = None,
 ):
     if file is None:
-        return get_agent_response(message, request.state.session_id, expected_turn=expected_turn)
+        return observe_turn(
+            get_agent_response(message, request.state.session_id, expected_turn=expected_turn)
+        )
     with temporary_image(file) as path:
-        return process_multimodal_query(message, path, request.state.session_id)
+        return observe_turn(process_multimodal_query(message, path, request.state.session_id))
 
 
 @app.post("/reset-memory")

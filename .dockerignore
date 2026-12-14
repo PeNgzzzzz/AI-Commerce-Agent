@@ -11,6 +11,8 @@ frontend/dist
 .env.*
 **/.env*
 **/__pycache__
+.redis-*
+.api-*
 
 .venv
 dataset

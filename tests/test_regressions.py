@@ -149,6 +149,7 @@ class SessionRegressions(unittest.TestCase):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         for key, value in {
             "profile_db_path": Path(folder) / "test.db",
+            "session_backend": "memory",
             "enable_personalization": True,
             "enable_background_warmup": False,
             "use_mock_openai": True,

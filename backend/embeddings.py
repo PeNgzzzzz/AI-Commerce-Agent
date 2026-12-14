@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from .config import get_settings
+from .vector_cache import request_cache
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -24,8 +25,6 @@ _faiss: Any | None = None
 _torch: Any | None = None
 _image_embedding_dim: int | None = None
 _device: str | None = None
-_warmup_started = False
-_warmup_lock = threading.Lock()
 _clip_lock = threading.Lock()
 _index_lock = threading.RLock()
 
@@ -148,10 +147,18 @@ def _text_vectors(texts: list[str], *, interactive: bool = False) -> np.ndarray:
 
 
 def get_text_embedding(text: str) -> list[float]:
-    vector = _text_vectors([text], interactive=True)[0]
-    if vector.ndim != 1 or not len(vector) or not np.isfinite(vector).all():
-        raise ValueError("Invalid text embedding")
-    return vector.tolist()
+    def encode() -> list[float]:
+        vector = _text_vectors([text], interactive=True)[0]
+        if vector.ndim != 1 or not len(vector) or not np.isfinite(vector).all():
+            raise ValueError("Invalid text embedding")
+        return vector.tolist()
+
+    cache = request_cache.get()
+    if cache is None:
+        return encode()
+    if settings.clip_text_enabled:
+        return cache.get("clip", settings.clip_model_name, text, encode)
+    return cache.get("openai", settings.text_embedding_model, text, encode)
 
 
 def get_image_embedding(image) -> np.ndarray:
@@ -323,24 +330,6 @@ def ensure_indexes_loaded(force_rebuild: bool = False, *, allow_build: bool | No
         raise RuntimeError(
             "Retrieval indexes are missing or stale. Run `python -m backend.build_indexes` first."
         )
-
-
-def warmup_retrieval_resources() -> None:
-    """Warm up retrieval resources in the background without blocking app startup."""
-    global _warmup_started
-    with _warmup_lock:
-        if _warmup_started:
-            return
-        _warmup_started = True
-
-    logger.info("Background warmup started")
-    try:
-        ensure_indexes_loaded(force_rebuild=settings.force_rebuild_indexes)
-        if settings.warmup_clip_model:
-            get_clip_components()
-        logger.info("Background warmup completed")
-    except Exception:
-        logger.exception("Background warmup failed")
 
 
 def _nearest(index, query_emb, top_k: int) -> list[dict]:

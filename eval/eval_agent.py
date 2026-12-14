@@ -188,6 +188,8 @@ def agent_client(profile: str, *, personalize: bool = True):
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         for key, value in {
             "profile_db_path": folder / "profiles.db",
+            "session_backend": "memory",
+            "embedding_cache_size": 0,
             "enable_personalization": personalize,
             "use_mock_openai": True,
             "enable_background_warmup": False,

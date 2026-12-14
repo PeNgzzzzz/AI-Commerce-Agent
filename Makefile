@@ -20,6 +20,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes dev-local
 .PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
+.PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -59,6 +60,18 @@ test-ltr:
 
 test-agent-stack: build-local-indexes
 	RUN_AGENT_INTEGRATION=1 RUN_LTR_INTEGRATION=1 $(LTR_RUN) -m unittest discover -s tests -v
+
+test-redis:
+	$(PYTHON) scripts/with_redis.py $(PYTHON) -m unittest discover -s tests -p test_shared_session.py -v
+
+test-all: build-local-indexes
+	RUN_AGENT_INTEGRATION=1 RUN_LTR_INTEGRATION=1 LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py ./scripts/ltr-python.sh -m unittest discover -s tests -v
+
+check-replicas: build-local-indexes
+	$(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py $(PYTHON) -m eval.check_replicas --output $(EVAL_DIR)/replicas-rules.json
+
+check-replicas-ltr: build-local-indexes
+	LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py ./scripts/ltr-python.sh -m eval.check_replicas --ranker ltr-guarded --output $(EVAL_DIR)/replicas-ltr.json
 
 eval-data:
 	$(PYTHON) -m eval.build_queries
@@ -126,6 +139,12 @@ dev:
 
 dev-local: build-local-indexes
 	$(LOCAL_SERVER) USE_MOCK_OPENAI=true bash ./scripts/run.sh
+
+dev-redis:
+	SESSION_BACKEND=redis $(PYTHON) scripts/with_redis.py $(MAKE) dev-local
+
+dev-redis-ltr:
+	SESSION_BACKEND=redis $(PYTHON) scripts/with_redis.py $(MAKE) dev-ltr
 
 dev-ltr: build-local-indexes
 	$(LTR_RUN) -c "from backend.ltr import get_ranker; get_ranker()"

@@ -1,0 +1,2224 @@
+{
+  "ranker": "ltr-guarded",
+  "summary": {
+    "tool_sequence": "84/84",
+    "context": "84/84",
+    "cards": "84/84",
+    "constraints": "65/65",
+    "turns": "84/84",
+    "reference": "23/23",
+    "no_match": "4/4",
+    "pagination": "2/2",
+    "decision": "2/2",
+    "dialogues": "26/26"
+  },
+  "rows": [
+    {
+      "episode": "filter-stack",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9490",
+        "32869",
+        "18162"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 100.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "filter-stack",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "9490",
+        "4667"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 100.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "filter-stack",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "9490",
+        "15274"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 100.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "filter-stack",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "18162",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 100.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "replace-color",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9490",
+        "18162",
+        "15923"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "replace-color",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "7092"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "replace-color",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9490",
+        "15274",
+        "18162"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "replace-color",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18439",
+        "1801",
+        "7092"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "excluded_colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "price-before-article",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": "product"
+    },
+    {
+      "episode": "price-before-article",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9490",
+        "32869",
+        "18162"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "price-before-article",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9490",
+        "4667",
+        "18439"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "max_price": 80.0,
+        "min_price": 78.0,
+        "max_inclusive": false,
+        "min_inclusive": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "strict-boundary",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "no_match": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 74.0,
+        "max_inclusive": false
+      },
+      "pending": "relax_budget"
+    },
+    {
+      "episode": "strict-boundary",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "2246"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 74.0,
+        "max_inclusive": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "strict-boundary",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "18162",
+        "2246"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 74.0,
+        "max_inclusive": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "brand-correction",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9443",
+        "15274"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "brands": [
+          "nike"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "brand-correction",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "9490",
+        "53372"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "brands": [
+          "puma"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "brand-correction",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9443",
+        "15291",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "brand-correction",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9443",
+        "15291",
+        "15274"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "excluded_brands": [
+          "puma"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "budget-conflict",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "44979",
+        "33887",
+        "33881"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ],
+        "max_price": 140.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "budget-conflict",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ],
+        "max_price": 140.0,
+        "max_inclusive": false
+      },
+      "pending": "budget"
+    },
+    {
+      "episode": "budget-conflict",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "54650",
+        "33887"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ],
+        "max_price": 140.0,
+        "min_price": 137.0,
+        "max_inclusive": true,
+        "min_inclusive": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "confirm-one-change",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "no_match": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 1.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": "relax_budget"
+    },
+    {
+      "episode": "confirm-one-change",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "23149",
+        "4847",
+        "46121"
+      ],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ],
+        "colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "confirm-one-change",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "4847"
+      ],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ],
+        "colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "decline-and-edit",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "no_match": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": "relax_budget"
+    },
+    {
+      "episode": "decline-and-edit",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "decline"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "decline-and-edit",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "help"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "decline-and-edit",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "9490",
+        "32869"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "ordinal-repair",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "12437",
+        "15025",
+        "49789"
+      ],
+      "filters": {
+        "subcategories": [
+          "caps"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "ordinal-repair",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "caps"
+        ]
+      },
+      "pending": "compare"
+    },
+    {
+      "episode": "ordinal-repair",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "49789",
+        "12437"
+      ],
+      "filters": {
+        "subcategories": [
+          "caps"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "ordinal-repair",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "15025"
+      ],
+      "filters": {
+        "subcategories": [
+          "caps"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "ordinal-repair",
+      "turn": 5,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "15025"
+      ],
+      "filters": {
+        "subcategories": [
+          "caps"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "relative-price",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "18162",
+        "9490",
+        "15274"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "relative-price",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "relative-price",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "find_cheaper"
+      ],
+      "ids": [
+        "18162"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 79,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "direct-relative-price",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "14960",
+        "19856",
+        "14961"
+      ],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "direct-relative-price",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "find_cheaper"
+      ],
+      "ids": [
+        "4847",
+        "23149",
+        "20792"
+      ],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ],
+        "max_price": 76,
+        "max_inclusive": false
+      },
+      "pending": null
+    },
+    {
+      "episode": "page-and-compare",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "36909",
+        "41277",
+        "18823"
+      ],
+      "filters": {
+        "subcategories": [
+          "wallets"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "page-and-compare",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "pagination": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "show_more"
+      ],
+      "ids": [
+        "27751",
+        "34136",
+        "27764"
+      ],
+      "filters": {
+        "subcategories": [
+          "wallets"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "page-and-compare",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "pagination": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "show_more"
+      ],
+      "ids": [
+        "20627",
+        "48127",
+        "58250"
+      ],
+      "filters": {
+        "subcategories": [
+          "wallets"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "page-and-compare",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "48127",
+        "20627"
+      ],
+      "filters": {
+        "subcategories": [
+          "wallets"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "new-category",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "6785"
+      ],
+      "filters": {
+        "subcategories": [
+          "jackets"
+        ],
+        "colors": [
+          "red"
+        ],
+        "max_price": 95.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "new-category",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "10588",
+        "44979",
+        "32291"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "new-category",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "start_over"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": null
+    },
+    {
+      "episode": "new-category",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": "compare"
+    },
+    {
+      "episode": "isolated-sessions",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9079",
+        "41993",
+        "22604"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ],
+        "colors": [
+          "black"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "isolated-sessions",
+      "turn": 2,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "5396",
+        "25414",
+        "25460"
+      ],
+      "filters": {
+        "subcategories": [
+          "sports_shoes"
+        ],
+        "colors": [
+          "white"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "isolated-sessions",
+      "turn": 3,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "41993"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ],
+        "colors": [
+          "black"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "isolated-sessions",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "5396"
+      ],
+      "filters": {
+        "subcategories": [
+          "sports_shoes"
+        ],
+        "colors": [
+          "white"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "isolated-sessions",
+      "turn": 5,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "41993"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ],
+        "colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "18162",
+        "32869",
+        "4667"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "18162",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": true,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "18162",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": true,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": true,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 5,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "no_match": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": true,
+        "in_stock": true
+      },
+      "pending": "relax_budget"
+    },
+    {
+      "episode": "zh-shopping",
+      "turn": 6,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "7092"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "search-then-compare",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products",
+        "compare_products"
+      ],
+      "ids": [
+        "10588",
+        "44979",
+        "32291"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "search-then-inspect",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products",
+        "get_product_details"
+      ],
+      "ids": [
+        "9443",
+        "9490",
+        "15291"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "insufficient-options",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products",
+        "ask_clarification"
+      ],
+      "ids": [
+        "7092"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "blue"
+        ]
+      },
+      "pending": "compare"
+    },
+    {
+      "episode": "no-history",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": "details"
+    },
+    {
+      "episode": "no-history",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": "similar"
+    },
+    {
+      "episode": "read-only",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "help"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": null
+    },
+    {
+      "episode": "read-only",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "read_only"
+      ],
+      "ids": [],
+      "filters": {},
+      "pending": null
+    },
+    {
+      "episode": "photo-and-edit",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_multimodal"
+      ],
+      "ids": [
+        "6536",
+        "22604",
+        "9508"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ],
+        "colors": [
+          "black"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "photo-and-edit",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "41993"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ],
+        "colors": [
+          "black"
+        ],
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "photo-and-edit",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "10588",
+        "44979",
+        "32291"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "photo-lookup",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "search_image"
+      ],
+      "ids": [
+        "6536",
+        "22604",
+        "15644"
+      ],
+      "filters": {},
+      "pending": null
+    },
+    {
+      "episode": "photo-lookup",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "get_product_details"
+      ],
+      "ids": [
+        "6536"
+      ],
+      "filters": {},
+      "pending": null
+    },
+    {
+      "episode": "photo-lookup",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "find_similar"
+      ],
+      "ids": [
+        "22604",
+        "15644",
+        "25024"
+      ],
+      "filters": {
+        "subcategories": [
+          "shorts"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "click-and-refine",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "18162",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "click-and-refine",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "find_similar"
+      ],
+      "ids": [
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "colors": [
+          "black"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "click-and-refine",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "refine_search"
+      ],
+      "ids": [
+        "9490",
+        "18439"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ],
+        "excluded_brands": [
+          "adidas"
+        ],
+        "max_price": 80.0,
+        "max_inclusive": false,
+        "in_stock": true
+      },
+      "pending": null
+    },
+    {
+      "episode": "text-similarity",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9443",
+        "9490",
+        "15291"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "text-similarity",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "find_similar"
+      ],
+      "ids": [
+        "32869",
+        "4676",
+        "15274"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "text-similarity",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "32869",
+        "4676"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-price",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "10588",
+        "54650",
+        "32291"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-price",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "32291",
+        "54650"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-price",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": "priority"
+    },
+    {
+      "episode": "choose-on-price",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "decision": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "choose_product"
+      ],
+      "ids": [
+        "54650"
+      ],
+      "filters": {
+        "subcategories": [
+          "watches"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-rating",
+      "turn": 1,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "search_products"
+      ],
+      "ids": [
+        "9443",
+        "15291",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-rating",
+      "turn": 2,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "reference": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "compare_products"
+      ],
+      "ids": [
+        "9443",
+        "9490"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    },
+    {
+      "episode": "choose-on-rating",
+      "turn": 3,
+      "replica": 0,
+      "checks": {
+        "tool_sequence": true,
+        "context": true,
+        "cards": true
+      },
+      "tools": [
+        "ask_clarification"
+      ],
+      "ids": [],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": "priority"
+    },
+    {
+      "episode": "choose-on-rating",
+      "turn": 4,
+      "replica": 1,
+      "checks": {
+        "tool_sequence": true,
+        "decision": true,
+        "context": true,
+        "cards": true,
+        "constraints": true
+      },
+      "tools": [
+        "choose_product"
+      ],
+      "ids": [
+        "9443"
+      ],
+      "filters": {
+        "subcategories": [
+          "backpacks"
+        ]
+      },
+      "pending": null
+    }
+  ]
+}

@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     app_name: str = "AI Commerce Agent"
     environment: str = "development"
     log_level: str = "INFO"
+    log_requests: bool = False
     third_party_log_level: str = "WARNING"
 
     openai_api_key: str | None = None
@@ -64,6 +65,12 @@ class Settings(BaseSettings):
     agent_max_sessions: int = Field(default=1024, gt=0)
     agent_session_ttl_seconds: int = Field(default=1800, gt=0)
     agent_timeout_seconds: float = Field(default=12.0, gt=0)
+    session_backend: Literal["memory", "redis"] = "memory"
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    redis_timeout_seconds: float = Field(default=1.0, gt=0, le=30)
+    embedding_cache_size: int = Field(default=512, ge=0)
+    embedding_cache_ttl_seconds: int = Field(default=300, gt=0)
+    max_inflight_requests: int = Field(default=8, ge=1)
     session_header_name: str = "x-session-id"
     max_upload_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
 

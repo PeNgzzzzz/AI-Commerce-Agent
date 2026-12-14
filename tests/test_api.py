@@ -12,6 +12,9 @@ class ApiSmokeTestCase(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(main.settings, "enable_background_warmup", False))
         self.enterContext(patch.object(main.settings, "use_mock_openai", True))
+        self.enterContext(patch.object(main.settings, "warmup_clip_model", False))
+        self.enterContext(patch.object(main.settings, "local_ranker", "rules"))
+        self.enterContext(patch.object(main.settings, "session_backend", "memory"))
         self.client = self.enterContext(TestClient(main.app))
 
     def test_healthz(self) -> None:
@@ -25,7 +28,7 @@ class ApiSmokeTestCase(unittest.TestCase):
             response = self.client.get("/readyz")
 
         self.assertEqual(response.status_code, 200)
-        ensure_indexes_loaded.assert_called_once_with(force_rebuild=False)
+        ensure_indexes_loaded.assert_called_once_with(force_rebuild=False, allow_build=False)
 
     def test_chat_returns_mocked_agent_response(self) -> None:
         fake_response = {"type": "chat", "response": "hello", "products": []}

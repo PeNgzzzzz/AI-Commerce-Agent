@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from .config import get_settings
+from .shared_session import Profile, shared_turn
 
 settings = get_settings()
 
@@ -46,18 +47,16 @@ def _connect():
 
 
 def default_profile() -> dict[str, Any]:
-    return {
-        "preferred_categories": {},
-        "preferred_tags": {},
-        "preferred_use_cases": {},
-        "price_band": None,
-        "last_query": None,
-    }
+    return Profile().model_dump()
 
 
 def load_profile(user_id: str) -> dict[str, Any]:
     if not settings.enable_personalization:
         return default_profile()
+    if settings.session_backend == "redis":
+        with shared_turn(user_id) as record:
+            return record.profile.model_dump()
+
     with _connect() as connection:
         row = connection.execute(
             "SELECT profile_json FROM session_profiles WHERE user_id = ?",
@@ -69,6 +68,10 @@ def load_profile(user_id: str) -> dict[str, Any]:
 
 
 def clear_profile(user_id: str) -> None:
+    if settings.session_backend == "redis":
+        with shared_turn(user_id) as record:
+            record.profile = Profile()
+        return
     with _connect() as connection:
         connection.execute("DELETE FROM session_profiles WHERE user_id = ?", (user_id,))
 
@@ -76,6 +79,11 @@ def clear_profile(user_id: str) -> None:
 def save_profile(user_id: str, profile: dict[str, Any]) -> None:
     if not settings.enable_personalization:
         return
+    if settings.session_backend == "redis":
+        with shared_turn(user_id) as record:
+            record.profile = Profile.model_validate(profile)
+        return
+
     with _connect() as connection:
         connection.execute(
             """

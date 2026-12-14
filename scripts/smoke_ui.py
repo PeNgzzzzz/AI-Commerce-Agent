@@ -62,6 +62,7 @@ def main():
             return reply.value.json()
 
         first = send("black backpacks in stock under $80 excluding Adidas", "/chat")
+        assert first.headers["x-request-id"] and "app;dur=" in first.headers["server-timing"]
         session = first.request.headers["x-session-id"]
         assert session and {p["id"] for p in first.json()["products"]} == {"9490", "18162"}
         expect(similar).to_have_count(2)

@@ -51,6 +51,7 @@ class AgentCase(unittest.TestCase):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for key, value in {
             "profile_db_path": self.folder / "profiles.db",
+            "session_backend": "memory",
             "enable_personalization": True,
             "enable_background_warmup": False,
             "use_mock_openai": True,

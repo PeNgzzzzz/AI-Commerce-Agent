@@ -7,15 +7,32 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, fields, replace
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
+from pydantic import PlainSerializer, PlainValidator, TypeAdapter
 
 from .config import get_settings
 from .constraints import Constraints
 from .personalization import clear_profile
+from .retrieval import get_lexical_index
+from .shared_session import SessionUnavailable, reset_shared, shared_turn
 
 settings = get_settings()
+
+
+def _parse_vector(values) -> np.ndarray:
+    if not isinstance(values, list) or not 0 < len(values) <= 8192:
+        raise ValueError("Invalid visual reference")
+    vector = np.asarray(values, dtype=np.float32)
+    if vector.ndim != 1 or not np.isfinite(vector).all():
+        raise ValueError("Invalid visual reference")
+    return vector
+
+
+VisualVector = Annotated[
+    np.ndarray, PlainValidator(_parse_vector), PlainSerializer(lambda vector: vector.tolist())
+]
 
 
 @dataclass(frozen=True)
@@ -25,7 +42,7 @@ class Search:
     filters: Constraints = field(default_factory=Constraints)
     mode: Literal["text", "image", "multimodal"] = "text"
     # A refinement can reuse the CLIP vector after the upload has been deleted.
-    image_embedding: np.ndarray | None = field(default=None, repr=False, compare=False)
+    image_embedding: VisualVector | None = field(default=None, repr=False, compare=False)
     exclude_id: str | None = None
 
 
@@ -68,6 +85,37 @@ class Conversation:
         ]
 
 
+_codec = TypeAdapter(Conversation)
+
+
+def _pack(state: Conversation) -> dict:
+    # Recover immutable product fields from the same catalog on every replica.
+    compact = tuple(
+        {k: product[k] for k in ("id", "match_debug") if k in product} for product in state.visible
+    )
+    return _codec.dump_python(replace(state, visible=compact), mode="json", exclude={"updated"})
+
+
+def _unpack(payload: dict | None) -> Conversation:
+    if payload is None:
+        return Conversation()
+    try:
+        state = _codec.validate_python(payload)
+        catalog = get_lexical_index().by_id
+        page = []
+        for ref in state.visible:
+            product = catalog[str(ref["id"])]
+            if "match_debug" in ref:
+                product = {**product, "match_debug": ref["match_debug"]}
+            page.append(product)
+        positions = (*state.compared, *((state.focus,) if state.focus is not None else ()))
+        if state.turn < 1 or any(pos < 1 or pos > len(page) for pos in positions):
+            raise ValueError("Invalid conversation")
+        return replace(state, visible=tuple(page))
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise SessionUnavailable from exc
+
+
 # Serialize local turns, including reset. Stripes bound the lock count even
 # when every HTTP request has a new ID. Never hold the store lock over inference.
 _LOCKS = tuple(threading.RLock() for _ in range(128))
@@ -76,10 +124,15 @@ CONVERSATION_MEMORY: OrderedDict[str, Conversation] = OrderedDict()
 
 
 def session_lock(user_id: str):
+    if settings.session_backend == "redis":
+        return shared_turn(user_id)
     return _LOCKS[hash(user_id) % len(_LOCKS)]
 
 
 def recall(user_id: str) -> Conversation:
+    if settings.session_backend == "redis":
+        with shared_turn(user_id) as record:
+            return _unpack(record.conversation)
     with _STORE_LOCK:
         now = time.monotonic()
         while CONVERSATION_MEMORY:
@@ -97,6 +150,10 @@ def remember(user_id: str, state: Conversation, message: str, answer: str) -> in
         turn=state.turn + 1,
         history=history[-2 * settings.memory_turn_limit :],
     )
+    if settings.session_backend == "redis":
+        with shared_turn(user_id) as record:
+            record.conversation = _pack(updated)
+        return updated.turn
     with _STORE_LOCK:
         CONVERSATION_MEMORY[user_id] = replace(updated, updated=time.monotonic())
         CONVERSATION_MEMORY.move_to_end(user_id)
@@ -106,6 +163,9 @@ def remember(user_id: str, state: Conversation, message: str, answer: str) -> in
 
 
 def reset_memory(user_id: str) -> None:
+    if settings.session_backend == "redis":
+        reset_shared(user_id)
+        return
     with session_lock(user_id):
         clear_profile(user_id)
         with _STORE_LOCK:

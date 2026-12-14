@@ -24,6 +24,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
+.PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -182,7 +183,21 @@ docker-build-nobuildkit:
 	DOCKER_BUILDKIT=0 docker compose build
 
 docker-up:
-	docker compose up
+	docker compose up --build --wait
+
+docker-up-ltr:
+	docker compose -f docker-compose.yml -f deploy/compose.ltr.yml up --build --wait
+
+docker-monitor:
+	docker compose --profile monitoring up --build --wait
+	$(PYTHON) scripts/smoke_deployment.py --monitoring
+
+docker-check:
+	docker compose --profile monitoring config --quiet
+	docker compose -f docker-compose.yml -f deploy/compose.ltr.yml config --quiet
+
+docker-smoke:
+	$(PYTHON) scripts/smoke_deployment.py
 
 docker-down:
-	docker compose down
+	docker compose --profile monitoring down

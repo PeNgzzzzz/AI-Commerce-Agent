@@ -1,0 +1,79 @@
+name: Shopping agent checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-ltr.txt
+      - run: make install-core
+      - run: make test
+      - run: sudo apt-get update && sudo apt-get install -y redis-server
+      - run: make test-redis verify-api
+      - run: make eval
+      - run: make eval-agent
+      - run: make verify-ltr
+      - run: make install-ltr
+      - run: make test-ltr
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint && npm run build
+        working-directory: frontend
+
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile monitoring config --quiet
+      - run: docker compose -f docker-compose.yml -f deploy/compose.ltr.yml config --quiet
+      - name: Check monitoring configuration and simulate alert conditions
+        run: |
+          docker run --rm -v "$PWD/deploy:/config:ro" --entrypoint /bin/promtool prom/prometheus:v3.5.0 check config /config/prometheus.yml
+          docker run --rm -v "$PWD/deploy:/config:ro" --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules /config/rules.test.yml
+      - name: Validate the browser image and upstream configuration
+        run: |
+          docker build -t shopping-ui:ci -f frontend/Dockerfile .
+          docker run --rm --add-host backend:127.0.0.1 shopping-ui:ci nginx -t
+      - name: Exercise the backend image and Redis without Kaggle images or CLIP weights
+        run: |
+          mkdir -p dataset/images
+          docker compose build backend
+          docker compose run --rm -T -e ENABLE_BACKGROUND_WARMUP=false backend python - <<'PY'
+          import faiss, lightgbm, torch
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          from backend.shared_session import check_session_store
+          with TestClient(app) as api:
+              check_session_store()
+              assert api.get("/healthz").status_code == 200
+              assert api.get("/readyz").status_code == 503  # Missing images must block readiness.
+              response = api.post("/chat", json={"message": "help"})
+              assert response.json()["agent"]["turn"] == 1
+              headers = {"X-Session-Id": response.headers["X-Session-Id"]}
+              assert api.post("/chat", headers=headers, json={"message": "help"}).json()["agent"]["turn"] == 2
+              assert api.post("/reset-memory", headers=headers).status_code == 200
+              assert "commerce_requests_total" in api.get("/metrics").text
+          PY
+      - if: always()
+        run: docker compose down

@@ -1,23 +1,80 @@
 services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    networks: [sessions]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    env_file:
-      - .env
+    environment:
+      USE_MOCK_OPENAI: "true"
+      SESSION_BACKEND: redis
+      REDIS_URL: redis://redis:6379/0
+      LOG_REQUESTS: "true"
+      HF_HOME: /app/backend/.artifacts/huggingface
+      OMP_NUM_THREADS: "2"
+      EMBEDDING_CACHE_SIZE: "${EMBEDDING_CACHE_SIZE:-512}"
+      MAX_INFLIGHT_REQUESTS: "${MAX_INFLIGHT_REQUESTS:-8}"
+      AGENT_SESSION_TTL_SECONDS: "${AGENT_SESSION_TTL_SECONDS:-1800}"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    networks: [default, sessions]
     volumes:
-      - ./backend/.artifacts:/app/backend/.artifacts
-      - ./dataset:/app/dataset
+      - artifacts:/app/backend/.artifacts
+      - type: bind
+        source: ./dataset/images
+        target: /app/dataset/images
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=3).close()"]
+      start_period: 15m
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-      args:
-        VITE_BACKEND_URL: http://localhost:8000
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/commerce.rules.yml:/etc/prometheus/commerce.rules.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  sessions:
+    internal: true
+
+volumes:
+  artifacts:

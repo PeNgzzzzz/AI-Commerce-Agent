@@ -1,254 +1,132 @@
 # AI Commerce Agent
 
-A full-stack AI shopping assistant built with React and FastAPI. It supports conversational product discovery, image-based retrieval, hybrid retrieval, multimodal search, and lightweight personalization on top of a processed fashion product catalog.
+A shopping assistant for searching a fashion catalog by description, reference photo, or both. React displays the matches. FastAPI combines lexical retrieval, CLIP embeddings, explicit constraints and reranking over [1,200 products across 74 article types](backend/data/catalog/products.json).
 
-![AI Commerce Agent Demo](./demo.gif)
+Try `Find black backpacks in stock under $80 excluding Adidas and compare the first two`. Then ask `Help me choose` or `Cheaper than #2`. The local planner runs without an API key. The optional OpenAI planner calls the same shopping tools.
 
-## Highlights
+[Shopping agent](docs/agent.md) · [Architecture](docs/architecture.md) · [Learning to rank](docs/learning-to-rank.md) · [Retrieval evaluation](docs/results.md) · [Serving and deployment](docs/operations.md) · [Backend API](backend/README.md) · [Frontend](frontend/README.md)
 
-- text, image, and multimodal product retrieval
-- hybrid search over OpenAI text embeddings, CLIP image embeddings, and lexical matching
-- second-stage reranking with intent alignment and optional LLM reranking
-- conversational shopping UX with lightweight personalization and memory
-- offline retrieval benchmark plus regression-style tests
+## Multi-turn shopping
 
-## Benchmark Snapshot
+The planner can search and then compare the returned items in a single turn. The server resolves numbered references against the displayed list, checks prices and inventory, and asks before relaxing a filter. A photo can be refined after the upload is deleted. The UI shows the executed tools, active filters, comparison table and suggested follow-ups.
 
-Current baseline on the bundled 18-query benchmark:
+![The assistant compares two qualifying backpacks and shows the five-dollar difference](docs/agent-comparison.png)
 
-| Metric | Score |
-| --- | ---: |
-| Strict Hit@3 | 0.944 |
-| Strict Hit@5 | 0.944 |
-| Strict MRR | 0.889 |
-| Semantic Category Hit@3 | 1.000 |
-| Semantic Subcategory Hit@3 | 1.000 |
+The local planner passed **26 scripted dialogues across 84 turns** with both rules and guarded LambdaMART. Clearing conversation state before every request while keeping session preferences reduced complete dialogues to 6/26 and correct references to 3/23. These are regression scenarios with simulated prices, ratings and stock. Live model behavior and shopper outcomes remain unmeasured.
 
-More detail:
+See the [decision flow and evaluation protocol](docs/agent.md), [test scenarios](eval/agent_dialogues.jsonl), [rules report](eval/results/agent-local.md) and [LambdaMART report](eval/results/agent-ltr.md).
 
-- [docs/results.md](./docs/results.md)
-- [docs/architecture.md](./docs/architecture.md)
-- [eval/eval_retrieval.py](./eval/eval_retrieval.py)
-- [tests](./tests)
+## Learning to rank with LightGBM
 
-## What It Demonstrates
+The LambdaMART reranker learned from **716 query groups and 30,738 query–product pairs**. Five-fold validation grouped queries by article type. The final comparison used 205 held-out ranking queries over identical candidate pools, plus 21 exact image lookups and nine no-match checks.
 
-- conversational recommendation
-- multimodal retrieval
-- vector search with FAISS
-- hybrid search over text and images
-- second-stage reranking
-- optional LLM-based reranking for multimodal or ambiguous retrieval cases
-- lightweight personalization and memory
-- a user-facing product assistant UI
+| Ordering | nDCG@5 | Hit@3 | MRR@20 | Recall@20 | Exact image at rank 1 |
+|---|---:|---:|---:|---:|---:|
+| Existing rules | 0.7535 | 183/205 | 0.8525 | 0.7779 | 21/21 |
+| Neighbor votes | 0.8053 | 177/205 | 0.8589 | 0.8333 | 18/21 |
+| LambdaMART | **0.8226** | 184/205 | **0.8724** | **0.8358** | 14/21 |
+| LambdaMART with image safeguards | 0.8154 | **187/205** | 0.8702 | 0.8355 | 21/21 |
 
-## Architecture
+The learned pipeline gained **0.0691 nDCG@5** over rules. Voting on a candidate's article type among its query's nearest neighbors already captured much of that gain. The extra 0.0172 over voting had a 95% paired interval spanning zero. The guarded variant preserves exact matches and the three image alternatives originally chosen by rules, then reorders those alternatives.
 
-### Frontend
+The evaluation uses metadata-derived judgments and simulated prices and inventory. [Training ablations](eval/results/ltr-dev.md), [held-out results](eval/results/ltr-test.md) and [per-query predictions](eval/results/ltr-predictions.jsonl) include the evidence behind these numbers.
 
-- React + Vite
-- Material UI
-- framer-motion
-- react-markdown
+## Serving and performance
 
-### Backend
+The local app uses in-process conversation state and SQLite preferences. The Compose demo shares each conversation and its preferences in Redis. Optimistic commits prevent an older search from restoring a cleared session. With two independent Uvicorn processes alternating turns, both [rules](eval/results/replicas-rules.json) and [guarded LambdaMART](eval/results/replicas-ltr.json) passed all 84 scripted turns.
 
-- FastAPI
-- OpenAI chat + embedding APIs
-- CLIP image embeddings via Hugging Face Transformers
-- FAISS similarity search
-- file-based retrieval index artifacts
-- SQLite-backed lightweight personalization
+The API caches text vectors and shares concurrent encodings for identical prompts. On a local four-client workload with 60 distinct queries per 120 requests, throughput increased from **100.5 to 163.6 requests/s**. Median latency fell from 39.48 to 9.52 ms and p95 rose from 46.49 to 49.20 ms. The all-distinct workload showed little change. These measurements use a single API worker, two OpenMP threads, Redis, CLIP and rules. See the [latency report](eval/results/api-redis-omp2.md) and [deployment guide](docs/operations.md) for raw samples, the four-thread comparison and Prometheus monitoring.
 
-More implementation detail is documented in [docs/architecture.md](./docs/architecture.md).
+## Retrieval baselines
 
-## Demo Scenarios
+The benchmark contains 697 catalog queries and 148 additional queries with photos absent from the index. Development and test queries target disjoint article types. All systems search the same catalog. The following results use local CLIP ViT-B/32 and metadata-derived labels.
 
-- Text search: broad shopping queries like running shoes, jackets, backpacks, or shorts.
-- Image search: upload a catalog-like product image and retrieve visually similar items.
-- Multimodal search: start from an image and shift intent with text such as `better for running` or `better for basketball`.
+| Held-out ranking task | Cases | Hybrid Hit@3 | Rules Hit@3 | Hybrid nDCG@5 | Rules nDCG@5 |
+|---|---:|---:|---:|---:|---:|
+| Text search | 100 | 75/100 | 98/100 | 0.5043 | 0.9542 |
+| Find alternatives from a catalog image | 21 | 18/21 | 18/21 | 0.4804 | 0.4804 |
+| Edit color or budget using a catalog image | 42 | 23/42 | 36/42 | 0.2177 | 0.6341 |
+| Find alternatives from an out-of-index photo | 21 | 17/21 | 17/21 | 0.4273 | 0.4273 |
+| Edit color using an out-of-index photo | 21 | 3/21 | 14/21 | 0.1096 | 0.6357 |
 
-## Repository Layout
+The rules pipeline adds filters and heuristics to hybrid retrieval. Filters alone reached **0.9576 nDCG@5** on text queries. Adding heuristics helped most on image edits. For the 42 catalog edits, the top three contained at least one relevant item in 36 cases. Every displayed item in the top three met all constraints in only 19 cases. Preserving the product type while changing an attribute remains an open problem.
 
-```text
-.
-|- backend/            FastAPI app, retrieval logic, config, data prep, index builder
-|- frontend/           React UI
-|- eval/               Retrieval benchmark queries and evaluation script
-|- dataset/            Local Kaggle dataset drop-in folder
-|- scripts/            Local dev scripts
-|- docker-compose.yml  Multi-container local setup
-|- Makefile            Common developer commands
-`- README.md
-```
+Known reference products are excluded from alternative search. Exact lookups and no-match checks have separate scores. Prices and inventory are simulated. The benchmark measures retrieval on controlled English queries, with no production traffic or conversion data.
 
-## Quick Start
+See the [catalog test report](eval/results/local-test.md) and [out-of-index test report](eval/results/unseen-test.md) for baselines, paired changes, candidate coverage, latency and reproducibility information. The [original 18 queries](eval/queries.jsonl) remain a separate regression suite.
 
-1. Copy `.env.example` to `.env`.
-2. Set `OPENAI_API_KEY` unless you want mock mode.
-3. Install dependencies:
+## Run the tests and lexical benchmark
+
+Use Python 3.11+ from the repository root. This path needs only the checked-in catalog after dependency installation.
 
 ```bash
-make install
+python3 -m venv .venv
+source .venv/bin/activate
+make install-core
+make test
+make eval
+make eval-agent
+make verify-ltr
+make verify-api
 ```
 
-4. Put the Kaggle dataset in `dataset/` so the repo contains:
+`make eval` runs three lexical baselines on development queries. `make eval-agent` exercises 22 text dialogues, checks all 394 first-turn text rankings against direct retrieval and replays 296 two-turn edits. `make verify-ltr` recomputes the held-out ranking report from saved predictions. `make verify-api` recomputes both service reports from 4,320 saved request timings. These commands require no CLIP weights, LightGBM installation, Kaggle images or API keys.
+
+The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
+
+## Run the local app
+
+Install Node.js 22.12+ and use the same Python environment. Download [Fashion Product Images (Small)](https://www.kaggle.com/datasets/paramaggarwal/fashion-product-images-small) and extract one copy of the data into this layout.
 
 ```text
 dataset/
-|- styles.csv
-`- images/
+├── styles.csv
+└── images/
+    ├── 1163.jpg
+    └── ...
 ```
-
-Dataset reference:
-
-- `Fashion Product Images (Small)` on Kaggle
-- original link: `https://www.kaggle.com/datasets/paramaggarwal/fashion-product-images-small`
-
-5. Prepare a cleaned catalog from the Kaggle dataset:
 
 ```bash
-make prepare-catalog
-make build-indexes
+make install
+make dev-local
 ```
 
-6. Start the backend and frontend:
+The first run downloads CLIP weights and builds text and image indexes. Later runs reuse the cache under `backend/.artifacts/`. Open [the app](http://127.0.0.1:3000/) or [the API explorer](http://127.0.0.1:8000/docs). Use **Clear conversation and preferences** to reset the current session. Local mode uses catalog-based summaries.
+
+With `redis-server` installed, `make dev-redis` starts the same demo with an isolated Redis session store. After training the learned ranker, use `make dev-redis-ltr`. Stopping either command discards the temporary sessions.
+
+## Train and run the learned ranker
+
+After the full installation and dataset setup, run these commands from the repository root.
 
 ```bash
-make dev
+make install-ltr
+make test-ltr
+make train-ltr
+make eval-ltr
+make test-agent-stack
+make eval-agent-local eval-agent-ltr
+make check-agent-search
+make dev-ltr
 ```
 
-You can still run the script directly:
+`make dev-local` keeps the rules baseline by default. `make dev-ltr` starts the guarded variant. Use `make dev-ltr LTR_SERVING=ltr` for the raw model. See [training and evaluation](docs/learning-to-rank.md) for the data split, features, model artifacts and failure cases.
+
+## Run the multimodal benchmark
 
 ```bash
-./scripts/run.sh
+make eval-local eval-unseen
+make eval-local eval-unseen EVAL_SPLIT=test
+make eval-legacy
+make eval-debug
 ```
 
-The backend starts quickly and then warms up retrieval resources in the background. Text chat is usually ready first, while the first image-heavy request may still be a little slower on a cold start.
+The first two commands cover development and test respectively. They generate Markdown reports and JSON rows in `backend/.artifacts/eval/`. Use the [methodology](docs/results.md) to reproduce the tracked reports or run a custom comparison.
 
-## Common Workflows
+The bundled catalog is ready for evaluation. `make prepare-catalog` regenerates it using the default seed. `make prepare-catalog-small` and `make prepare-catalog-large` replace the catalog for experiments. Restore the default catalog before running the standard benchmark. If deliberately changing the labels, regenerate them with `make eval-data` and `python -m eval.build_unseen`, then review the differences.
 
-Small local test set:
+## Optional configurations
 
-```bash
-make prepare-catalog-small
-make build-indexes
-make dev
-```
-
-Default Kaggle subset:
-
-```bash
-make prepare-catalog
-make build-indexes
-make dev
-```
-
-Larger local experiment:
-
-```bash
-make prepare-catalog-large
-make rebuild-indexes
-make dev
-```
-
-Bootstrap everything in one command:
-
-```bash
-PREPARE_CATALOG_ON_RUN=true make dev
-```
-
-Useful development toggles:
-
-- `PREPARE_CATALOG_ON_RUN=true` to regenerate the catalog before startup
-- `BUILD_INDEXES_ON_RUN=true` to build or refresh indexes before startup
-- `FORCE_REBUILD_INDEXES_ON_RUN=true` for a forced rebuild
-- `HF_TOKEN` to reduce Hugging Face warnings and speed up cached model access
-- `THIRD_PARTY_LOG_LEVEL` to quiet noisy library logs
-
-For backend hot reload during development:
-
-```bash
-BACKEND_RELOAD=true make dev-reload
-```
-
-## How Index Building Works
-
-- `make dev` calls `backend.build_indexes` automatically by default
-- if indexes are already current, the build step is skipped
-- first run is slower because text embeddings and image embeddings have to be created
-- `make rebuild-indexes` should be used only when you intentionally want a full rebuild
-
-In practice:
-
-- use `make build-indexes` for normal incremental behavior
-- use `make rebuild-indexes` after major catalog or model changes
-- avoid forced rebuilds unless something actually changed
-
-## Data Pipeline
-
-The active catalog lives at [backend/data/catalog/products.json](./backend/data/catalog/products.json).
-
-The Kaggle preparation step:
-
-- filters the raw fashion dataset to categories that fit the shopping assistant better
-- keeps only rows with available images
-- samples a balanced subset instead of blindly ingesting all 44k items
-- enriches products with inferred metadata such as brand, style, material, price band, rating, and inventory status
-
-## Evaluation
-
-The repository includes a lightweight offline retrieval benchmark under [eval/queries.jsonl](./eval/queries.jsonl) and [eval/eval_retrieval.py](./eval/eval_retrieval.py).
-
-Run it with:
-
-```bash
-make eval
-make test
-```
-
-The script evaluates text, image, and multimodal queries and reports:
-
-- strict `Hit@3`
-- strict `Hit@5`
-- strict `MRR`
-- semantic category hit rate
-- semantic subcategory hit rate
-- semantic keyword hit rate
-- average latency
-
-You can also save the full results to a JSON file:
-
-```bash
-PYTHONPATH=. python eval/eval_retrieval.py --output eval/results/latest.json
-```
-
-More detail is documented in [docs/results.md](./docs/results.md).
-
-## Docker
-
-Docker support is included for reproducible local setup and easier handoff, but the containers still expect the Kaggle dataset to be present in `dataset/`.
-
-```bash
-make docker-build
-make docker-up
-```
-
-Frontend: `http://localhost:3000`  
-Backend: `http://localhost:8000`
-
-The backend image installs the CPU-only PyTorch wheel on purpose. That keeps the container build much smaller and more reliable than pulling the default Linux CUDA stack, which is unnecessary for the current Docker workflow.
-
-The default flow is:
-
-```bash
-make docker-build
-make docker-up
-```
-
-If Docker BuildKit is flaky in your WSL setup, the recommended fallback is to keep using the default `docker-up` target and switch only the build step:
-
-```bash
-make docker-build-nobuildkit
-make docker-up
-```
+- For OpenAI, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY` and `USE_MOCK_OPENAI=false`, then run `make dev`. After local training, `make dev-openai-ltr` combines native tool calling with the existing CLIP indexes and learned ranker. Embeddings, chat and image requests can incur charges. See the [API notes](backend/README.md) for data sent to the provider.
+- For Docker Compose, provide the dataset above and run `make docker-up docker-smoke` or `make docker-monitor`. The [local deployment](docs/operations.md#run-the-demo) uses CLIP, Redis and Nginx without an API key. Stop it with `make docker-down`.
+- Use `make build-local-indexes` for local CLIP or `make build-indexes` for the configured profile. The two profiles keep separate indexes. A forced `make rebuild-indexes` recomputes all embeddings for the configured profile.

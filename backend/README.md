@@ -1,81 +1,72 @@
-# Backend
+# Shopping API
 
-The backend contains the FastAPI application, retrieval pipeline, catalog preparation scripts, and index build utilities for the shopping assistant.
-
-## Responsibilities
-
-- conversational routing and response generation
-- text-based product retrieval
-- image-based product retrieval
-- multimodal retrieval
-- index artifact management
-- lightweight in-memory conversation history
-- lightweight persistent personalization via SQLite
-- health and readiness endpoints
+The FastAPI service supports local retrieval with CLIP and an optional OpenAI chat pipeline. From the repository root, run `make install`, put the Kaggle files under `dataset/`, and run `make dev-local`. This serves the API on `http://127.0.0.1:8000`. The first build downloads the CLIP weights.
 
 ## Endpoints
 
-| Endpoint | Method | Description |
-| --- | --- | --- |
-| `/healthz` | GET | Liveness check |
-| `/readyz` | GET | Readiness check including retrieval indexes |
-| `/chat` | POST | Text chat and product recommendation |
-| `/search-image` | POST | Image-based product search |
-| `/search-similar-product` | POST | Reuse a catalog product image for similar-item search |
-| `/chat-multimodal` | POST | Text + image multimodal search |
-| `/reset-memory` | POST | Reset conversation memory for the current session |
+| Method | Path | Input or purpose |
+|---|---|---|
+| GET | `/healthz` | Process health |
+| GET | `/readyz` | Model startup, index availability, selected ranker and Redis connectivity when configured |
+| GET | `/metrics` | Per-process Prometheus counters, in-flight gauge and latency histogram |
+| POST | `/chat` | JSON with `message` and optional integer `expected_turn` |
+| POST | `/search-image` | Multipart `file` |
+| POST | `/chat-multimodal` | Multipart `message` and optional `file`. Text-only requests also accept `expected_turn`. |
+| POST | `/search-similar-product` | JSON with `product_id`. The reference ID is excluded. |
+| POST | `/reset-memory` | Clear conversation history and persistent preferences for one session |
 
-## Configuration
+Send the same `X-Session-Id` header on every shopping request in a session. A missing header starts a new session and the response includes its ID. Use one header containing up to 128 ASCII letters, digits or characters from `_.:-`. Duplicate or invalid IDs return 400. Session identifiers group interactions and provide no account authentication. Use the service locally or add authentication before public deployment.
 
-Environment variables are read from the project root `.env`.
+Responses include a generated `X-Request-Id` for correlation and `Server-Timing` for application time to response headers. A concurrent Redis update can return 409. Busy workers return 429 with `Retry-After`. Unavailable models during startup and Redis failures return 503. See [recovery and monitoring](../docs/operations.md).
 
-Important settings:
+Uploads accept JPEG, PNG and WebP up to 8 MiB by default and 25 million pixels. The server creates its own temporary filenames and cleans them up after success or failure.
 
-- `OPENAI_API_KEY`
-- `USE_MOCK_OPENAI`
-- `CHAT_MODEL`
-- `TEXT_EMBEDDING_MODEL`
-- `CLIP_MODEL_NAME`
-- `HF_TOKEN`
-- `THIRD_PARTY_LOG_LEVEL`
-- `ALLOWED_ORIGINS`
-- `AUTO_BUILD_INDEXES`
-- `FORCE_REBUILD_INDEXES`
-- `ENABLE_BACKGROUND_WARMUP`
-- `WARMUP_CLIP_MODEL`
-- `ENABLE_PERSONALIZATION`
+## Continuing a conversation
 
-Start from the root [`.env.example`](../.env.example).
-
-## Local Setup
+Send the same session ID and the last acknowledged turn with follow-ups. The UI starts at turn zero. These two calls search once and then inspect the second item without repeating retrieval.
 
 ```bash
-make install-backend
-python -m backend.prepare_kaggle_catalog
-python -m backend.build_indexes
-python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+session=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+curl -s http://127.0.0.1:8000/chat -H "X-Session-Id: $session" -H 'Content-Type: application/json' \
+  -d '{"message":"black backpacks in stock under $80 excluding Adidas","expected_turn":0}'
+curl -s http://127.0.0.1:8000/chat -H "X-Session-Id: $session" -H 'Content-Type: application/json' \
+  -d '{"message":"How much is the second one?","expected_turn":1}'
 ```
 
-## Retrieval Indexes
+Responses keep `type`, `response` and `products`. Successful shopping requests also include `agent`.
 
-Indexes are built into `backend/.artifacts/indexes/`.
+| Field | Meaning |
+|---|---|
+| `turn`, `planner`, `fallback` | Last completed turn, decision source and degraded path if applicable |
+| `steps` | Executed action names, statuses and relevant counts or positions |
+| `filters`, `visual` | Active structured filters and whether a visual reference is available |
+| `visible_ids` | Ordered IDs for the current search page. Position one maps to index zero. |
+| `focus`, `compared`, `selected` | The item referred to by “it”, the current comparison group and the positions selected in this reply |
+| `pending`, `suggestions` | Outstanding question and follow-ups that can be sent as text |
 
-- `python -m backend.build_indexes` builds them when missing or stale
-- `python -m backend.build_indexes --force` rebuilds them explicitly
-- app startup stays lightweight; indexes load lazily on readiness checks or first retrieval request
-- by default, the backend also starts a background warmup thread to preload retrieval resources after startup
+An inspection can return only the requested products. A compound search returns the entire new page with `selected` identifying the subset. If `expected_turn` disagrees with the server, the response has type `context-sync` and the current products. The server leaves the attempted request unapplied. Refresh the visible list before asking again. Clients omitting the precondition retain the original API behavior.
 
-## Catalog Data
+## Runtime profiles
 
-The active catalog now lives at [backend/data/catalog/products.json](./data/catalog/products.json).
+- `USE_MOCK_OPENAI=true` runs the deterministic shopping planner with local CLIP. It makes no OpenAI calls.
+- `USE_MOCK_OPENAI=false` requires `OPENAI_API_KEY`. Native function calling sends the current text, bounded turn history, filters and a compact shortlist to the model with `store=False`. Product-specific answers are built from catalog fields. General chat can return model text. `AGENT_TIMEOUT_SECONDS` defaults to 12 per planner request, with SDK retries disabled for those calls.
+- In the live profile, `USE_LOCAL_TEXT_EMBEDDINGS=true` reuses the local CLIP indexes and allows LambdaMART. Otherwise text embeddings are sent to OpenAI. Image search and catalog similarity can send the reference image and candidate previews to the vision filter as resized inline JPEGs with `store=False`. Filtering failures preserve retrieval order. `ENABLE_LLM_RERANKING` separately controls optional reranking.
+- `VECTOR_ENGINE` selects exact squared L2 search. The default is NumPy on macOS and FAISS elsewhere.
+- `RERANK_CANDIDATE_POOL_SIZE` defaults to 50. `TEXT_TOP_K` and `IMAGE_TOP_K` default to 3 for the UI.
+- With CLIP text embeddings, `LOCAL_RANKER` defaults to `rules`. The optional `ltr` and `ltr-guarded` settings require a [trained LightGBM model](../docs/learning-to-rank.md) and `ENABLE_RERANKING=true`. Use `make dev-ltr` for the guarded version. Products in a scored list include the previous rule position, the raw LambdaMART score and the selected ranker in `match_debug`. Restart after replacing the model or indexes.
 
-- `python -m backend.prepare_kaggle_catalog` generates a cleaned catalog from `dataset/styles.csv`
-- default output is a balanced subset sized for local development and manageable embedding costs
-- use `python -m backend.prepare_kaggle_catalog --max-products 3000` to scale up gradually
-- the processed dataset includes richer metadata such as inferred brand, color, material, style, season, price band, ratings, and inventory status
+The repo-level [environment example](../.env.example) documents common settings. Explicit environment variables override values loaded from the file.
 
-## Notes
+## Index and profile storage
 
-- Product images are served from `../dataset/images/`.
-- The current memory layer is lightweight; conversation turns stay in memory and personalization is persisted in SQLite.
-- Product assets in this repo should be treated as demo assets unless you replace them with your own licensed files.
+Run `make build-local-indexes` for the local CLIP profile. Run `make build-indexes` for the configured profile. Building OpenAI text embeddings can incur charges. Indexes are stored in `backend/.artifacts/indexes/`, with a separate `local-clip/` directory for local vectors. A manifest records catalog, image and model identity. Stale artifacts require a full rebuild. Restart the service after replacing a catalog or index.
+
+Each conversation retains `MEMORY_TURN_LIMIT` recent exchanges, default 10, plus the current query, result page and optional CLIP image vector. The idle timeout is `AGENT_SESSION_TTL_SECONDS`, default 1,800.
+
+With `SESSION_BACKEND=memory`, a process keeps up to `AGENT_MAX_SESSIONS` conversations, default 1,024. A restart discards conversation state. SQLite persists profiles separately in `backend/.artifacts/personalization.db`. With `SESSION_BACKEND=redis`, set `REDIS_URL` on all replicas. The conversation and profile commit together in Redis and expire together. The Redis connection timeout defaults to one second.
+
+Preferences use explicit price hints and products selected for similarity. Impressions alone have no positive weight. The text command `start over` resets the search. The reset endpoint also clears preferences in the active store.
+
+The per-process API text vector cache defaults to 512 entries and a five-minute TTL. Configure `EMBEDDING_CACHE_SIZE` and `EMBEDDING_CACHE_TTL_SECONDS`, or set the size to zero to disable it. `MAX_INFLIGHT_REQUESTS` defaults to eight concurrent shopping requests per process.
+
+See [architecture](../docs/architecture.md) and [evaluation](../docs/results.md) for the scoring pipeline, limitations and reproduction commands.

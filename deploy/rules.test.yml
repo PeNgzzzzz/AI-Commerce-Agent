@@ -1,0 +1,38 @@
+rule_files:
+  - commerce.rules.yml
+evaluation_interval: 10s
+
+tests:
+  - interval: 10s
+    input_series:
+      - series: 'up{job="commerce",instance="backend:8000"}'
+        values: '1 0x10 1x5'
+      - series: 'commerce_requests_total{job="commerce",route="/readyz",status="503"}'
+        values: '0+1x20'
+      - series: 'commerce_requests_total{job="commerce",route="/chat",status="429"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: CommerceApiDown
+        exp_alerts: []
+      - eval_time: 90s
+        alertname: CommerceApiDown
+        exp_alerts:
+          - exp_labels: {job: commerce, instance: "backend:8000", severity: critical}
+            exp_annotations:
+              summary: Prometheus cannot reach the shopping API.
+      - eval_time: 150s
+        alertname: CommerceApiDown
+        exp_alerts: []
+      - eval_time: 150s
+        alertname: CommerceApiErrors
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Repeated server errors or failed readiness checks. Check Redis and model startup.
+      - eval_time: 150s
+        alertname: CommerceApiBusy
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: The shopping API is rejecting work. Inspect CPU, request latency and in-flight requests.

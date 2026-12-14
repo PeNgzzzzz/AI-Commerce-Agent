@@ -1,0 +1,27 @@
+groups:
+  - name: shopping-api
+    interval: 10s
+    rules:
+      - alert: CommerceApiDown
+        expr: up{job="commerce"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus cannot reach the shopping API.
+
+      - alert: CommerceApiErrors
+        expr: sum(increase(commerce_requests_total{job="commerce",status=~"5.."}[5m])) >= 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Repeated server errors or failed readiness checks. Check Redis and model startup.
+
+      - alert: CommerceApiBusy
+        expr: sum(increase(commerce_requests_total{job="commerce",status="429"}[5m])) >= 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: The shopping API is rejecting work. Inspect CPU, request latency and in-flight requests.

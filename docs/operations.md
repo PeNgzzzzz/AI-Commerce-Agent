@@ -1,0 +1,117 @@
+# Serving, deployment and measurement
+
+The local developer setup runs without Redis. The [Compose stack](../docker-compose.yml) uses local CLIP, Redis, FastAPI and the production React build behind Nginx. The same shopping tools and ranking code run in both configurations.
+
+## Run the demo
+
+Install Docker with Compose v2 and put the Kaggle photos in `dataset/images/` as described in the [setup guide](../README.md#run-the-local-app). Compose uses the checked-in product catalog and requires no API key or environment file. The first startup downloads CLIP and builds the indexes. Allow time for both operations.
+
+```bash
+make docker-check
+make docker-up
+make docker-smoke
+```
+
+Open [the storefront](http://127.0.0.1:3000/) and try `black backpacks in stock under $80 excluding Adidas`, `compare the first two` and `help me choose`. The [smoke test](../scripts/smoke_deployment.py) checks the proxy, an actual image, the result list, a follow-up reference, reset and metrics using a fresh session. It runs with Python's standard library.
+
+| Task | Command |
+|---|---|
+| Start with the local rules ranker and Prometheus, then verify a scrape | `make docker-monitor` |
+| Start with a [trained ranker](learning-to-rank.md) in `backend/.artifacts/ltr/` | `make docker-up-ltr` |
+| Use guarded LambdaMART with monitoring | `docker compose --profile monitoring -f docker-compose.yml -f deploy/compose.ltr.yml up --build --wait` |
+| Check current service states | `docker compose --profile monitoring ps` |
+| Investigate slow startup or a failed health check | `docker compose logs --tail 100 backend redis` |
+| Stop services and retain the model and index cache | `make docker-down` |
+
+Nginx serves static files and proxies `/api/` to FastAPI. The UI uses a relative API URL for requests and product images. Its proxy blocks `/api/metrics`. The host ports for the storefront, [API](http://127.0.0.1:8000/docs) and optional [Prometheus](http://127.0.0.1:9090/) bind to loopback. Redis has a private network and no host port. The container reads photos and the optional ranker from read-only mounts. A named volume keeps the Linux FAISS indexes and model downloads separate from the host's indexes.
+
+Compose starts a single API process. Run one process per scrape target when deploying replicas. Prebuild the indexes once, disable automatic rebuilds on replicas and give every replica matching artifacts. A process-local build lock cannot coordinate independent builders. The learned ranker verifies its model checksum, feature names, candidate pool and index manifest on load.
+
+## Session lifecycle
+
+| | Local development | Shared deployment |
+|---|---|---|
+| Setting | `SESSION_BACKEND=memory` | `SESSION_BACKEND=redis` and `REDIS_URL` |
+| Conversation | Up to 1,024 in-process entries by default | One versioned JSON document per session |
+| Preferences | SQLite, retained across service restarts | Same Redis document as the conversation |
+| Concurrent turns | Per-session ordering using striped locks | Optimistic commit with Redis WATCH, MULTI and EXEC |
+| Idle expiry | Conversation expires after 30 minutes by default. Reset also clears SQLite. | Both expire together after 30 minutes by default. Compose Redis is ephemeral. |
+
+The [Redis store](../backend/shared_session.py) watches a key derived from the session ID, loads one snapshot and runs the tools. Nested operations such as a catalog click and its preference update share that transaction. Successful turns commit the next state and renew its TTL atomically. A read-only context refresh leaves the expiry unchanged. A reset replaces the document with an empty, expiring marker. This invalidates an in-flight first request even if it had watched a missing key.
+
+The [conversation codec](../backend/dialogue.py) stores visible IDs and match diagnostics. Each replica restores product fields from its own matching catalog. It validates the catalog digest and CLIP model identity. A photo refinement uses a float32 vector after the uploaded file is removed. The Redis document still contains user text, model replies and shopping preferences. Keep it private. The demo uses random session identifiers and has no account authentication. Public use would require access control, protected transport and an explicit data-retention policy.
+
+| Symptom | Meaning and recovery |
+|---|---|
+| `context-sync` response | The client's acknowledged turn is stale. Show the returned list before interpreting another reference. |
+| HTTP 409 | Another worker committed, cleared or expired a watched turn. Refresh the context before retrying. |
+| HTTP 429 | The worker is at its configured request limit. Respect `Retry-After`. |
+| HTTP 503 | Check model readiness and Redis reachability. A bad or incompatible session can be cleared with `/reset-memory`. The server never switches to a private memory session on a Redis failure. |
+
+## Measure across processes
+
+The integration commands require `redis-server` 7.x in the Python environment's bin directory, on PATH or at `REDIS_SERVER`. The [test launcher](../scripts/with_redis.py) creates a private Unix socket and disables disk persistence and TCP. These commands run on Linux and macOS.
+
+To try the shared session backend without Docker, finish the [local setup](../README.md#run-the-local-app) and run `make dev-redis` or `make dev-redis-ltr`. The latter requires a trained model. The launcher starts a temporary Redis instance, the API and Vite. Stopping the command discards demo sessions. For an existing Redis service, run `SESSION_BACKEND=redis make dev-local` with `REDIS_URL` in your environment.
+
+```bash
+make install-core
+make test-redis
+# After installing the full app, preparing images and training the ranker
+make test-all
+make check-replicas check-replicas-ltr
+```
+
+The [replica test](../eval/check_replicas.py) starts two independent Uvicorn processes with local inference. Requests from each shopper alternate between the processes. A reset in one process must immediately clear the other process's view. The [rules trace](../eval/results/replicas-rules.json) and [guarded LambdaMART trace](../eval/results/replicas-ltr.json) each passed **26/26 dialogues, 84/84 turns and 23/23 reference checks**. These are scripted scenarios using simulated catalog fields.
+
+## Latency experiment
+
+The [text cache](../backend/vector_cache.py) keeps up to 512 vectors for five minutes per process. Keys include the provider, model and a SHA-256 digest of the exact text. Simultaneous identical misses share one encoder call. Errors release waiting callers and leave no cache entry. Search, filtering, ranking, preferences and tool decisions still run for each request. Photos and final responses stay outside the cache. Offline retrieval benchmarks call the encoder directly.
+
+```bash
+make verify-api
+# After local model setup
+make bench-api
+OMP_NUM_THREADS=4 make bench-api-redis
+OMP_NUM_THREADS=2 make bench-api-redis EVAL_DIR=backend/.artifacts/eval/omp2
+```
+
+`make verify-api` recomputes the tracked reports from saved timings with core dependencies. Live measurements use [this runner](../eval/benchmark_api.py) and write to `backend/.artifacts/eval/` by default. The Redis runs below used four concurrent clients, a single Uvicorn worker, CLIP, NumPy and rules on macOS arm64. Each row pools three trials of 120 new sessions per cache setting. The initial lookup of each text counts toward the timing.
+
+| CPU threads | Input mix | Requests/s off → on | p50 ms off → on | p95 ms off → on |
+|---:|---|---:|---:|---:|
+| 4 | 120 distinct | 95.6 → 94.6 | 41.53 → 41.74 | 46.43 → 48.30 |
+| 4 | 60 distinct | 97.8 → 156.9 | 40.57 → 15.61 | 45.44 → 51.32 |
+| 4 | 12 distinct | 97.1 → 312.2 | 40.84 → 8.54 | 47.04 → 39.88 |
+| 2 | 120 distinct | 98.7 → 101.2 | 40.40 → 38.62 | 47.00 → 46.09 |
+| 2 | 60 distinct | 100.5 → 163.6 | 39.48 → 9.52 | 46.49 → 49.20 |
+| 2 | 12 distinct | 101.3 → 321.5 | 39.05 → 8.61 | 45.31 → 37.19 |
+
+All 2,160 cache-on/off pairs agreed on ordered IDs, executed tools and filters. Repetition improved throughput. The mixed workload's p95 increased in both configurations. The all-distinct workload showed little change. Prompt reuse, local CPU scheduling and concurrency matter when interpreting these figures. The experiment excludes model startup, browser rendering, TCP, the reverse proxy, photos and paid model latency.
+
+See the [four-thread report](../eval/results/api-redis.md) and [samples](../eval/results/api-redis.json), plus the [two-thread report](../eval/results/api-redis-omp2.md) and [samples](../eval/results/api-redis-omp2.json) for p99, cache counts and environment details.
+
+
+## Observe the service
+
+`GET /healthz` answers while models are loading. `GET /readyz` checks startup status, Redis connectivity when selected, the index, configured CLIP warmup and the ranker. A readiness probe never launches a rebuild. Restart the API after correcting a failed model startup. In local mode `WARMUP_CLIP_MODEL=false` defers the encoder cost to the first applicable search.
+
+The [HTTP middleware](../backend/http_service.py) assigns an `X-Request-Id` and reports time to response headers through `Server-Timing`. `LOG_REQUESTS=true` adds a JSON record with the identifier, route, status and duration. Raw paths, shopper text and session IDs stay out of those records and the metric labels. The default limit of eight concurrent shopping requests applies per process, before multipart parsing. Health, reset and metrics requests bypass that admission limit.
+
+Run `make docker-monitor` and open [Prometheus](http://127.0.0.1:9090/). The [scrape configuration](../deploy/prometheus.yml) collects [application metrics](../backend/metrics.py) every ten seconds. Useful PromQL queries include
+
+| Question | Expression |
+|---|---|
+| How many requests succeed or fail? | `sum by (status) (rate(commerce_requests_total{route="/chat"}[5m]))` |
+| Where is chat p95? | `histogram_quantile(0.95, sum by (le) (rate(commerce_request_seconds_bucket{route="/chat"}[5m])))` |
+| Which tools return no products? | `sum by (tool) (increase(commerce_tool_calls_total{status="empty"}[5m]))` |
+| When does the planner fall back? | `sum by (fallback) (increase(commerce_agent_turns_total{fallback!="none"}[5m]))` |
+| How often is encoding reused? | `sum by (result) (increase(commerce_embedding_lookups_total[5m]))` |
+| How many shopping requests are active? | `commerce_inflight` |
+
+The [alert rules](../deploy/commerce.rules.yml) flag an unreachable scrape target or sustained spikes in HTTP 5xx or 429 responses. Their thresholds are examples for this demo. They appear in the Prometheus Alerts page. No notification service is configured. To check syntax and replay the [alert fixtures](../deploy/rules.test.yml), run
+
+```bash
+promtool check config deploy/prometheus.yml
+promtool test rules deploy/rules.test.yml
+```

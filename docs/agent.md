@@ -67,7 +67,7 @@ Use `make dev-openai-ltr` to combine the live planner with CLIP and a trained ra
 
 [Session state](../backend/dialogue.py) holds the active filters, descriptive terms, optional image vector, visible page, seen IDs, focus, comparison group and pending question. Filter edits use the [shopping vocabulary](../backend/shopping_language.py). A missing position prompts for clarification. An empty result clears selectable positions. Before offering to remove a filter, the service checks whether that single change would admit a catalog item. A shopper can decline or supply a different condition.
 
-The local service serializes requests and resets for each session. The browser supplies the last acknowledged turn number. If an earlier request finishes after cancellation, the next text request refreshes the list without acting on a stale position. The [API contract](../backend/README.md#continuing-a-conversation) also describes expiry and the difference between starting over and deleting saved preferences.
+The local service serializes requests and resets for each session. [Redis deployments](operations.md#session-lifecycle) check that the session did not change during a turn before committing. The browser supplies the last acknowledged turn number. If an earlier request finishes after cancellation, the next text request refreshes the list without acting on a stale position. The [API contract](../backend/README.md#continuing-a-conversation) also describes expiry and the difference between starting over and deleting saved preferences.
 
 ## Reproduce the checks
 
@@ -78,6 +78,8 @@ The local service serializes requests and resets for each session. The browser s
 | `make eval-agent-ltr` | Also requires the trained model. Runs the same scenarios with guarded LambdaMART. |
 | `make check-agent-search` | Checks direct retrieval against the HTTP agent with both local rankers. |
 | `make test-agent-stack` | Runs native LightGBM, the SDK transport test and mocked function calls over real CLIP and LambdaMART. |
+| `make test-all` | Adds Redis transaction, conflict, expiry and reset tests to the model stack. |
+| `make check-replicas check-replicas-ltr` | Replays all 26 scenarios across two independent API processes with a shared Redis server. |
 
 Reports and JSON traces default to `backend/.artifacts/eval/`. To regenerate the checked-in dialogue summaries, use `make eval-agent eval-agent-local eval-agent-ltr REPORT_DIR=eval/results`. Browser verification is described in the [frontend guide](../frontend/README.md#optional-browser-test).
 

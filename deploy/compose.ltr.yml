@@ -1,0 +1,12 @@
+services:
+  backend:
+    environment:
+      LOCAL_RANKER: ltr-guarded
+      LTR_MODEL_DIR: /models/ltr
+    volumes:
+      - type: bind
+        source: ./backend/.artifacts/ltr
+        target: /models/ltr
+        read_only: true
+        bind:
+          create_host_path: false

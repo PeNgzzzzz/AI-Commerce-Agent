@@ -17,6 +17,8 @@ npm run dev
 
 The default backend is `http://localhost:8000`. Set `VITE_BACKEND_URL` to override it. Include the corresponding frontend origin in the backend's `ALLOWED_ORIGINS`.
 
+The [Compose build](../docs/operations.md#run-the-demo) uses `VITE_BACKEND_URL=/api`. [Nginx](nginx.conf) forwards API requests and product image URLs to the backend on the same origin. Run `make docker-smoke` from the repository root after startup.
+
 ## Optional browser test
 
 Start `make dev-local` with the bundled 1,200-product catalog. From a second terminal at the repository root with the project virtual environment active, run

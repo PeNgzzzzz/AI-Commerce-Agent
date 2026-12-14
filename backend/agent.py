@@ -1,301 +1,107 @@
+"""Bounded shopping tool loop shared by local and model-driven conversations."""
+
 from __future__ import annotations
 
+import base64
+import io
 import json
+import logging
 import re
-from collections import defaultdict
+from dataclasses import replace
 
-from PIL import Image
+from PIL import Image, ImageOps
 
+from . import shopping_responses as replies
 from .config import get_settings
+from .constraints import Constraints, is_generic_visual_query
+from .dialogue import (
+    CONVERSATION_MEMORY,
+    Conversation,
+    Search,
+    conflict,
+    merge_filters,
+    recall,
+    remember,
+    session_lock,
+    without,
+)
 from .embeddings import (
-    load_catalog,
+    get_image_embedding,
+    get_openai_client,
     resolve_catalog_image_path,
 )
 from .personalization import (
     load_profile,
-    profile_summary,
+    profile_for_query,
+    save_profile,
     update_profile_from_products,
-    update_profile_from_query,
 )
-from .retrieval import retrieve_products
-
+from .planning import (
+    SEARCH_TOOLS,
+    Action,
+    local_action,
+    model_action,
+    model_messages,
+    observation,
+    validate_plan,
+)
+from .retrieval import get_lexical_index, retrieve_products
+from .shopping_language import Request, normalize, topic_terms
 
 settings = get_settings()
-
-USE_MOCK = settings.use_mock_openai
-if USE_MOCK:
-    class DummyOpenAI:
-        def __init__(self):
-            self.chat = self
-            self.completions = self
-            self.embeddings = self
-            self.files = self
-            self.responses = self
-
-        def create(self, **kwargs):
-            if "model" in kwargs and "messages" in kwargs:
-                return type(
-                    "Obj",
-                    (),
-                    {
-                        "choices": [
-                            type(
-                                "C",
-                                (),
-                                {
-                                    "message": type(
-                                        "M",
-                                        (),
-                                        {"content": "Sorry, I'm a dummy response."},
-                                    )
-                                },
-                            )
-                        ]
-                    },
-                )
-            if "input" in kwargs:
-                return type("Obj", (), {"output_text": "[]"})
-            if (
-                "input" in kwargs
-                and "model" in kwargs
-                and kwargs["model"].startswith("text-embedding")
-            ):
-                return type("Obj", (), {"data": [type("D", (), {"embedding": [0.0] * 1536})]})
-            return type("Obj", (), {"id": "file-123"})
-
-    client = DummyOpenAI()
-else:
-    from openai import OpenAI
-
-    client = OpenAI(api_key=settings.openai_api_key)
+logger = logging.getLogger(__name__)
+__all__ = [
+    "CONVERSATION_MEMORY",
+    "get_agent_response",
+    "process_catalog_image_query",
+    "process_image_query",
+    "process_multimodal_query",
+]
 
 
-CONVERSATION_MEMORY = defaultdict(list)
-GENERIC_VISUAL_QUERY_PATTERNS = (
-    "something like this",
-    "something similar",
-    "similar to this",
-    "like this",
-    "find something like this",
-    "find me something like this",
-    "could you find me something like this",
-    "show me something similar",
-)
+def _model_errors() -> tuple[type[Exception], ...]:
+    errors = (OSError, ValueError, TypeError, IndexError, AttributeError)
+    try:
+        from openai import OpenAIError
+    except ImportError:
+        return errors
+    return (*errors, OpenAIError)
 
 
 def get_product_by_id(product_id: str) -> dict | None:
-    for product in load_catalog():
-        if str(product.get("id")) == str(product_id):
-            return product
-    return None
+    return get_lexical_index().by_id.get(str(product_id))
 
 
-def add_to_memory(user_id: str, role: str, content: str):
-    """Add a message to the user's conversation memory."""
-    CONVERSATION_MEMORY[user_id].append({"role": role, "content": content})
-    CONVERSATION_MEMORY[user_id] = CONVERSATION_MEMORY[user_id][-settings.memory_turn_limit :]
-
-
-def is_generic_visual_query(user_input: str) -> bool:
-    normalized = " ".join((user_input or "").strip().lower().split())
-    if not normalized:
-        return True
-    return any(pattern in normalized for pattern in GENERIC_VISUAL_QUERY_PATTERNS)
-
-
-def _grounded_product_summary(product: dict) -> str:
-    use_case = ", ".join(product.get("use_cases", [])[:2])
-    features = ", ".join(product.get("features", [])[:2])
-    category = product.get("category", "item")
-    parts = [f"{product['name']} is a strong {category} option"]
-    if use_case:
-        parts.append(f"for {use_case}")
-    if features:
-        parts.append(f"with {features}")
-    return " ".join(parts) + "."
-
-
-def _join_product_names(products: list[dict]) -> str:
-    names = [product["name"] for product in products[:3]]
-    if not names:
-        return ""
-    if len(names) == 1:
-        return names[0]
-    if len(names) == 2:
-        return f"{names[0]} and {names[1]}"
-    return f"{names[0]}, {names[1]}, and {names[2]}"
-
-
-def _grounded_recommendation_intro(prefix: str, products: list[dict]) -> str:
-    names = _join_product_names(products)
-    if not names:
-        return prefix
-    return f"{prefix} Top matches include {names}."
-
-
-def get_system_prompt(user_name: str = "customer") -> str:
-    return (
-        "Your name is BOT. "
-        "You are the intelligent shopping assistant for WilsonWear, a sportswear and lifestyle apparel company. "
-        "Your job is to help users find the best products from our catalog using text or image queries, "
-        "and to answer any general questions in a helpful, branded, friendly tone. "
-        f"You are currently helping {user_name} browse and discover products."
-    )
-
-
-def classify_intent(user_input: str) -> str:
-    prompt = (
-        'You are an AI assistant that helps route user queries. '
-        'Classify the following message as either "product_recommendation" or "general_chat".\n\n'
-        f'Message: "{user_input}"\nClassification (just output one word):'
-    )
-    try:
-        response = client.chat.completions.create(
-            model=settings.chat_model,
-            messages=[
-                {"role": "system", "content": "You are a concise intent classifier."},
-                {"role": "user", "content": prompt},
-            ],
-        )
-        intent = response.choices[0].message.content.strip().lower()
-    except Exception:
-        intent = "general_chat"
-    return intent
-
-
-def clarify_user_query(user_input: str, user_id: str = "default") -> str:
-    prompt = (
-        "You are an intelligent shopping assistant. A user just said:\n\n"
-        f"\"{user_input}\"\n\n"
-        "Rewrite this input as a clear and concise product search query."
-    )
-    response = client.chat.completions.create(
-        model=settings.chat_model,
-        messages=[
-            {
-                "role": "system",
-                "content": "You rewrite vague user queries into precise product search phrases.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-    )
-    clarified_query = response.choices[0].message.content.strip()
-    add_to_memory(user_id, "assistant", f"(Clarified query: '{clarified_query}')")
-    return clarified_query
-
-
-def explain_recommendation(user_query: str, products: list, user_id: str = "default") -> str:
-    if not products:
-        return "I'm sorry, we couldn't find any products for that query."
-    product_info = "\n".join(
-        [
-            f"- {p['name']}: {p['description']} | Features: {', '.join(p['features'])} | Why: {', '.join(p.get('match_debug', {}).get('match_reasons', []))}"
-            for p in products
-        ]
-    )
-    prompt = (
-        f'A user searched for: "{user_query}".\n\n'
-        f"The following products were recommended:\n{product_info}\n\n"
-        "Write a short, customer-facing recommendation summary. "
-        "Focus on fit, style, use case, and standout features. "
-        "Do not mention system reasoning, retrieval pipelines, personalization logic, or internal analysis. "
-        "Write 2 to 4 sentences as a single natural paragraph. Do not use bullet points, numbering, or per-product mini-sections."
-    )
-    summary = profile_summary(load_profile(user_id))
-    if summary:
-        prompt += (
-            f"\nUse this preference context quietly when helpful: {summary}. "
-            "Do not explicitly mention stored preferences or profile summaries."
-        )
-    response = client.chat.completions.create(
-        model=settings.chat_model,
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a friendly AI shopping assistant explaining recommendations.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-    )
-    reasoning = response.choices[0].message.content.strip()
-    add_to_memory(
-        user_id,
-        "user",
-        f"(User asked: Why were these products recommended for '{user_query}'?)",
-    )
-    add_to_memory(user_id, "assistant", reasoning)
-    return reasoning
-
-
-def explain_search(products: list, user_id: str = "default") -> str:
-    if not products:
-        return "I'm sorry, we couldn't find any products for that image."
-    intro = _grounded_recommendation_intro(
-        "I found a few visually similar options that should fit the same overall style.",
-        products,
-    )
-    details = " ".join(_grounded_product_summary(product) for product in products[:3])
-    reasoning = f"{intro} {details}".strip()
-    add_to_memory(user_id, "user", "(User asked: Why were these products shown for my image?)")
-    add_to_memory(user_id, "assistant", reasoning)
-    return reasoning
-
-
-def explain_multimodal_search(user_query: str, products: list, user_id: str = "default") -> str:
-    if not products:
-        return "I'm sorry, we couldn't find any products that matched your text and image together."
-    query_hint = f'For "{user_query}", ' if user_query else ""
-    intro = _grounded_recommendation_intro(
-        f"{query_hint}these options are the closest overall match in both look and likely use.",
-        products,
-    )
-    details = " ".join(_grounded_product_summary(product) for product in products[:3])
-    reasoning = f"{intro} {details}".strip()
-    add_to_memory(user_id, "assistant", reasoning)
-    return reasoning
-
-
-def refine_text_matches(query: str, candidates: list) -> list:
-    product_info = "\n".join(
-        [
-            f"- {p['name']} (ID: {p['id']}, Category: {p['category']}, Features: {', '.join(p.get('features', []))}) - {p['description']}"
-            for p in candidates
-        ]
-    )
-    prompt = (
-        f'A user asked for: "{query}".\n\n'
-        "Here are candidate product matches:\n"
-        f"{product_info}\n\n"
-        'Return only an array of product IDs that are good matches (e.g., ["p001", "p002"]).'
-    )
-    response = client.chat.completions.create(
-        model=settings.chat_model,
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a product filter that selects relevant product matches.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-    )
-    try:
-        valid_ids = re.search(r"\[.*?\]", response.choices[0].message.content.strip(), flags=re.DOTALL)
-        json_valid_ids = json.loads(valid_ids.group(0))
-        if not json_valid_ids:
-            return []
-        return [p for p in candidates if p["id"] in json_valid_ids]
-    except Exception:
+def _selected_products(content: str | None, candidates: list) -> list:
+    match = re.search(r"\[.*?\]", content or "", flags=re.DOTALL)
+    if not match:
         return []
+    try:
+        values = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(values, list):
+        return []
+    ids = {str(value) for value in values if type(value) in (int, str)}
+    return [p for p in candidates if str(p["id"]) in ids]
+
+
+def _inline_image(path: str) -> dict:
+    # Re-encode a bounded preview without EXIF or a persistent remote file.
+    buffer = io.BytesIO()
+    with Image.open(path) as source:
+        preview = ImageOps.exif_transpose(source).convert("RGB")
+        preview.thumbnail((1024, 1024))
+        preview.save(buffer, format="JPEG", quality=85)
+    url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return {"type": "input_image", "image_url": url, "detail": "auto"}
 
 
 def refine_image_matches(original_img_path: str, candidates: list) -> list:
-    def upload_image_get_id(path: str):
-        with open(path, "rb") as file:
-            return client.files.create(file=file, purpose="vision").id
-
     try:
-        original_file_id = upload_image_get_id(original_img_path)
-    except Exception:
+        reference = _inline_image(original_img_path)
+    except OSError:
+        logger.warning("Cannot prepare image for vision filtering")
         return []
 
     vision_content = [
@@ -307,8 +113,9 @@ def refine_image_matches(original_img_path: str, candidates: list) -> list:
                 'Please return only an array of product IDs (e.g., ["p001", "p002"]).'
             ),
         },
-        {"type": "input_image", "file_id": original_file_id},
+        reference,
     ]
+    shown = []
     for product in candidates:
         try:
             candidate_image_path = resolve_catalog_image_path(
@@ -316,10 +123,11 @@ def refine_image_matches(original_img_path: str, candidates: list) -> list:
             )
             if not candidate_image_path:
                 continue
-            file_id = upload_image_get_id(candidate_image_path)
-        except Exception:
+            vision_content.append(_inline_image(candidate_image_path))
+        except OSError:
+            logger.warning("Could not prepare a candidate for vision filtering")
             continue
-        vision_content.append({"type": "input_image", "file_id": file_id})
+        shown.append(product)
         vision_content.append(
             {
                 "type": "input_text",
@@ -329,108 +137,495 @@ def refine_image_matches(original_img_path: str, candidates: list) -> list:
                 ),
             }
         )
-    response = client.responses.create(
-        model=settings.chat_model,
-        input=[{"role": "user", "content": vision_content}],
-    )
+    if not shown:
+        return []
     try:
-        valid_ids = re.search(r"\[.*?\]", response.output_text.strip(), flags=re.DOTALL)
-        json_valid_ids = json.loads(valid_ids.group(0))
-        if not json_valid_ids:
-            return []
-        return [p for p in candidates if p["id"] in json_valid_ids]
-    except Exception:
+        response = get_openai_client().responses.create(
+            model=settings.chat_model,
+            input=[{"role": "user", "content": vision_content}],
+            store=False,
+            timeout=settings.agent_timeout_seconds,
+        )
+        return _selected_products(response.output_text, shown)
+    except _model_errors():
+        logger.warning("Vision filtering failed, using retrieval results")
         return []
 
 
-def get_agent_response(user_input: str, user_id: str = "default") -> dict:
-    intent = classify_intent(user_input)
-    add_to_memory(user_id, "user", user_input)
-    if intent == "product_recommendation":
-        clarified_query = clarify_user_query(user_input, user_id)
-        user_profile = update_profile_from_query(user_id, clarified_query)
-        candidates = retrieve_products(
-            query=clarified_query,
-            user_profile=user_profile,
-            top_k=max(settings.text_top_k, 5),
-        )
-        refined_matches = refine_text_matches(clarified_query, candidates) or candidates[: settings.text_top_k]
-        update_profile_from_products(user_id, refined_matches)
-        explanation = explain_recommendation(clarified_query, refined_matches, user_id)
-        return {
-            "type": "recommendation",
-            "response": explanation if refined_matches else "Sorry, no matching products were found.",
-            "products": refined_matches,
-        }
+def _visual_reference(path: str):
+    with Image.open(path) as image:
+        return get_image_embedding(ImageOps.exif_transpose(image).convert("RGB"))
 
-    messages = [{"role": "system", "content": get_system_prompt()}] + CONVERSATION_MEMORY[user_id]
-    completion = client.chat.completions.create(model=settings.chat_model, messages=messages)
-    assistant_reply = completion.choices[0].message.content.strip()
-    add_to_memory(user_id, "assistant", assistant_reply)
-    return {"type": "chat", "response": assistant_reply, "products": []}
+
+def _effective_query(topic: str, filters: Constraints) -> str:
+    terms = [*sorted(filters.colors), *sorted(filters.brands), topic]
+    for article in sorted(filters.subcategories):
+        label = article.replace("_", " ")
+        if label not in topic:
+            terms.append(label)
+    return " ".join(term for term in terms if term).strip()
+
+
+def _relaxation(search: Search) -> str | None:
+    """Only suggest a change that would actually admit a catalog item."""
+    for slot in ("budget", "color", "brand", "stock"):
+        relaxed = without(search.filters, slot)
+        if relaxed != search.filters and any(
+            pid != search.exclude_id and relaxed.matches(p) for pid, p in get_lexical_index().by_id.items()
+        ):
+            return slot
+    return None
+
+
+class ShoppingTurn:
+    """One immutable session snapshot, at most one retrieval and one follow-up tool."""
+
+    def __init__(self, user_id: str, message: str):
+        self.user_id = user_id
+        self.state = recall(user_id)
+        self.vocabulary = get_lexical_index().vocabulary
+        self.request = Request.parse(message, self.vocabulary, len(self.state.visible), self.state.pending)
+        self.planner = "local" if settings.use_mock_openai else "openai"
+        self.messages = []
+        self.steps = []
+        self.fallback = None
+        self.profile_update = None
+        self.selection = None
+
+    def plan(self, *, after_search: bool = False) -> Action:
+        local = local_action(self.request, self.state, after_search=after_search)
+        # Confirmation and clearing context require the user's explicit words.
+        if local.name in {"start_over", "decline", "accept_relaxation", "read_only"}:
+            self.planner = "local"
+        if self.planner != "openai":
+            return local
+        if not self.messages:
+            self.messages = model_messages(self.state, self.request)
+        try:
+            client = get_openai_client().with_options(max_retries=0)
+            action, message = model_action(client, self.messages, self.state, after_search=after_search)
+            validate_plan(action, local, self.request, self.state)
+        except _model_errors() as exc:
+            logger.warning("Planner unavailable or invalid (%s), using local actions", type(exc).__name__)
+            self.planner = "fallback"
+            self.fallback = "planner"
+            return local
+        self.messages.append(message)
+        return action
+
+    def reply(self, kind: str, answer: str, products=(), *, selected=(), commit=True) -> dict:
+        state = self.state
+        result = {
+            "type": kind,
+            "response": answer,
+            "products": list(products),
+            "agent": {
+                "turn": state.turn,
+                "planner": self.planner,
+                "fallback": self.fallback,
+                "steps": self.steps,
+                "filters": state.public_filters(),
+                "visual": bool(state.search and state.search.image_embedding is not None),
+                "visible_ids": [str(p["id"]) for p in state.visible],
+                "focus": state.focus,
+                "compared": list(state.compared),
+                "selected": list(selected),
+                "pending": state.pending,
+                "suggestions": replies.suggestions(self.request, state, kind),
+            },
+        }
+        # Finish the answer before changing either local store. Redis stages
+        # these writes until the outermost shopping call completes.
+        if commit:
+            if self.profile_update is not None:
+                save_profile(self.user_id, self.profile_update)
+            if self.selection is not None:
+                update_profile_from_products(self.user_id, [self.selection])
+            result["agent"]["turn"] = remember(
+                self.user_id, state, self.request.raw or "[image attachment]", answer
+            )
+        return result
+
+    def clarify(self, field: str) -> dict:
+        if field == "priority" and self.request.refs:
+            self.state = replace(self.state, compared=tuple(self.request.refs))
+        self.state = replace(self.state, pending=field)
+        self.steps.append({"name": "ask_clarification", "status": "needs_input", "field": field})
+        products = self.state.visible if len(self.steps) > 1 else ()
+        return self.reply("clarification", replies.question(self.request, self.state, field), products)
+
+    def inspect(self, action: Action) -> dict:
+        if action.name == "ask_clarification":
+            return self.clarify(action.args["field"])
+        if action.name == "choose_product":
+            priority = action.args["priority"]
+            positions = self.request.refs or self.state.compared or range(1, len(self.state.visible) + 1)
+            options = [(pos, self.state.visible[pos - 1]) for pos in positions]
+            # Ties retain shortlist order. Scores and prices come only from the displayed items.
+            if priority == "price":
+                winner, product = min(options, key=lambda pair: pair[1]["price"])
+            else:
+                winner, product = max(options, key=lambda pair: pair[1]["rating"])
+            products = self.state.visible if self.steps else [product]
+            self.state = replace(self.state, focus=winner, pending=None, compared=tuple(positions))
+            self.steps.append(
+                {
+                    "name": action.name,
+                    "status": "ok",
+                    "positions": list(positions),
+                    "priority": priority,
+                    "count": 1,
+                }
+            )
+            answer = replies.choice(self.request, winner, product, priority, positions)
+            return self.reply("decision", answer, products, selected=[winner])
+        comparing = action.name == "compare_products"
+        positions = action.args["positions"] if comparing else [action.args["position"]]
+        selected = [self.state.visible[i - 1] for i in positions]
+        # A compound request must display the search list that subsequent ordinals refer to.
+        products = self.state.visible if self.steps else selected
+        self.steps.append(
+            {"name": action.name, "status": "ok", "positions": positions, "count": len(selected)}
+        )
+        self.state = replace(
+            self.state,
+            focus=None if comparing else positions[0],
+            pending=None,
+            compared=tuple(positions) if comparing else self.state.compared,
+        )
+        if comparing:
+            answer = replies.compare(self.request, positions, selected)
+            return self.reply("comparison", answer, products, selected=positions)
+        answer = replies.describe(self.request, positions[0], selected[0])
+        return self.reply("product-details", answer, products, selected=positions)
+
+    def run(self, expected_turn: int | None = None) -> dict:
+        if expected_turn is not None and expected_turn != self.state.turn:
+            # An aborted request may already have committed a new list. Let the browser
+            # see it before interpreting an ordinal or accepting a pending relaxation.
+            self.planner = "direct"
+            self.steps.append(
+                {"name": "restore_context", "status": "needs_input", "count": len(self.state.visible)}
+            )
+            if self.state.turn:
+                answer = self.request.say(
+                    "The conversation changed. I've refreshed the current options. Please repeat your request.",
+                    "对话已经更新，请确认当前选项后重新发送请求。",
+                )
+                pending = self.state.pending
+                if pending and pending.startswith("relax_"):
+                    answer += " " + replies.no_results(self.request, pending.removeprefix("relax_"))
+                elif pending:
+                    answer += " " + replies.question(self.request, self.state, pending)
+            else:
+                answer = self.request.say(
+                    "This session expired or was cleared. What should I find?",
+                    "上次对话已过期或被清空，请重新告诉我想找什么商品。",
+                )
+            return self.reply("context-sync", answer, self.state.visible, commit=False)
+        action = self.plan()
+        say = self.request.say
+        if action.name in {"start_over", "help", "decline", "read_only", "general_chat"}:
+            self.steps.append({"name": action.name, "status": "ok"})
+            if action.name == "general_chat":
+                answer = action.args["text"].strip()
+            elif action.name == "start_over":
+                self.state = Conversation(turn=self.state.turn)
+                answer = say(
+                    "Started a new search. What would you like to find?", "已清空本次搜索，想找什么？"
+                )
+            elif action.name == "decline":
+                self.state = replace(self.state, pending=None)
+                answer = say(
+                    "I kept all the filters. What would you like to change?", "已保留全部条件，想修改哪一项？"
+                )
+            elif action.name == "read_only":
+                answer = say(
+                    "I can compare catalog items here. Checkout and cart changes are unavailable.",
+                    "这里可以查找和比较商品，暂不支持下单或修改购物车。",
+                )
+            else:
+                answer = say(
+                    "I can find items by text or photo, adjust filters, compare options and look for cheaper alternatives.",
+                    "我可以根据文字或图片找商品，调整条件、比较款式，也能找更便宜的选择。",
+                )
+            return self.reply("chat", answer)
+        if action.name == "ask_clarification":
+            field = action.args["field"]
+            if not self.state.search and self.request.changes != Constraints():
+                changes = self.request.changes
+                if issue := conflict(changes):
+                    field = issue
+                    changes = without(changes, issue)
+                self.state = replace(self.state, search=Search(filters=changes))
+            return self.clarify(field)
+        if action.name not in SEARCH_TOOLS and action.name != "accept_relaxation":
+            return self.inspect(action)
+        return self.search(action)
+
+    def search(self, action: Action) -> dict:
+        state, req = self.state, self.request
+        if action.name == "show_more":
+            if not state.has_more:
+                self.steps.append({"name": "show_more", "status": "empty", "count": 0})
+                return self.reply(
+                    "recommendation",
+                    req.say("There are no more matches with these filters.", "当前条件下没有更多匹配商品。"),
+                )
+            return self.retrieve(action, state.search)
+
+        fresh = action.name == "search_products"
+        base = Search() if fresh or not state.search else state.search
+        changes, clear = req.changes, set(req.clear)
+        if fresh and req.carry:
+            base = Search(filters=replace(state.filters, subcategories=frozenset()))
+            clear.update({"budget", "brand", "color", "stock"} - req.carry)
+        if state.pending == "budget" and (changes.max_price is not None or changes.min_price is not None):
+            clear.add("budget")
+        if action.name == "accept_relaxation":
+            clear.add(state.pending.removeprefix("relax_"))
+            action = Action("refine_search", {})
+        filters = merge_filters(base.filters, changes, clear)
+        if action.name in {"find_cheaper", "find_similar"}:
+            reference = state.visible[action.args["position"] - 1]
+            if not changes.subcategories and reference.get("subcategory"):
+                filters = replace(filters, subcategories=frozenset({reference["subcategory"]}))
+            if action.name == "find_cheaper":
+                limit = reference["price"]
+                if filters.max_price is None or limit <= filters.max_price:
+                    filters = replace(filters, max_price=limit, max_inclusive=False)
+            else:
+                image_path = resolve_catalog_image_path(reference.get("image_path") or reference.get("image"))
+                if not image_path:
+                    return self.unavailable(action.name)
+                return self.visual(image_path, reference=reference, filters=filters, action=action)
+
+        terms = action.args.get("query", "")
+        topic = req.topic if terms == req.query else topic_terms(normalize(terms), self.vocabulary)
+        if not fresh:
+            if not terms or changes.subcategories or not topic:
+                topic = base.topic or topic
+            else:
+                topic = " ".join(dict.fromkeys((base.topic + " " + topic).split()))[:500]
+        query = terms if fresh and not req.carry else _effective_query(topic, filters)
+        search = replace(
+            base,
+            query=query,
+            topic=topic,
+            filters=filters,
+            mode="multimodal" if base.image_embedding is not None else "text",
+        )
+        if field := conflict(filters):
+            if fresh or not state.search:
+                self.state = Conversation(
+                    turn=state.turn,
+                    history=state.history,
+                    search=replace(search, filters=without(filters, field)),
+                )
+            return self.clarify(field)
+        if not (topic or filters.subcategories or search.image_embedding is not None):
+            self.state = replace(state, search=search)
+            return self.clarify("product")
+        return self.retrieve(action, search)
+
+    def unavailable(self, tool: str) -> dict:
+        self.steps.append({"name": tool, "status": "unavailable", "count": 0})
+        return self.reply(
+            "image-search",
+            self.request.say(
+                "I couldn't open that product image. Please choose another photo.",
+                "无法打开图片，请换一张再试。",
+            ),
+        )
+
+    def visual(
+        self,
+        path: str,
+        *,
+        reference: dict | None = None,
+        filters: Constraints | None = None,
+        action: Action | None = None,
+        multimodal: bool = False,
+    ) -> dict:
+        req = self.request
+        if not action:
+            self.planner = "direct"
+            action = Action(
+                "find_similar" if reference else ("search_multimodal" if multimodal else "search_image"), {}
+            )
+        filters = filters if filters is not None else req.changes
+        if reference:
+            if not filters.subcategories and reference.get("subcategory"):
+                filters = replace(filters, subcategories=frozenset({reference["subcategory"]}))
+            multimodal = False
+        try:
+            vector = _visual_reference(path)
+        except (OSError, Image.DecompressionBombError):
+            return self.unavailable(action.name)
+        query = req.query if multimodal else ""
+        topic = req.topic if multimodal and not is_generic_visual_query(query) else ""
+        search = Search(
+            query=query,
+            topic=topic,
+            filters=filters,
+            mode="multimodal" if multimodal else "image",
+            image_embedding=vector,
+            exclude_id=str(reference["id"]) if reference else None,
+        )
+        if field := conflict(filters):
+            self.state = replace(
+                self.state,
+                search=replace(search, filters=without(filters, field)),
+                visible=(),
+                compared=(),
+                focus=None,
+                seen=frozenset(),
+                has_more=False,
+            )
+            return self.clarify(field)
+        return self.retrieve(action, search, vision_path=path if not multimodal else None)
+
+    def retrieve(self, action: Action, search: Search, *, vision_path: str | None = None) -> dict:
+        req, state = self.request, self.state
+        limit = {
+            "text": settings.text_top_k,
+            "image": settings.image_top_k,
+            "multimodal": max(settings.text_top_k, settings.image_top_k),
+        }[search.mode]
+        paging = action.name == "show_more"
+        seen = state.seen if paging else frozenset()
+        update = action.name in {
+            "search_products",
+            "refine_search",
+            "search_multimodal",
+        } and not is_generic_visual_query(req.text)
+        remove_budget = "budget" in req.clear or (state.pending == "relax_budget" and not action.args)
+        profile = (
+            profile_for_query(self.user_id, req.text, remove_budget=remove_budget)
+            if update
+            else load_profile(self.user_id)
+        )
+        params = {
+            "query": search.query,
+            "image_embedding": search.image_embedding,
+            "constraints": search.filters,
+            "exclude_id": search.exclude_id,
+            "mode": search.mode,
+            "user_profile": profile,
+            "top_k": min(settings.rerank_candidate_pool_size, max(len(seen) + limit + 1, 5)),
+        }
+        try:
+            candidates = retrieve_products(**params)
+        except _model_errors() as exc:
+            if settings.clip_text_enabled or not search.query:
+                raise
+            logger.warning("Remote text retrieval failed (%s), using local retrieval", type(exc).__name__)
+            if search.image_embedding is not None:
+                self.fallback = "visual"
+                # Keep the image and explicit filters. The empty query skips the failed text encoder.
+                params.update(query="", original_query=search.query, strategy="rules")
+            else:
+                self.fallback = "retrieval"
+                params.update(strategy="bm25-rules")
+            candidates = retrieve_products(**params)
+        candidates = [p for p in candidates if str(p["id"]) not in seen]
+        if vision_path and candidates and not settings.use_mock_openai:
+            candidates = refine_image_matches(vision_path, candidates) or candidates
+        products = tuple(candidates[:limit])
+        if update:
+            self.profile_update = profile
+        if action.name == "find_similar" and "position" in action.args:
+            self.selection = state.visible[action.args["position"] - 1]
+        step = {"name": action.name, "status": "ok" if products else "empty", "count": len(products)}
+        if "position" in action.args:
+            step["positions"] = [action.args["position"]]
+        self.steps.append(step)
+        self.state = replace(
+            state,
+            search=search,
+            visible=products,
+            compared=(),
+            focus=None,
+            pending=None,
+            seen=seen.union(str(p["id"]) for p in products),
+            has_more=len(candidates) > limit,
+        )
+        kind = {"text": "recommendation", "image": "image-search", "multimodal": "multimodal-search"}[
+            search.mode
+        ]
+        if not products:
+            slot = _relaxation(search)
+            if slot:
+                self.state = replace(self.state, pending=f"relax_{slot}")
+            return self.reply(kind, replies.no_results(req, slot))
+
+        if self.planner == "openai":
+            self.messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": self.messages[-1]["tool_calls"][0]["id"],
+                    "content": json.dumps(observation(self.state), ensure_ascii=False),
+                }
+            )
+        follow = self.plan(after_search=True)
+        if follow.name != "finish":
+            return self.inspect(follow)
+        answer = replies.matches(req, products)
+        if action.name == "find_cheaper":
+            n = action.args["position"]
+            price = state.visible[n - 1]["price"]
+            answer = (
+                req.say(
+                    f"Below #{n}'s price of USD {price:.2f}. ",
+                    f"已筛选比第 {n} 款（{price:.2f} 美元）更便宜的商品。",
+                )
+                + answer
+            )
+        return self.reply(kind, answer, products)
+
+
+def get_agent_response(
+    user_input: str, user_id: str = "default", *, expected_turn: int | None = None
+) -> dict:
+    with session_lock(user_id):
+        return ShoppingTurn(user_id, user_input).run(expected_turn)
 
 
 def process_multimodal_query(user_input: str, image_path: str, user_id: str = "default") -> dict:
-    try:
-        img = Image.open(image_path).convert("RGB")
-    except Exception:
-        return {"type": "multimodal-search", "response": "Could not process the image.", "products": []}
-
-    add_to_memory(user_id, "user", user_input or "[image attachment]")
-    clarified_query = clarify_user_query(user_input, user_id) if user_input.strip() else ""
-    generic_visual_query = is_generic_visual_query(user_input or clarified_query)
-    if generic_visual_query:
-        user_profile = load_profile(user_id)
-    else:
-        user_profile = update_profile_from_query(user_id, clarified_query or user_input)
-    candidates = retrieve_products(
-        query=clarified_query or user_input,
-        image=img,
-        user_profile=user_profile,
-        top_k=max(settings.text_top_k, settings.image_top_k, 5),
-        mode="multimodal",
-        generic_visual_query=generic_visual_query,
-    )
-    refined_matches = candidates[: max(settings.text_top_k, settings.image_top_k)]
-    update_profile_from_products(user_id, refined_matches)
-    explanation = explain_multimodal_search(user_input or clarified_query, refined_matches, user_id)
-    return {
-        "type": "multimodal-search",
-        "response": explanation if refined_matches else "Sorry, no matching products were found.",
-        "products": refined_matches,
-    }
+    with session_lock(user_id):
+        return ShoppingTurn(user_id, user_input).visual(image_path, multimodal=True)
 
 
-def process_image_query(image_path: str, user_id: str = "default") -> dict:
-    try:
-        img = Image.open(image_path).convert("RGB")
-    except Exception:
-        return {"type": "image-search", "response": "Could not process the image.", "products": []}
-    user_profile = load_profile(user_id)
-    candidates = retrieve_products(
-        image=img,
-        user_profile=user_profile,
-        top_k=max(settings.image_top_k, 5),
-        mode="image",
-    )
-    refined_matches = refine_image_matches(image_path, candidates) or candidates[: settings.image_top_k]
-    update_profile_from_products(user_id, refined_matches)
-    explanation = explain_search(refined_matches, user_id)
-    return {
-        "type": "image-search",
-        "response": explanation if refined_matches else "Sorry, no visually similar products were found.",
-        "products": refined_matches,
-    }
+def process_image_query(image_path: str, user_id: str = "default", *, exclude_id: str | None = None) -> dict:
+    with session_lock(user_id):
+        turn = ShoppingTurn(user_id, "")
+        if exclude_id is None:
+            return turn.visual(image_path)
+        reference = get_product_by_id(exclude_id)
+        if not reference:
+            return turn.unavailable("find_similar")
+        current = any(str(p["id"]) == exclude_id for p in turn.state.visible)
+        return turn.visual(
+            image_path, reference=reference, filters=turn.state.filters if current else Constraints()
+        )
 
 
 def process_catalog_image_query(product_id: str, user_id: str = "default") -> dict:
-    product = get_product_by_id(product_id)
-    if not product:
-        return {"type": "image-search", "response": "Could not find that catalog product.", "products": []}
-
-    image_path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
-    if not image_path:
-        return {"type": "image-search", "response": "Could not resolve that product image.", "products": []}
-
-    add_to_memory(user_id, "user", f"[search similar to {product.get('name', product_id)}]")
-    return process_image_query(image_path, user_id)
+    with session_lock(user_id):
+        product = get_product_by_id(product_id)
+        if not product:
+            return {
+                "type": "image-search",
+                "response": "Could not find that catalog product.",
+                "products": [],
+            }
+        path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
+        if not path:
+            return {
+                "type": "image-search",
+                "response": "Could not resolve that product image.",
+                "products": [],
+            }
+        result = process_image_query(path, user_id, exclude_id=str(product_id))
+        update_profile_from_products(user_id, [product])
+        return result

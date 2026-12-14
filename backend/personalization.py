@@ -9,7 +9,6 @@ from typing import Any
 
 from .config import get_settings
 
-
 settings = get_settings()
 
 PRICE_HINTS = {
@@ -59,7 +58,6 @@ def default_profile() -> dict[str, Any]:
 def load_profile(user_id: str) -> dict[str, Any]:
     if not settings.enable_personalization:
         return default_profile()
-
     with _connect() as connection:
         row = connection.execute(
             "SELECT profile_json FROM session_profiles WHERE user_id = ?",
@@ -70,10 +68,14 @@ def load_profile(user_id: str) -> dict[str, Any]:
     return json.loads(row[0])
 
 
+def clear_profile(user_id: str) -> None:
+    with _connect() as connection:
+        connection.execute("DELETE FROM session_profiles WHERE user_id = ?", (user_id,))
+
+
 def save_profile(user_id: str, profile: dict[str, Any]) -> None:
     if not settings.enable_personalization:
         return
-
     with _connect() as connection:
         connection.execute(
             """
@@ -101,13 +103,15 @@ def _extract_price_band(query: str) -> str | None:
     return None
 
 
-def update_profile_from_query(user_id: str, query: str) -> dict[str, Any]:
+def profile_for_query(user_id: str, query: str, *, remove_budget: bool = False) -> dict[str, Any]:
+    """Prepare a prospective profile. The agent commits it only after successful retrieval."""
     profile = load_profile(user_id)
-    price_band = _extract_price_band(query)
-    if price_band:
+    if not settings.enable_personalization:
+        return profile
+    price_band = None if remove_budget else _extract_price_band(query)
+    if price_band or remove_budget:
         profile["price_band"] = price_band
     profile["last_query"] = query
-    save_profile(user_id, profile)
     return profile
 
 
@@ -123,13 +127,6 @@ def update_profile_from_products(user_id: str, products: list[dict[str, Any]]) -
         profile["preferred_tags"] = _bump(profile.get("preferred_tags", {}), tags)
     if use_cases:
         profile["preferred_use_cases"] = _bump(profile.get("preferred_use_cases", {}), use_cases)
-
-    if products:
-        avg_price = sum(product.get("price", 0) for product in products) / len(products)
-        if avg_price <= 70:
-            profile["price_band"] = profile.get("price_band") or "low"
-        elif avg_price >= 120:
-            profile["price_band"] = profile.get("price_band") or "high"
 
     save_profile(user_id, profile)
     return profile

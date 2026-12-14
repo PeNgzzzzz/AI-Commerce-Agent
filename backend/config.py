@@ -61,8 +61,11 @@ class Settings(BaseSettings):
     text_top_k: int = 3
     image_top_k: int = 3
     memory_turn_limit: int = Field(default=10, gt=0)
+    agent_max_sessions: int = Field(default=1024, gt=0)
+    agent_session_ttl_seconds: int = Field(default=1800, gt=0)
     agent_timeout_seconds: float = Field(default=12.0, gt=0)
     session_header_name: str = "x-session-id"
+    max_upload_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
 
     @field_validator(
         "openai_api_key",

@@ -10,14 +10,16 @@ OFFLINE_ENV = USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_T
 LTR_RUN = LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) ./scripts/ltr-python.sh
 LTR_REPEATS ?= 3
 LTR_SERVING ?= ltr-guarded
+LOCAL_SERVER = BACKEND_HOST=127.0.0.1 FRONTEND_HOST=127.0.0.1 VITE_BACKEND_URL=http://127.0.0.1:8000 ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000 HF_HUB_OFFLINE=1 BUILD_INDEXES_ON_RUN=false
 NPM ?= npm
 KAGGLE_MAX_PRODUCTS ?= 1200
 KAGGLE_MAX_PER_ARTICLE ?= 60
 KAGGLE_MIN_ARTICLE_COUNT ?= 20
 KAGGLE_SAMPLE_SEED ?= 42
 
-.PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes
-.PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr check-ltr-data
+.PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes dev-local
+.PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
+.PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -50,10 +52,13 @@ rebuild-indexes:
 	$(PYTHON) -m backend.build_indexes --force
 
 test:
-	USE_MOCK_OPENAI=true PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
+	PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
 
 test-ltr:
 	PYTHONPATH=. RUN_LTR_INTEGRATION=1 $(LTR_RUN) -m unittest discover -s tests -v
+
+test-agent-stack: build-local-indexes
+	RUN_AGENT_INTEGRATION=1 RUN_LTR_INTEGRATION=1 $(LTR_RUN) -m unittest discover -s tests -v
 
 eval-data:
 	$(PYTHON) -m eval.build_queries
@@ -63,6 +68,20 @@ check-eval-data:
 
 eval: check-eval-data
 	$(PYTHON) -m eval.eval_retrieval --split $(EVAL_SPLIT) --modes text --strategies keyword bm25 bm25-rules --warmup --output $(EVAL_DIR)/lexical-$(EVAL_SPLIT).json
+
+eval-agent:
+	USE_MOCK_OPENAI=true $(PYTHON) -m eval.eval_agent --profile lexical --output $(EVAL_DIR)/agent-lexical.json --report $(REPORT_DIR)/agent-lexical.md
+	USE_MOCK_OPENAI=true $(PYTHON) -m eval.agent_search --profile lexical --output $(EVAL_DIR)/agent-search-lexical.json
+
+check-agent-search: check-eval-data build-local-indexes
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_THREADS:-4} $(PYTHON) -m eval.agent_search --profile rules --output $(EVAL_DIR)/agent-search-rules.json
+	$(LTR_RUN) -m eval.agent_search --profile ltr-guarded --output $(EVAL_DIR)/agent-search-ltr.json
+
+eval-agent-local: build-local-indexes
+	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_THREADS:-4} $(PYTHON) -m eval.eval_agent --profile rules --output $(EVAL_DIR)/agent-local.json --report $(REPORT_DIR)/agent-local.md
+
+eval-agent-ltr: build-local-indexes
+	$(LTR_RUN) -m eval.eval_agent --profile ltr-guarded --output $(EVAL_DIR)/agent-ltr.json --report $(REPORT_DIR)/agent-ltr.md
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes
@@ -104,6 +123,18 @@ frontend:
 
 dev:
 	bash ./scripts/run.sh
+
+dev-local: build-local-indexes
+	$(LOCAL_SERVER) USE_MOCK_OPENAI=true bash ./scripts/run.sh
+
+dev-ltr: build-local-indexes
+	$(LTR_RUN) -c "from backend.ltr import get_ranker; get_ranker()"
+	LTR_PYTHON="$(PYTHON)" LOCAL_RANKER=$(LTR_SERVING) ENABLE_RERANKING=true $(MAKE) dev-local PYTHON_BIN=./scripts/ltr-python.sh
+
+dev-openai-ltr: build-local-indexes
+	$(LTR_RUN) -c "from backend.ltr import get_ranker; get_ranker()"
+	USE_MOCK_OPENAI=false $(PYTHON) -c "from backend.embeddings import get_openai_client; get_openai_client()"
+	$(LOCAL_SERVER) LTR_PYTHON="$(PYTHON)" PYTHON_BIN=./scripts/ltr-python.sh LOCAL_RANKER=$(LTR_SERVING) ENABLE_RERANKING=true USE_LOCAL_TEXT_EMBEDDINGS=true USE_MOCK_OPENAI=false bash ./scripts/run.sh
 
 dev-bootstrap:
 	PREPARE_CATALOG_ON_RUN=true bash ./scripts/run.sh

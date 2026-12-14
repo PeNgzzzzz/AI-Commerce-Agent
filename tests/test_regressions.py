@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import base64
+import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from fastapi.testclient import TestClient
+from PIL import Image
 
-from backend import embeddings, retrieval
+from backend import agent, embeddings, main, personalization, retrieval
 from backend.constraints import CatalogVocabulary, is_generic_visual_query
 from backend.reranking import rerank_products
 
@@ -136,3 +142,114 @@ class RankingRegressions(unittest.TestCase):
                     return None, np.array([[1, -1]])
 
             self.assertEqual(embeddings._nearest(Padded(), [1, 0], 8), [SHOES])
+
+
+class SessionRegressions(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        for key, value in {
+            "profile_db_path": Path(folder) / "test.db",
+            "enable_personalization": True,
+            "enable_background_warmup": False,
+            "use_mock_openai": True,
+        }.items():
+            self.enterContext(patch.object(main.settings, key, value))
+        self.enterContext(patch.dict(agent.CONVERSATION_MEMORY, clear=True))
+        self.client = self.enterContext(TestClient(main.app))
+
+    def test_no_ip_sharing_and_reset_both_stores(self):
+        with patch("backend.agent.retrieve_products", return_value=[SHORTS]):
+            response = self.client.post("/chat", json={"message": "cheap shorts"})
+            second = self.client.post("/chat", json={"message": "premium shorts"})
+        user = response.headers["x-session-id"]
+        other = second.headers["x-session-id"]
+        self.assertNotEqual(user, other)
+        self.assertTrue(agent.CONVERSATION_MEMORY[user])
+        profile = personalization.load_profile(user)
+        self.assertEqual(profile["price_band"], "low")
+        self.assertFalse(profile["preferred_categories"])  # No positive signal from impressions.
+        self.client.post("/reset-memory", headers={"X-Session-Id": user}).raise_for_status()
+        self.assertNotIn(user, agent.CONVERSATION_MEMORY)
+        self.assertEqual(personalization.load_profile(user), personalization.default_profile())
+        self.assertEqual(personalization.load_profile(other)["price_band"], "high")
+        self.assertTrue(agent.CONVERSATION_MEMORY[other])
+
+    def test_similar_click_updates_only_the_selected_product(self):
+        ref = dict(SHORTS, image_path="images/1.jpg")
+        with (
+            patch("backend.agent.get_product_by_id", return_value=ref),
+            patch("backend.agent.process_image_query", return_value={}) as search,
+        ):
+            self.client.post(
+                "/search-similar-product", json={"product_id": "1"}, headers={"X-Session-Id": "buyer"}
+            ).raise_for_status()
+        self.assertEqual(search.call_args.kwargs["exclude_id"], "1")
+        self.assertEqual(personalization.load_profile("buyer")["preferred_categories"], {"apparel": 1})
+
+    def test_vision_filter_uses_inline_previews_and_keeps_results_on_timeout(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(folder) / "input.png"
+        exif = Image.Exif()
+        exif[270] = "private test metadata"
+        Image.new("RGB", (2048, 512)).save(path, exif=exif)
+        product = dict(SHORTS, image_path=str(path), description="Shorts")
+        missing = dict(SHOES, image_path=str(path.with_suffix(".absent")))
+        with (
+            patch.object(agent.settings, "use_mock_openai", False),
+            patch.object(agent, "get_openai_client") as client,
+            patch.object(agent, "get_image_embedding", return_value=np.ones(4)),
+            patch.object(agent, "retrieve_products", return_value=[product]),
+            self.assertLogs(agent.logger, "WARNING"),
+        ):
+            create = client.return_value.responses.create
+            create.return_value.output_text = '[1, "1", "2", "unknown"]'
+            self.assertEqual(agent.refine_image_matches(str(path), [product, missing]), [product])
+            self.assertFalse(create.call_args.kwargs["store"])
+            content = create.call_args.kwargs["input"][0]["content"]
+            images = [part for part in content if part["type"] == "input_image"]
+            self.assertEqual(len(images), 2)
+            for image in images:
+                prefix, data = image["image_url"].split(",", 1)
+                self.assertEqual(prefix, "data:image/jpeg;base64")
+                with Image.open(io.BytesIO(base64.b64decode(data))) as preview:
+                    self.assertEqual(preview.size, (1024, 256))
+                    self.assertFalse(preview.getexif())
+            create.side_effect = TimeoutError
+            self.assertEqual(agent.process_image_query(str(path))["products"], [product])
+            client.return_value.files.create.assert_not_called()
+
+    def test_tool_planner_timeout_preserves_original_query_and_retrieved_products(self):
+        product = dict(SHORTS, description="Shorts", features=[])
+        with (
+            patch.object(agent.settings, "use_mock_openai", False),
+            patch.object(agent, "get_openai_client") as client,
+            patch.object(agent, "retrieve_products", return_value=[product]) as retrieve,
+            self.assertLogs(agent.logger, "WARNING"),
+        ):
+            client.return_value.with_options.return_value.chat.completions.create.side_effect = TimeoutError
+            output = agent.get_agent_response("black shorts", "visitor")
+            self.assertEqual(output["agent"]["planner"], "fallback")
+            self.assertEqual(retrieve.call_args.kwargs["query"], "black shorts")
+            self.assertEqual(output["products"], [product])
+            self.assertIn(product["name"], output["response"])
+
+    def test_upload_size_format_and_cleanup_on_exception(self):
+        self.assertEqual(
+            self.client.post("/search-image", files={"file": ("x.png", b"bad")}).status_code, 422
+        )
+        with patch.object(main.settings, "max_upload_bytes", 1):
+            self.assertEqual(
+                self.client.post("/chat-multimodal", files={"file": ("x", b"big")}).status_code, 413
+            )
+        raw = io.BytesIO()
+        Image.new("RGB", (4, 4)).save(raw, format="PNG")
+        for route, handler in [
+            ("/search-image", "process_image_query"),
+            ("/chat-multimodal", "process_multimodal_query"),
+        ]:
+            with patch.object(main, handler, side_effect=RuntimeError("unavailable")) as process:
+                with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                    self.client.post(route, files={"file": ("photo.png", raw.getvalue())})
+                path = Path(process.call_args.args[-2])
+                self.assertEqual(path.name, "image.png")
+                self.assertFalse(path.parent.exists())

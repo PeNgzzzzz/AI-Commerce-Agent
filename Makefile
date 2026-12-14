@@ -10,6 +10,9 @@ OFFLINE_ENV = USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_T
 LTR_RUN = LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) ./scripts/ltr-python.sh
 LTR_REPEATS ?= 3
 LTR_SERVING ?= ltr-guarded
+API_REPEATS ?= 3
+API_CONCURRENCY ?= 4
+API_BENCH = -m eval.benchmark_api --repeats $(API_REPEATS) --concurrency $(API_CONCURRENCY)
 LOCAL_SERVER = BACKEND_HOST=127.0.0.1 FRONTEND_HOST=127.0.0.1 VITE_BACKEND_URL=http://127.0.0.1:8000 ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000 HF_HUB_OFFLINE=1 BUILD_INDEXES_ON_RUN=false
 NPM ?= npm
 KAGGLE_MAX_PRODUCTS ?= 1200
@@ -20,7 +23,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes dev-local
 .PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr dev-ltr check-ltr-data
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
-.PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr
+.PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -72,6 +75,15 @@ check-replicas: build-local-indexes
 
 check-replicas-ltr: build-local-indexes
 	LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py ./scripts/ltr-python.sh -m eval.check_replicas --ranker ltr-guarded --output $(EVAL_DIR)/replicas-ltr.json
+
+bench-api: build-local-indexes
+	$(OFFLINE_ENV) $(PYTHON) $(API_BENCH) --output $(EVAL_DIR)/api-local.json --report $(REPORT_DIR)/api-local.md
+
+bench-api-redis: build-local-indexes
+	$(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py $(PYTHON) $(API_BENCH) --redis --output $(EVAL_DIR)/api-redis.json --report $(REPORT_DIR)/api-redis.md
+
+verify-api:
+	$(PYTHON) -m eval.benchmark_api --verify
 
 eval-data:
 	$(PYTHON) -m eval.build_queries

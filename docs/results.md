@@ -2,6 +2,8 @@
 
 This page records the baseline retrieval experiments. The [LambdaMART comparison](learning-to-rank.md) reuses the rules candidate pools and tests new orderings on the same held-out queries.
 
+These commands pin the legacy article heuristic. The [photo-edit study](visual-category.md) separately varies the candidate pool, category filter and final ordering with the ranker frozen.
+
 ## Held-out evaluation
 
 Run on 2026-12-14 with local CLIP ViT-B/32, 1,200 catalog products and 21 held-out article types. Of 235 test queries, 205 measure ranked retrieval, 21 check exact identification and 9 ask for an unavailable price. Each comparison below keeps the query, index and evaluation code fixed.

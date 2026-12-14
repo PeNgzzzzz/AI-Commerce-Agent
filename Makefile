@@ -26,7 +26,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
 .PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai verify-planner
 .PHONY: eval-agent-photos verify-agent-photos eval-planner-audit
-.PHONY: check-category-data eval-category-dev eval-category-test eval-category-masked eval-category-api eval-category
+.PHONY: check-category-data eval-category-dev eval-category-test eval-category-masked eval-category-api eval-category verify-category
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -158,6 +158,12 @@ eval-category-api: eval-category-test
 	$(LTR_RUN) -m eval.category_api --dir $(REPORT_DIR)
 
 eval-category: eval-category-dev eval-category-masked eval-category-api
+
+verify-category:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.category_benchmark --split dev --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.category_benchmark --split test --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.category_benchmark --split masked --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.category_api --dir eval/results --verify
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

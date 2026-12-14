@@ -4,7 +4,7 @@ A shopping assistant for searching a fashion catalog by description, reference p
 
 Try `Find black backpacks in stock under $80 excluding Adidas and compare the first two`. Then ask `Help me choose` or `Cheaper than #2`. The local planner runs without an API key. The optional OpenAI planner calls the same shopping tools.
 
-[Shopping agent](docs/agent.md) · [Planner evaluation](docs/planner-evaluation.md) · [Architecture](docs/architecture.md) · [Learning to rank](docs/learning-to-rank.md) · [Retrieval evaluation](docs/results.md) · [Serving and deployment](docs/operations.md) · [Backend API](backend/README.md) · [Frontend](frontend/README.md)
+[Shopping agent](docs/agent.md) · [Photo edits](docs/visual-category.md) · [Planner evaluation](docs/planner-evaluation.md) · [Architecture](docs/architecture.md) · [Learning to rank](docs/learning-to-rank.md) · [Retrieval evaluation](docs/results.md) · [Serving and deployment](docs/operations.md) · [Backend API](backend/README.md) · [Frontend](frontend/README.md)
 
 ## Multi-turn shopping
 
@@ -24,9 +24,23 @@ The [planner comparison](docs/planner-evaluation.md) holds CLIP and guarded Lamb
 
 On the new dialogues, hybrid planning fell back to local actions on 22 of 28 model-routed turns. The local planner had the highest completion rate and a median response time of 22 ms on this CPU run. The sample is small and the model comparison covers one local checkpoint.
 
-In the [earlier photo follow-up benchmark](eval/results/agent-photos.md), the planner changes raised Hit@3 from 37/63 to 57/63 with guarded LambdaMART. Only 41/63 edits returned exclusively relevant cards.
+In the [earlier photo follow-up benchmark](eval/results/agent-photos.md), the planner changes raised Hit@3 from 37/63 to 57/63 with guarded LambdaMART. Only 41/63 edits returned exclusively relevant cards. This motivated a separate study of how retrieval handles changes of color and price.
 
 See the [decision flow and evaluation protocol](docs/agent.md), [test scenarios](eval/agent_dialogues.jsonl), [rules report](eval/results/agent-local.md) and [LambdaMART report](eval/results/agent-ltr.md).
+
+## Keeping the product type during photo edits
+
+Upload `dataset/images/16193.jpg` and ask `Can you find this style in grey?` The earlier policy showed a T-shirt and two shirts. Both local profiles now return three grey sweaters. The predictor infers the type from the photo and honors explicit filters. A request for a different product type takes precedence.
+
+The [ablation](eval/results/category-test.md) uses 402 new out-of-index photos across 21 held-out article types, with the same guarded LambdaMART model throughout.
+
+| Photo policy | Hit@3 | All cards relevant | Wrong type / cards | Empty | nDCG@3 |
+|---|---:|---:|---:|---:|---:|
+| Earlier three-neighbor consensus | 328/402 | 206/402 | 393/1,062 (37.0%) | 5 | 0.7426 |
+| Candidate expansion and reranking | **376/402** | 140/402 | 459/1,195 (38.4%) | 0 | **0.8225** |
+| Also restrict by confidence, the local default | 370/402 | **235/402** | **281/1,010 (27.8%)** | 0 | 0.8148 |
+
+The default gained 50 hits and lost eight against the earlier policy. It returned 60 more relevant cards overall. The confidence filter traded six hits for 95 more entirely relevant lists compared with expansion and reranking alone. The [method and failure analysis](docs/visual-category.md) cover the full factorial experiment, [API replay](eval/results/category-api.md) and [masked catalog references](eval/results/category-masked.md). Labels measure type and requested attributes. They cannot distinguish visual quality within a type.
 
 ## Learning to rank with LightGBM
 
@@ -61,7 +75,7 @@ The benchmark contains 697 catalog queries and 148 additional queries with photo
 | Find alternatives from an out-of-index photo | 21 | 17/21 | 17/21 | 0.4273 | 0.4273 |
 | Edit color using an out-of-index photo | 21 | 3/21 | 14/21 | 0.1096 | 0.6357 |
 
-The rules pipeline adds filters and heuristics to hybrid retrieval. Filters alone reached **0.9576 nDCG@5** on text queries. Adding heuristics helped most on image edits. For the 42 catalog edits, the top three contained at least one relevant item in 36 cases. Every displayed item in the top three met all constraints in only 19 cases. Preserving the product type while changing an attribute remains an open problem.
+The rules pipeline adds filters and heuristics to hybrid retrieval. Filters alone reached **0.9576 nDCG@5** on text queries. Adding heuristics helped most on image edits. For the 42 catalog edits, the top three contained at least one relevant item in 36 cases. Every displayed item in the top three met all constraints in only 19 cases. These historical experiments and the LambdaMART training pipeline retain the original three-neighbor policy.
 
 Known reference products are excluded from alternative search. Exact lookups and no-match checks have separate scores. Prices and inventory are simulated. The benchmark measures retrieval on controlled English queries, with no production traffic or conversion data.
 
@@ -79,13 +93,13 @@ make test
 make eval
 make eval-agent
 make eval-planner verify-planner verify-agent-photos
-make verify-ltr
+make verify-ltr verify-category
 make verify-api
 ```
 
 `make eval` runs three lexical baselines on development queries. `make eval-agent` exercises 22 text dialogues, checks all 394 first-turn text rankings against direct retrieval and replays 296 two-turn edits. `make eval-planner` runs 36 more text dialogues. `make verify-planner verify-agent-photos` recomputes the planner and photo reports from saved observations. `make verify-ltr` checks the held-out ranking report from saved predictions. `make verify-api` recomputes both service reports from 4,320 saved request timings. These commands require no CLIP weights, LightGBM installation, Kaggle images or API keys.
 
-The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
+`make verify-category` checks the saved candidate pools, rankings, metrics and API responses using core dependencies. The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
 
 ## Run the local app
 
@@ -120,11 +134,12 @@ make eval-ltr
 make test-agent-stack
 make eval-agent-local eval-agent-ltr
 make eval-planner-local eval-agent-photos
+make eval-category
 make check-agent-search
 make dev-ltr
 ```
 
-`make dev-local` keeps the rules baseline by default. `make dev-ltr` starts the guarded variant. Use `make dev-ltr LTR_SERVING=ltr` for the raw model. See [training and evaluation](docs/learning-to-rank.md) for the data split, features, model artifacts and failure cases.
+`make dev-local` uses rules. `make dev-ltr` starts the guarded variant. Use `make dev-ltr LTR_SERVING=ltr` for the raw model. Both local profiles apply the photo policy after ranking. Set `VISUAL_CATEGORY_POLICY=legacy` to use the earlier behavior. See [training and evaluation](docs/learning-to-rank.md) for the data split, features, model artifacts and failure cases.
 
 ## Run the multimodal benchmark
 

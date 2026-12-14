@@ -21,6 +21,8 @@ flowchart TD
     Tool --> Ask[Ask for missing information]
     Lex --> Search
     Vectors --> Search
+    Vectors --> Article[Photo edit category prediction]
+    Article --> Merge
     Cache[API text vector cache] --> Search
     Eval[Evaluation runner] --> Search
     Search --> Merge[Filter and merge]
@@ -31,10 +33,12 @@ flowchart TD
     Train --> Model[Versioned ranker]
     Features --> Local[Local learned ranking]
     Model --> Local
-    Local --> Optional[Final top K]
-    Rank --> Optional
+    Local --> Adjust[Apply article support on eligible edits]
+    Rank --> Adjust
+    Article --> Adjust
     Rank --> LLM[Optional OpenAI ordering]
-    LLM --> Optional
+    LLM --> Adjust
+    Adjust --> Optional[Final top K]
     Optional --> Observe[Observe returned items]
     Observe --> Inspect
     Observe --> Summary[Summary and product cards]
@@ -55,9 +59,10 @@ flowchart TD
 
 1. **Interpret the original query.** [Constraints](../backend/constraints.py) recognizes English article names and selected aliases, base colors, exclusions, in-stock requests and price bounds. The original wording remains available after a model rewrite. A phrase such as “like this but better for running” carries a modifier and is handled separately from “like this”.
 2. **Collect candidates.** A cached posting list supports the original term-frequency score and BM25. Vector queries retrieve neighbors by reciprocal rank. Local CLIP text queries can search both catalog descriptions and images. OpenAI text embeddings search only their own text index. Image queries use CLIP image neighbors. Known reference products are removed before assigning ranks for similar-item search.
-3. **Fuse and filter.** Scores are normalized per channel and combined with mode-specific weights. A generic visual query favors the image. Explicit article requirements take precedence over activity preferences. For color or price edits with no named article or activity change, three agreeing image neighbors can supply the missing article type. This heuristic can fail when the neighbors agree on an incorrect class.
+3. **Fuse and filter.** Scores are normalized per channel and combined with mode-specific weights. A generic visual query favors the image. Explicit article requirements take precedence over activity preferences. For local CLIP photo edits with no named type or activity switch, the [article predictor](../backend/visual_category.py) can narrow the eligible types and reserve extra visual neighbors inside the pool. Derived filters live only for this retrieval. The legacy setting uses three agreeing neighbors.
 4. **Rerank.** [Heuristics](../backend/reranking.py) score intent, attributes, matching features and optional preference signals. The default pool is 50. A configured LLM can reorder a smaller subset before the final top-K cut. Unknown IDs are dropped, missing IDs retain their previous relative order, and malformed replies fall back to the heuristic order.
 5. **Optionally apply LambdaMART in local mode.** [Feature extraction](../backend/ltr_features.py) reuses the query embeddings and computes 27 numeric features for each eligible product. [The ranker](../backend/ltr.py) scores the full rule-ordered pool before truncation. The guarded policy preserves the first three image alternatives as a set, protects a near-identical image at position one, and keeps rule order on detected activity changes. See [training and comparison](learning-to-rank.md).
+6. **Preserve the type on photo edits.** The [adaptive policy](visual-category.md) combines visual support with a discount for repeated types. It keeps the previous ordering within each type. Pure text requests, unmodified images, explicit category changes and activity switches bypass this step.
 
 ## Serving and feedback
 

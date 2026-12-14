@@ -4,6 +4,8 @@ When the rules have already found the right product, can a learned model put it 
 
 ## Result and trade-offs
 
+Training and the comparison below pin the original photo policy. The [later category experiment](visual-category.md) holds this trained model fixed while changing how photo edits retrieve candidates and present the top three.
+
 On 205 held-out ranking queries, LightGBM LambdaMART improved mean nDCG@5 from **0.7535 to 0.8226**. The absolute change was +0.0691, a 9.2% relative gain. The paired 95% interval was [+0.0495, +0.0910]. There were 57 wins, 136 ties and 12 losses. The upper bound for ideal ordering of these pools was 0.9407.
 
 | Input | Count | Rules nDCG@5 | LambdaMART | Guarded | Rules → guarded Hit@3 |

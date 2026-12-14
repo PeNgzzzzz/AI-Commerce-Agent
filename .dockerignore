@@ -9,3 +9,8 @@ frontend/dist
 *.pyc
 .env
 .env.*
+**/.env*
+**/__pycache__
+
+.venv
+dataset

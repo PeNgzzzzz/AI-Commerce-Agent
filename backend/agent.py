@@ -4,7 +4,6 @@ import json
 import re
 from collections import defaultdict
 
-from openai import OpenAI
 from PIL import Image
 
 from .config import get_settings
@@ -66,6 +65,8 @@ if USE_MOCK:
 
     client = DummyOpenAI()
 else:
+    from openai import OpenAI
+
     client = OpenAI(api_key=settings.openai_api_key)
 
 

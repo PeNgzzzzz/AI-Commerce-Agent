@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,6 +25,7 @@ class Settings(BaseSettings):
 
     openai_api_key: str | None = None
     use_mock_openai: bool = False
+    use_local_text_embeddings: bool = False
     hf_token: str | None = None
     chat_model: str = "gpt-4o-mini"
     text_embedding_model: str = "text-embedding-3-small"
@@ -38,6 +40,8 @@ class Settings(BaseSettings):
     raw_dataset_dir: Path = REPO_ROOT / "dataset"
     images_dir: Path = REPO_ROOT / "dataset" / "images"
     index_dir: Path = REPO_ROOT / "backend" / ".artifacts" / "indexes"
+    # The macOS wheels of PyTorch and FAISS can bundle incompatible OpenMP runtimes.
+    vector_engine: Literal["numpy", "faiss"] = "numpy" if sys.platform == "darwin" else "faiss"
     profile_db_path: Path = REPO_ROOT / "backend" / ".artifacts" / "personalization.db"
 
     auto_build_indexes: bool = True
@@ -51,10 +55,11 @@ class Settings(BaseSettings):
     llm_rerank_top_n: int = 8
     llm_rerank_modes: str = "multimodal"
     llm_rerank_margin_threshold: float = 0.08
-    rerank_candidate_pool_size: int = 12
+    rerank_candidate_pool_size: int = 50
     text_top_k: int = 3
     image_top_k: int = 3
-    memory_turn_limit: int = 10
+    memory_turn_limit: int = Field(default=10, gt=0)
+    agent_timeout_seconds: float = Field(default=12.0, gt=0)
     session_header_name: str = "x-session-id"
 
     @field_validator(
@@ -79,6 +84,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "use_mock_openai",
+        "use_local_text_embeddings",
         "auto_build_indexes",
         "force_rebuild_indexes",
         "enable_background_warmup",
@@ -112,9 +118,17 @@ class Settings(BaseSettings):
     def normalized_llm_rerank_modes(self) -> set[str]:
         return {item.strip().lower() for item in self.llm_rerank_modes.split(",") if item.strip()}
 
+    @property
+    def clip_text_enabled(self) -> bool:
+        return self.use_mock_openai or self.use_local_text_embeddings
+
+    @property
+    def active_index_dir(self) -> Path:
+        return self.index_dir / "local-clip" if self.clip_text_enabled else self.index_dir
+
     def ensure_directories(self) -> None:
         self.images_dir.mkdir(parents=True, exist_ok=True)
-        self.index_dir.mkdir(parents=True, exist_ok=True)
+        self.active_index_dir.mkdir(parents=True, exist_ok=True)
         self.profile_db_path.parent.mkdir(parents=True, exist_ok=True)
 
 

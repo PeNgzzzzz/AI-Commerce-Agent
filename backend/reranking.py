@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
 from .config import get_settings
-
+from .constraints import CatalogVocabulary, Constraints
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 _openai_client: Any | None = None
 
 INTENT_SUBCATEGORY_RULES: dict[str, dict[str, set[str]]] = {
@@ -85,9 +87,13 @@ def reason_strings(query: str, product: dict[str, Any], modalities: list[str]) -
     query_tokens = set(_tokenize(query))
     reasons: list[str] = []
 
-    feature_hits = [feature for feature in product.get("features", []) if query_tokens & set(_tokenize(feature))]
+    feature_hits = [
+        feature for feature in product.get("features", []) if query_tokens & set(_tokenize(feature))
+    ]
     tag_hits = [tag for tag in product.get("tags", []) if query_tokens & set(_tokenize(tag))]
-    use_case_hits = [use_case for use_case in product.get("use_cases", []) if query_tokens & set(_tokenize(use_case))]
+    use_case_hits = [
+        use_case for use_case in product.get("use_cases", []) if query_tokens & set(_tokenize(use_case))
+    ]
 
     if feature_hits:
         reasons.append(f"feature match: {', '.join(feature_hits[:2])}")
@@ -103,7 +109,8 @@ def reason_strings(query: str, product: dict[str, Any], modalities: list[str]) -
     return reasons[:3]
 
 
-def detect_query_intents(query: str) -> set[str]:
+def detect_query_intents(query: str, constraints: Constraints | None = None) -> set[str]:
+    query = re.sub(r"\b(?:not|no|without|avoid|except) (?:for )?\w+", "", query.lower())
     tokens = set(_tokenize(query))
     intents: set[str] = set()
     if tokens & {"run", "running", "jog", "jogging", "runner"}:
@@ -112,23 +119,47 @@ def detect_query_intents(query: str) -> set[str]:
         intents.add("basketball")
     if tokens & {"hike", "hiking", "trail", "trek"}:
         intents.add("hiking")
+    if constraints and constraints.subcategories:
+        intents = {
+            intent
+            for intent in intents
+            if constraints.subcategories & INTENT_SUBCATEGORY_RULES[intent]["allow"]
+        }
     return intents
 
 
-def query_alignment_adjustment(query: str, product: dict[str, Any]) -> tuple[float, list[str]]:
-    tokens = set(_tokenize(query))
-    if not tokens:
+def query_alignment_adjustment(intents: set[str], product: dict[str, Any]) -> tuple[float, list[str]]:
+    if not intents:
         return 0.0, []
 
     text = product_text(product).lower()
     score = 0.0
     reasons: list[str] = []
 
-    if tokens & {"run", "running", "jog", "jogging", "runner"}:
-        if any(term in text for term in ["sports_shoes", "sports shoes", "training", "cushion", "grippy outsole", "active wear"]):
+    if "running" in intents:
+        if any(
+            term in text
+            for term in [
+                "sports_shoes",
+                "sports shoes",
+                "training",
+                "cushion",
+                "grippy outsole",
+                "active wear",
+            ]
+        ):
             score += 0.35
             reasons.append("better aligned with running use")
-        if any(term in text for term in ["formal_shoes", "formal shoes", "office wear", "formal occasions", "polished styling"]):
+        if any(
+            term in text
+            for term in [
+                "formal_shoes",
+                "formal shoes",
+                "office wear",
+                "formal occasions",
+                "polished styling",
+            ]
+        ):
             score -= 0.60
             reasons.append("less suitable for running")
         elif any(term in text for term in ["sandals", "slippers", "flip flops", "flats", "heels"]):
@@ -138,7 +169,7 @@ def query_alignment_adjustment(query: str, product: dict[str, Any]) -> tuple[flo
             score -= 0.12
             reasons.append("less performance-oriented for running")
 
-    if tokens & {"basketball", "court", "hoops"}:
+    if "basketball" in intents:
         if any(term in text for term in ["sports_shoes", "sports shoes", "court", "cushion", "grip"]):
             score += 0.28
             reasons.append("better aligned with court use")
@@ -149,7 +180,7 @@ def query_alignment_adjustment(query: str, product: dict[str, Any]) -> tuple[flo
             score -= 0.28
             reasons.append("less suitable for court use")
 
-    if tokens & {"hike", "hiking", "trail", "trek"}:
+    if "hiking" in intents:
         if any(term in text for term in ["sports_shoes", "sports shoes", "backpacks", "durable", "grip"]):
             score += 0.22
             reasons.append("better aligned with outdoor use")
@@ -179,10 +210,19 @@ def query_attribute_adjustment(query: str, product: dict[str, Any]) -> tuple[flo
             score -= 0.05
             reasons.append("less aligned with requested color")
 
-    if tokens & {"comfortable", "comfort", "comfy"}:
-        if any(term in text for term in ["comfortable", "comfort", "easy movement", "lightweight", "easy slip-on", "comfortable fit"]):
-            score += 0.10
-            reasons.append("matches comfort preference")
+    if tokens & {"comfortable", "comfort", "comfy"} and any(
+        term in text
+        for term in [
+            "comfortable",
+            "comfort",
+            "easy movement",
+            "lightweight",
+            "easy slip-on",
+            "comfortable fit",
+        ]
+    ):
+        score += 0.10
+        reasons.append("matches comfort preference")
 
     if tokens & {"training", "gym", "workout", "workouts", "active", "athletic"}:
         if any(term in text for term in ["training", "gym sessions", "active wear", "performance", "sports"]):
@@ -192,15 +232,18 @@ def query_attribute_adjustment(query: str, product: dict[str, Any]) -> tuple[flo
             score -= 0.08
             reasons.append("less focused on performance use")
 
-    if tokens & {"travel", "commute"}:
-        if any(term in text for term in ["travel", "daily wear", "weekend styling", "organized storage", "easy carry"]):
-            score += 0.16
-            reasons.append("fits travel or carry use")
+    if tokens & {"travel", "commute"} and any(
+        term in text
+        for term in ["travel", "daily wear", "weekend styling", "organized storage", "easy carry"]
+    ):
+        score += 0.16
+        reasons.append("fits travel or carry use")
 
-    if tokens & {"summer", "warm", "weather", "hot"}:
-        if any(term in text for term in ["summer", "lightweight", "easy slip-on", "sandals", "travel"]):
-            score += 0.14
-            reasons.append("fits warm-weather use")
+    if tokens & {"summer", "warm", "weather", "hot"} and any(
+        term in text for term in ["summer", "lightweight", "easy slip-on", "sandals", "travel"]
+    ):
+        score += 0.14
+        reasons.append("fits warm-weather use")
 
     return score, reasons[:2]
 
@@ -218,7 +261,7 @@ def intent_candidate_adjustment(
     score = 0.0
     reasons: list[str] = []
 
-    for intent in intents:
+    for intent in sorted(intents):
         rules = INTENT_SUBCATEGORY_RULES[intent]
         allowed = rules["allow"]
         penalized = rules["penalize"]
@@ -237,7 +280,9 @@ def intent_candidate_adjustment(
     return score, reasons[:2]
 
 
-def personalization_score(product: dict[str, Any], user_profile: dict[str, Any] | None) -> tuple[float, list[str]]:
+def personalization_score(
+    product: dict[str, Any], user_profile: dict[str, Any] | None
+) -> tuple[float, list[str]]:
     if not user_profile:
         return 0.0, []
 
@@ -282,11 +327,16 @@ def rerank_products(
     personalization_scale: float,
     rerank_scale: float,
     top_k: int,
+    constraints: Constraints | None = None,
 ) -> list[dict[str, Any]]:
-    intents = detect_query_intents(query)
+    if constraints is None:
+        constraints = CatalogVocabulary(candidates).parse(query)
+    intents = detect_query_intents(query, constraints)
     rescored: list[dict[str, Any]] = []
 
     for original in candidates:
+        if not constraints.matches(original):
+            continue
         product = dict(original)
         match_debug = dict(product.get("match_debug", {}))
         text_score = float(match_debug.get("text_score", 0.0))
@@ -302,13 +352,20 @@ def rerank_products(
 
         base_reasons = reason_strings(query, product, modalities)
         rerank_bonus = rerank_scale * len(base_reasons)
-        alignment_bonus, alignment_reasons = query_alignment_adjustment(query, product)
+        alignment_bonus, alignment_reasons = query_alignment_adjustment(intents, product)
         attribute_bonus, attribute_reasons = query_attribute_adjustment(query, product)
         intent_bonus, intent_reasons = intent_candidate_adjustment(product, intents, mode)
         personalization_bonus, personalization_reasons = personalization_score(product, user_profile)
         personalization_bonus *= personalization_scale
 
-        final_score = base_score + rerank_bonus + alignment_bonus + attribute_bonus + intent_bonus + personalization_bonus
+        final_score = (
+            base_score
+            + rerank_bonus
+            + alignment_bonus
+            + attribute_bonus
+            + intent_bonus
+            + personalization_bonus
+        )
         match_debug.update(
             {
                 "base_hybrid_score": round(base_score, 4),
@@ -319,26 +376,20 @@ def rerank_products(
                 "rerank_bonus": round(rerank_bonus, 4),
                 "hybrid_score": round(final_score, 4),
                 "match_reasons": (
-                    base_reasons + alignment_reasons + attribute_reasons + intent_reasons + personalization_reasons
+                    base_reasons
+                    + alignment_reasons
+                    + attribute_reasons
+                    + intent_reasons
+                    + personalization_reasons
                 )[:5],
             }
         )
         product["match_debug"] = match_debug
         rescored.append(product)
 
+    # Stable sorting preserves first-stage order for equal reranker scores.
+    # Activity preferences never forcibly promote an unrelated product type.
     rescored.sort(key=lambda product: product["match_debug"]["hybrid_score"], reverse=True)
-
-    if intents:
-        protected_subcategories = set()
-        for intent in intents:
-            protected_subcategories.update(INTENT_SUBCATEGORY_RULES[intent]["allow"])
-        protected = [product for product in rescored if product.get("subcategory") in protected_subcategories]
-        if mode == "multimodal" and protected:
-            head = protected[:top_k]
-            protected_ids = {product["id"] for product in head}
-            tail = [product for product in rescored if product["id"] not in protected_ids]
-            rescored = head + tail
-
     return rescored[:top_k]
 
 
@@ -401,9 +452,12 @@ def llm_rerank_products(
         if not isinstance(reranked_ids, list):
             return candidates
     except Exception:
+        logger.exception("LLM ranking failed, keeping the heuristic order")
         return candidates
 
     subset_by_id = {str(product["id"]): product for product in subset}
+    if not any(str(value) in subset_by_id for value in reranked_ids):
+        return candidates
     ordered_subset: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 

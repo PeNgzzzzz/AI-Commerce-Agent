@@ -1,19 +1,26 @@
-PYTHON ?= python
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+export PYTHON_BIN ?= $(PYTHON)
+export HF_HOME ?= $(CURDIR)/backend/.artifacts/huggingface
+export TOKENIZERS_PARALLELISM ?= false
 NPM ?= npm
 KAGGLE_MAX_PRODUCTS ?= 1200
 KAGGLE_MAX_PER_ARTICLE ?= 60
 KAGGLE_MIN_ARTICLE_COUNT ?= 20
 KAGGLE_SAMPLE_SEED ?= 42
 
+.PHONY: install-core build-local-indexes
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
+
+install-core:
+	$(PYTHON) -m pip install -r requirements-core.txt
 
 install-backend:
 	$(PYTHON) -m pip install -r requirements.txt
 
 install-frontend:
-	cd frontend && $(NPM) install
+	cd frontend && $(NPM) ci
 
 prepare-catalog:
 	$(PYTHON) -m backend.prepare_kaggle_catalog --max-products $(KAGGLE_MAX_PRODUCTS) --max-per-article $(KAGGLE_MAX_PER_ARTICLE) --min-article-count $(KAGGLE_MIN_ARTICLE_COUNT) --seed $(KAGGLE_SAMPLE_SEED)
@@ -31,13 +38,16 @@ rebuild-indexes:
 	$(PYTHON) -m backend.build_indexes --force
 
 test:
-	PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
+	USE_MOCK_OPENAI=true PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
 
 eval:
 	PYTHONPATH=. $(PYTHON) eval/eval_retrieval.py
 
 eval-debug:
 	PYTHONPATH=. $(PYTHON) eval/eval_retrieval.py --debug-query text_running_shoes --debug-query multimodal_running_from_formal --debug-query multimodal_basketball_from_sandal --debug-output eval/results/debug.json
+
+build-local-indexes:
+	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes
 
 backend:
 	$(PYTHON) -m uvicorn backend.main:app --host 0.0.0.0 --port 8000

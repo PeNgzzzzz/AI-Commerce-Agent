@@ -216,17 +216,17 @@ def price_band(price: float) -> str:
 
 def inventory_status(product_id: str) -> str:
     statuses = ["in_stock", "in_stock", "low_stock", "in_stock", "preorder"]
-    digest = hashlib.sha256(f"inventory-{product_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"inventory-{product_id}".encode()).digest()
     return statuses[digest[0] % len(statuses)]
 
 
 def inferred_rating(product_id: str) -> float:
-    digest = hashlib.sha256(f"rating-{product_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"rating-{product_id}".encode()).digest()
     return round(3.8 + (digest[0] % 13) * 0.1, 1)
 
 
 def inferred_review_count(product_id: str) -> int:
-    digest = hashlib.sha256(f"reviews-{product_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"reviews-{product_id}".encode()).digest()
     return 20 + digest[0] * 3
 
 
@@ -291,9 +291,7 @@ def is_eligible(row: dict[str, str]) -> bool:
         return False
     if not product_id:
         return False
-    if not (IMAGES_DIR / f"{product_id}.jpg").exists():
-        return False
-    return True
+    return (IMAGES_DIR / f"{product_id}.jpg").is_file()
 
 
 def load_rows() -> list[dict[str, str]]:

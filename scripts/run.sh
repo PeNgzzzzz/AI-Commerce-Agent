@@ -20,7 +20,11 @@ load_env_file() {
     key="$(printf '%s' "$key" | xargs)"
     value="$(printf '%s' "$value" | sed 's/[[:space:]]*$//')"
 
-    export "$key=$value"
+    [[ "$key" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || continue
+    # Explicit shell / Makefile values take precedence over the .env file.
+    if [[ -z "${!key+x}" ]]; then
+      export "$key=$value"
+    fi
   done < "$env_file"
 }
 
@@ -34,7 +38,7 @@ bool_is_true() {
 }
 
 # Allow local tooling and startup behavior to be controlled from .env.
-PYTHON_BIN="${PYTHON_BIN:-python}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 NPM_BIN="${NPM_BIN:-npm}"
 PREPARE_CATALOG_ON_RUN_VALUE="${PREPARE_CATALOG_ON_RUN:-false}"
 BUILD_INDEXES_ON_RUN_VALUE="${BUILD_INDEXES_ON_RUN:-true}"
@@ -81,7 +85,7 @@ UVICORN_ARGS=(
   "$BACKEND_PORT_VALUE"
 )
 
-if [[ "${BACKEND_RELOAD_VALUE,,}" == "true" ]]; then
+if bool_is_true "$BACKEND_RELOAD_VALUE"; then
   UVICORN_ARGS+=(
     --reload
     --reload-dir
@@ -123,4 +127,4 @@ until curl --silent --fail "$READY_URL" >/dev/null 2>&1; do
 done
 
 cd frontend
-"$NPM_BIN" run dev -- --host 0.0.0.0 --port 3000
+"$NPM_BIN" run dev -- --host "${FRONTEND_HOST:-0.0.0.0}" --port 3000 --strictPort

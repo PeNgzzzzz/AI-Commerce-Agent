@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from dataclasses import replace
+from functools import lru_cache
 from typing import Any
 
-import numpy as np
-
 from .config import get_settings
+from .constraints import CatalogVocabulary, Constraints, is_generic_visual_query
 from .embeddings import (
     find_similar_products_by_image,
     find_similar_products_by_text,
@@ -15,8 +16,13 @@ from .embeddings import (
     get_text_embedding,
     load_catalog,
 )
-from .reranking import INTENT_SUBCATEGORY_RULES, detect_query_intents, llm_rerank_products, rerank_products
-
+from .reranking import (
+    INTENT_SUBCATEGORY_RULES,
+    detect_query_intents,
+    llm_rerank_products,
+    product_text,
+    rerank_products,
+)
 
 settings = get_settings()
 
@@ -66,39 +72,40 @@ def _tokenize(text: str) -> list[str]:
     return [token for token in re.findall(r"[a-z0-9]+", text.lower()) if token not in STOPWORDS]
 
 
-def _product_text(product: dict[str, Any]) -> str:
-    return " ".join(
-        [
-            product.get("name", ""),
-            product.get("brand", ""),
-            product.get("category", ""),
-            product.get("subcategory", ""),
-            product.get("description", ""),
-            product.get("visual_description", ""),
-            " ".join(product.get("features", [])),
-            " ".join(product.get("tags", [])),
-            " ".join(product.get("use_cases", [])),
-            product.get("color", ""),
-            product.get("material", ""),
-            product.get("style", ""),
-            product.get("gender", ""),
-            product.get("season", ""),
-            product.get("price_band", ""),
-        ]
-    )
+class LexicalIndex:
+    """Postings shared by the original TF score and a BM25 baseline."""
+
+    def __init__(self, catalog: list[dict]):
+        self.by_id = {str(product["id"]): product for product in catalog}
+        self.vocabulary = CatalogVocabulary(catalog)
+        self.postings = defaultdict(list)
+        total_length = 0
+        for product_id, product in self.by_id.items():
+            tokens = _tokenize(product_text(product))
+            total_length += len(tokens)
+            for term, tf in Counter(tokens).items():
+                self.postings[term].append((product_id, tf, len(tokens)))
+        self.average_length = total_length / len(catalog) if catalog else 0
+
+    def scores(self, query: str, *, bm25: bool = False) -> dict[str, float]:
+        tokens = _tokenize(query)
+        scores = defaultdict(float)
+        for term in tokens:
+            postings = self.postings.get(term, ())
+            idf = math.log1p((len(self.by_id) - len(postings) + 0.5) / (len(postings) + 0.5))
+            for product_id, tf, length in postings:
+                if bm25:
+                    k1, b = 1.5, 0.75
+                    norm = 1 - b + b * length / self.average_length
+                    scores[product_id] += idf * tf * (k1 + 1) / (tf + k1 * norm)
+                else:
+                    scores[product_id] += 1.0 + math.log1p(tf)
+        return dict(scores) if bm25 else {key: value / len(tokens) for key, value in scores.items()}
 
 
-def _keyword_score(query: str, product: dict[str, Any]) -> float:
-    query_tokens = _tokenize(query)
-    if not query_tokens:
-        return 0.0
-    product_tokens = _tokenize(_product_text(product))
-    product_counts = Counter(product_tokens)
-    score = 0.0
-    for token in query_tokens:
-        if token in product_counts:
-            score += 1.0 + math.log1p(product_counts[token])
-    return score / len(query_tokens)
+@lru_cache(maxsize=1)
+def get_lexical_index() -> LexicalIndex:
+    return LexicalIndex(load_catalog())
 
 
 def _normalize_score_map(scores: dict[str, float]) -> dict[str, float]:
@@ -112,25 +119,42 @@ def _normalize_score_map(scores: dict[str, float]) -> dict[str, float]:
     return {key: (value - min_score) / (max_score - min_score) for key, value in scores.items()}
 
 
-def _collect_dense_text_scores(query: str, top_k: int) -> dict[str, float]:
+def _rank_scores(results: list[dict], exclude_id: str | None, depth: int) -> dict[str, float]:
+    # Remove the source before assigning ranks. Otherwise an exact match would
+    # halve the best alternative's contribution to a multimodal score.
+    eligible = [str(p["id"]) for p in results if str(p["id"]) != exclude_id]
+    return {pid: 1.0 / rank for rank, pid in enumerate(eligible[:depth], 1)}
+
+
+def _collect_dense_text_scores(
+    query: str,
+    top_k: int,
+    exclude_id: str | None,
+    *,
+    text_index: bool,
+    image_index: bool,
+) -> tuple[dict[str, float], dict[str, float]]:
     embedding = get_text_embedding(query)
-    results = find_similar_products_by_text(embedding, top_k=top_k)
-    return {product["id"]: 1.0 / (rank + 1) for rank, product in enumerate(results)}
+    depth = top_k + int(exclude_id is not None)
+    textual = find_similar_products_by_text(embedding, top_k=depth) if text_index else []
+    visual = find_similar_products_by_image(embedding, top_k=depth) if image_index else []
+    return _rank_scores(textual, exclude_id, top_k), _rank_scores(visual, exclude_id, top_k)
 
 
-def _collect_image_scores(image, top_k: int) -> dict[str, float]:
-    embedding = get_image_embedding(image)
-    results = find_similar_products_by_image(embedding, top_k=top_k)
-    return {product["id"]: 1.0 / (rank + 1) for rank, product in enumerate(results)}
+def _collect_image_scores(
+    image, top_k: int, exclude_id: str | None = None, *, embedding=None
+) -> dict[str, float]:
+    if embedding is None:
+        embedding = get_image_embedding(image)
+    results = find_similar_products_by_image(embedding, top_k=top_k + int(exclude_id is not None))
+    return _rank_scores(results, exclude_id, top_k)
 
 
-def _collect_keyword_scores(query: str) -> dict[str, float]:
-    scores = {}
-    for product in load_catalog():
-        score = _keyword_score(query, product)
-        if score > 0:
-            scores[product["id"]] = score
-    return scores
+def _consistent_article(image_scores: dict[str, float], products: dict[str, dict]) -> str | None:
+    """Only infer the visual article when all three closest alternatives agree."""
+    neighbors = list(image_scores)[:3]
+    articles = {products[pid].get("subcategory") for pid in neighbors}
+    return articles.pop() if len(neighbors) == 3 and len(articles) == 1 else None
 
 
 def _intent_seed_scores(query: str, intents: set[str]) -> dict[str, float]:
@@ -142,11 +166,11 @@ def _intent_seed_scores(query: str, intents: set[str]) -> dict[str, float]:
     for product in load_catalog():
         subcategory = product.get("subcategory", "")
         seed_score = 0.0
-        for intent in intents:
+        for intent in sorted(intents):
             rules = INTENT_SUBCATEGORY_RULES[intent]
             if subcategory in rules["allow"]:
                 seed_score = max(seed_score, 0.12)
-                text_blob = _product_text(product).lower()
+                text_blob = product_text(product).lower()
                 if query_tokens & set(_tokenize(text_blob)):
                     seed_score += 0.08
         if seed_score > 0:
@@ -163,17 +187,27 @@ def _merge_candidates(
     text_weight: float,
     lexical_weight: float,
     image_weight: float,
+    constraints: Constraints,
+    exclude_id: str | None,
+    cross_scores: dict[str, float],
 ) -> list[dict[str, Any]]:
     keyword_scores = _normalize_score_map(keyword_scores)
     dense_scores = _normalize_score_map(dense_scores)
     image_scores = _normalize_score_map(image_scores)
+    cross_scores = _normalize_score_map(cross_scores)
     seed_scores = _normalize_score_map(seed_scores)
-    product_map = {product["id"]: product for product in load_catalog()}
+    product_map = get_lexical_index().by_id
 
     merged: list[dict[str, Any]] = []
-    for product_id in set(keyword_scores) | set(dense_scores) | set(image_scores) | set(seed_scores):
+    for product_id in set(keyword_scores).union(dense_scores, image_scores, seed_scores, cross_scores):
+        if product_id == exclude_id or not constraints.matches(product_map[product_id]):
+            continue
         product = dict(product_map[product_id])
         text_score = dense_scores.get(product_id, 0.0)
+        cross_score = cross_scores.get(product_id, 0.0)
+        # CLIP text and image vectors share a space. OpenAI text vectors do not.
+        if cross_scores:
+            text_score = 0.25 * text_score + 0.75 * cross_score if dense_scores else cross_score
         lexical_score = keyword_scores.get(product_id, 0.0)
         image_score = image_scores.get(product_id, 0.0)
         seed_score = seed_scores.get(product_id, 0.0)
@@ -186,6 +220,7 @@ def _merge_candidates(
         )
         product["match_debug"] = {
             "text_score": round(text_score, 4),
+            "text_to_image_score": round(cross_score, 4),
             "lexical_score": round(lexical_score, 4),
             "image_score": round(image_score, 4),
             "intent_seed_score": round(seed_score, 4),
@@ -193,14 +228,17 @@ def _merge_candidates(
             "hybrid_score": round(base_hybrid_score, 4),
             "matched_modalities": [
                 modality
-                for modality, enabled in [("text", text_score > 0 or lexical_score > 0), ("image", image_score > 0)]
+                for modality, enabled in [
+                    ("text", text_score > 0 or lexical_score > 0),
+                    ("image", image_score > 0),
+                ]
                 if enabled
             ],
             "match_reasons": [],
         }
         merged.append(product)
 
-    merged.sort(key=lambda product: product["match_debug"]["base_hybrid_score"], reverse=True)
+    merged.sort(key=lambda product: (-product["match_debug"]["base_hybrid_score"], str(product["id"])))
     return merged[:candidate_pool_size]
 
 
@@ -227,74 +265,40 @@ def _should_apply_llm_reranking(query: str, mode: str, candidates: list[dict[str
     return _score_margin(candidates) <= settings.llm_rerank_margin_threshold
 
 
+LEXICAL_STRATEGIES = {"keyword", "bm25", "bm25-rules"}
+STRATEGIES = (
+    LEXICAL_STRATEGIES
+    | {"default", "dense", "cross", "image", "hybrid", "filtered", "rules", "llm"}
+)
+
+
 def retrieve_products(
     query: str | None = None,
     image=None,
     user_profile: dict[str, Any] | None = None,
     top_k: int | None = None,
     mode: str = "text",
-    generic_visual_query: bool = False,
+    generic_visual_query: bool | None = None,
+    *,
+    exclude_id: str | None = None,
+    original_query: str | None = None,
+    constraints: Constraints | None = None,
+    image_embedding=None,
+    strategy: str = "default",
 ) -> list[dict[str, Any]]:
-    top_k = top_k or max(settings.text_top_k, settings.image_top_k)
-    query = (query or "").strip()
-
-    if not query and image is None:
-        return []
-
-    candidate_pool_size = max(settings.rerank_candidate_pool_size, top_k * 2, 6)
-    intents = detect_query_intents(query)
-    keyword_scores = _collect_keyword_scores(query) if query else {}
-    dense_scores = _collect_dense_text_scores(query, top_k=candidate_pool_size) if query else {}
-    image_scores = _collect_image_scores(image, top_k=candidate_pool_size) if image is not None else {}
-    seed_scores = _intent_seed_scores(query, intents) if query and mode in {"text", "multimodal"} else {}
-
-    if mode == "image":
-        text_weight, lexical_weight, image_weight = 0.05, 0.0, 0.95
-        personalization_scale = 0.1
-        rerank_scale = 0.06
-    elif mode == "multimodal":
-        if generic_visual_query:
-            text_weight, lexical_weight, image_weight = 0.15, 0.05, 0.80
-            personalization_scale = 0.2
-        else:
-            text_weight, lexical_weight, image_weight = 0.35, 0.15, 0.50
-            personalization_scale = 0.45
-        rerank_scale = 0.10
-    else:
-        text_weight, lexical_weight, image_weight = 0.50, 0.30, 0.20
-        personalization_scale = 1.0
-        rerank_scale = 0.15
-
-    candidates = _merge_candidates(
-        keyword_scores,
-        dense_scores,
-        image_scores,
-        seed_scores,
-        candidate_pool_size=candidate_pool_size,
-        text_weight=text_weight,
-        lexical_weight=lexical_weight,
-        image_weight=image_weight,
-    )
-    if not settings.enable_reranking:
-        return candidates[:top_k]
-
-    reranked = rerank_products(
-        query=query or "image search",
-        candidates=candidates,
+    return retrieve_products_debug(
+        query=query,
+        image=image,
         user_profile=user_profile,
-        mode=mode,
-        personalization_scale=personalization_scale,
-        rerank_scale=rerank_scale,
         top_k=top_k,
-    )
-    if _should_apply_llm_reranking(query, mode, reranked):
-        reranked = llm_rerank_products(
-            query=query,
-            candidates=reranked,
-            mode=mode,
-            top_n=min(settings.llm_rerank_top_n, len(reranked)),
-        )
-    return reranked[:top_k]
+        mode=mode,
+        generic_visual_query=generic_visual_query,
+        exclude_id=exclude_id,
+        original_query=original_query,
+        constraints=constraints,
+        image_embedding=image_embedding,
+        strategy=strategy,
+    )["final_results"]
 
 
 def retrieve_products_debug(
@@ -303,90 +307,128 @@ def retrieve_products_debug(
     user_profile: dict[str, Any] | None = None,
     top_k: int | None = None,
     mode: str = "text",
-    generic_visual_query: bool = False,
+    generic_visual_query: bool | None = None,
+    *,
+    exclude_id: str | None = None,
+    original_query: str | None = None,
+    constraints: Constraints | None = None,
+    image_embedding=None,
+    strategy: str = "default",
 ) -> dict[str, Any]:
-    top_k = top_k or max(settings.text_top_k, settings.image_top_k)
+    """Run one pipeline. All stages are captured from the same invocation."""
+    if strategy not in STRATEGIES:
+        raise ValueError(f"Unknown retrieval strategy: {strategy}")
+    if mode not in {"text", "image", "multimodal"}:
+        raise ValueError(f"Unknown retrieval mode: {mode}")
+    if top_k is None:
+        top_k = settings.text_top_k if mode == "text" else settings.image_top_k
+    if top_k <= 0:
+        raise ValueError("top_k must be positive")
     query = (query or "").strip()
-
-    if not query and image is None:
-        return {
-            "mode": mode,
-            "query": query,
-            "candidate_pool": [],
-            "heuristic_reranked": [],
-            "llm_reranked": [],
-            "final_results": [],
-        }
-
-    candidate_pool_size = max(settings.rerank_candidate_pool_size, top_k * 2, 6)
-    intents = detect_query_intents(query)
-    keyword_scores = _collect_keyword_scores(query) if query else {}
-    dense_scores = _collect_dense_text_scores(query, top_k=candidate_pool_size) if query else {}
-    image_scores = _collect_image_scores(image, top_k=candidate_pool_size) if image is not None else {}
-    seed_scores = _intent_seed_scores(query, intents) if query and mode in {"text", "multimodal"} else {}
+    raw = original_query.strip() if original_query is not None else query
+    if generic_visual_query is None:
+        generic_visual_query = is_generic_visual_query(raw)
+    use_rules = strategy in {"rules", "llm", "bm25-rules"} or (
+        strategy == "default" and settings.enable_reranking
+    )
+    pool_size = max(settings.rerank_candidate_pool_size, top_k, 6)
+    exclude_id = str(exclude_id) if exclude_id is not None else None
+    index = get_lexical_index()
+    use_filters = use_rules or strategy == "filtered"
+    # A conversation can carry validated filters and a visual reference across turns.
+    if constraints is None:
+        constraints = index.vocabulary.parse(raw) if use_filters else Constraints()
+    intents = detect_query_intents(raw, constraints) if use_rules else set()
+    lexical_only = strategy in LEXICAL_STRATEGIES
+    keyword_scores, dense_scores, image_scores, seed_scores, cross_scores = {}, {}, {}, {}, {}
+    if strategy == "cross" and not settings.clip_text_enabled:
+        raise ValueError("The cross baseline requires CLIP text embeddings")
+    if query and strategy not in {"image", "dense", "cross"}:
+        keyword_scores = index.scores(query, bm25=strategy.startswith("bm25"))
+    if query and not lexical_only and strategy != "image":
+        dense_scores, cross_scores = _collect_dense_text_scores(
+            query,
+            top_k=pool_size,
+            exclude_id=exclude_id,
+            text_index=strategy != "cross",
+            image_index=settings.clip_text_enabled and mode == "text" and strategy != "dense",
+        )
+    if (image is not None or image_embedding is not None) and not lexical_only and strategy != "dense":
+        image_scores = _collect_image_scores(
+            image, top_k=pool_size, exclude_id=exclude_id, embedding=image_embedding
+        )
+    if exclude_id is not None:
+        keyword_scores.pop(exclude_id, None)
+    if intents:
+        seed_scores = _intent_seed_scores(raw, intents)
+    elif (
+        use_rules
+        and mode == "multimodal"
+        and not constraints.subcategories
+        and (constraints.colors or constraints.max_price is not None or constraints.min_price is not None)
+    ):
+        # A request to modify a visual attribute should usually retain the article.
+        article = _consistent_article(image_scores, index.by_id)
+        if article:
+            constraints = replace(constraints, subcategories=frozenset({article}))
 
     if mode == "image":
-        text_weight, lexical_weight, image_weight = 0.05, 0.0, 0.95
-        personalization_scale = 0.1
-        rerank_scale = 0.06
+        weights, personalization_scale, rerank_scale = (0, 0, 1), 0.1, 0.06
     elif mode == "multimodal":
         if generic_visual_query:
-            text_weight, lexical_weight, image_weight = 0.15, 0.05, 0.80
-            personalization_scale = 0.2
+            weights, personalization_scale = (0.15, 0.05, 0.80), 0.2
         else:
-            text_weight, lexical_weight, image_weight = 0.35, 0.15, 0.50
-            personalization_scale = 0.45
+            weights, personalization_scale = (0.35, 0.15, 0.50), 0.45
         rerank_scale = 0.10
     else:
-        text_weight, lexical_weight, image_weight = 0.50, 0.30, 0.20
-        personalization_scale = 1.0
-        rerank_scale = 0.15
+        weights, personalization_scale, rerank_scale = (0.50, 0.30, 0), 1.0, 0.15
+    if lexical_only:
+        weights = (0, 1, 0)
+    elif strategy in {"dense", "cross"}:
+        weights = (1, 0, 0)
+    elif strategy == "image":
+        weights = (0, 0, 1)
 
     candidates = _merge_candidates(
         keyword_scores,
         dense_scores,
         image_scores,
         seed_scores,
-        candidate_pool_size=candidate_pool_size,
-        text_weight=text_weight,
-        lexical_weight=lexical_weight,
-        image_weight=image_weight,
+        pool_size,
+        *weights,
+        constraints=constraints,
+        exclude_id=exclude_id,
+        cross_scores=cross_scores,
     )
-    if not settings.enable_reranking:
-        final_results = candidates[:top_k]
-        return {
-            "mode": mode,
-            "query": query,
-            "candidate_pool": candidates,
-            "heuristic_reranked": candidates,
-            "llm_reranked": candidates,
-            "final_results": final_results,
-        }
-
-    heuristic_reranked = rerank_products(
-        query=query or "image search",
-        candidates=candidates,
-        user_profile=user_profile,
-        mode=mode,
-        personalization_scale=personalization_scale,
-        rerank_scale=rerank_scale,
-        top_k=top_k,
-    )
-    llm_reranked = heuristic_reranked
-    if _should_apply_llm_reranking(query, mode, heuristic_reranked):
-        llm_reranked = llm_rerank_products(
-            query=query,
-            candidates=heuristic_reranked,
+    ranked = candidates
+    if use_rules:
+        ranked = rerank_products(
+            query=raw,
+            candidates=candidates,
+            user_profile=user_profile,
             mode=mode,
-            top_n=min(settings.llm_rerank_top_n, len(heuristic_reranked)),
+            personalization_scale=personalization_scale,
+            rerank_scale=rerank_scale,
+            top_k=pool_size,
+            constraints=constraints,
         )
-
-    final_results = llm_reranked[:top_k]
+    final = ranked
+    if use_rules and (
+        (strategy == "llm" and raw and len(ranked) > 1)
+        or (strategy == "default" and _should_apply_llm_reranking(raw, mode, ranked))
+    ):
+        final = llm_rerank_products(
+            query=raw,
+            candidates=ranked,
+            mode=mode,
+            top_n=min(settings.llm_rerank_top_n, len(ranked)),
+        )
     return {
         "mode": mode,
         "query": query,
+        "strategy": strategy,
         "candidate_pool": candidates,
-        "heuristic_reranked": heuristic_reranked,
-        "llm_reranked": llm_reranked,
-        "final_results": final_results,
+        "heuristic_reranked": ranked,
+        "llm_reranked": final,
+        "final_results": final[:top_k],
     }

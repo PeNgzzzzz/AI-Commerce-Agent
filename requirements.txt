@@ -1,10 +1,6 @@
-fastapi
+-r requirements-core.txt
 uvicorn
 openai
-Pillow
 transformers
-python-multipart
 faiss-cpu
-numpy
-pydantic-settings
 torch

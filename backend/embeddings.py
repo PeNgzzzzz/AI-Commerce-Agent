@@ -11,7 +11,6 @@ import numpy as np
 
 from .config import get_settings
 
-
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
@@ -28,6 +27,7 @@ _device: str | None = None
 _warmup_started = False
 _warmup_lock = threading.Lock()
 _clip_lock = threading.Lock()
+_index_lock = threading.RLock()
 
 
 def get_faiss():
@@ -116,43 +116,46 @@ def get_image_embedding_dim() -> int:
     return _image_embedding_dim
 
 
-def _mock_text_embedding(text: str, dim: int = 1536) -> list[float]:
-    digest = hashlib.sha256(text.encode("utf-8")).digest()
-    seed = int.from_bytes(digest[:8], byteorder="big", signed=False)
-    rng = np.random.default_rng(seed)
-    vector = rng.standard_normal(dim, dtype=np.float32)
-    norm = np.linalg.norm(vector)
-    if norm:
-        vector = vector / norm
-    return vector.tolist()
+def _clip_vectors(*, texts=None, images=None) -> np.ndarray:
+    model, processor = get_clip_components()
+    if texts is not None:
+        inputs = processor(
+            text=texts,
+            padding=True,
+            truncation=True,
+            max_length=model.config.text_config.max_position_embeddings,
+            return_tensors="pt",
+        )
+        encode = model.get_text_features
+    else:
+        inputs = processor(images=images, return_tensors="pt")
+        encode = model.get_image_features
+    with get_torch().inference_mode():
+        features = encode(**inputs.to(get_device()))
+        vectors = getattr(features, "pooler_output", features)
+        return get_torch().nn.functional.normalize(vectors, dim=-1).cpu().numpy().astype("float32")
+
+
+def _text_vectors(texts: list[str], *, interactive: bool = False) -> np.ndarray:
+    if settings.clip_text_enabled:
+        # Local runs use real text embeddings, never pseudo-random vectors.
+        return _clip_vectors(texts=texts)
+    client = get_openai_client()
+    if interactive:
+        client = client.with_options(timeout=settings.agent_timeout_seconds, max_retries=0)
+    response = client.embeddings.create(model=settings.text_embedding_model, input=texts)
+    return np.asarray([row.embedding for row in response.data], dtype="float32")
 
 
 def get_text_embedding(text: str) -> list[float]:
-    """Get a text embedding for a string using OpenAI or a deterministic mock."""
-    if settings.use_mock_openai:
-        return _mock_text_embedding(text)
-    response = get_openai_client().embeddings.create(
-        model=settings.text_embedding_model,
-        input=text,
-    )
-    return response.data[0].embedding
+    vector = _text_vectors([text], interactive=True)[0]
+    if vector.ndim != 1 or not len(vector) or not np.isfinite(vector).all():
+        raise ValueError("Invalid text embedding")
+    return vector.tolist()
 
 
 def get_image_embedding(image) -> np.ndarray:
-    """Get an image embedding vector for a PIL Image using CLIP."""
-    model, processor = get_clip_components()
-    torch = get_torch()
-    device = get_device()
-    inputs = processor(images=image, return_tensors="pt").to(device)
-    with torch.no_grad():
-        features = model.get_image_features(**inputs)
-    if hasattr(features, "pooler_output"):
-        features = features.pooler_output
-    vector = features.squeeze(0).detach().cpu().numpy().astype("float32")
-    norm = np.linalg.norm(vector)
-    if norm:
-        vector = vector / norm
-    return vector
+    return _clip_vectors(images=[image])[0]
 
 
 def build_faiss_index(embeddings: np.ndarray):
@@ -173,11 +176,11 @@ def _catalog_hash() -> str:
 
 def _artifact_paths() -> dict[str, Path]:
     return {
-        "manifest": settings.index_dir / "manifest.json",
-        "text_embeddings": settings.index_dir / "text_embeddings.npy",
-        "image_embeddings": settings.index_dir / "image_embeddings.npy",
-        "text_index": settings.index_dir / "text.index",
-        "image_index": settings.index_dir / "image.index",
+        "manifest": settings.active_index_dir / "manifest.json",
+        "text_embeddings": settings.active_index_dir / "text_embeddings.npy",
+        "image_embeddings": settings.active_index_dir / "image_embeddings.npy",
+        "text_index": settings.active_index_dir / "text.index",
+        "image_index": settings.active_index_dir / "image.index",
     }
 
 
@@ -201,102 +204,125 @@ def _catalog_text_repr(product: dict) -> str:
     )
 
 
-def build_and_save_indexes(force: bool = False) -> None:
-    global _text_index, _image_index
-    settings.ensure_directories()
-    catalog = load_catalog()
-    artifacts = _artifact_paths()
-
-    if not force and _manifest_is_current():
-        logger.info("Index artifacts are current. Skipping rebuild.")
-        return
-
-    if not force and artifacts["manifest"].exists():
-        logger.info("Index artifacts are stale. Rebuilding.")
-
-    logger.info("Building retrieval indexes for %s catalog products", len(catalog))
-
-    text_embeddings = np.array(
-        [get_text_embedding(_catalog_text_repr(product)) for product in catalog],
-        dtype="float32",
-    )
-
-    image_embeddings = []
+def _image_paths(catalog: list[dict]) -> list[Path]:
+    paths = []
     for product in catalog:
-        image_path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
-        if image_path and Path(image_path).exists():
-            from PIL import Image
-
-            with Image.open(image_path).convert("RGB") as image:
-                embedding = get_image_embedding(image)
-        else:
-            embedding = np.zeros(get_image_embedding_dim(), dtype="float32")
-        image_embeddings.append(embedding)
-    image_embeddings_np = np.array(image_embeddings, dtype="float32")
-
-    _text_index = build_faiss_index(text_embeddings)
-    _image_index = build_faiss_index(image_embeddings_np)
-
-    np.save(artifacts["text_embeddings"], text_embeddings)
-    np.save(artifacts["image_embeddings"], image_embeddings_np)
-    faiss = get_faiss()
-    faiss.write_index(_text_index, str(artifacts["text_index"]))
-    faiss.write_index(_image_index, str(artifacts["image_index"]))
-    artifacts["manifest"].write_text(
-        json.dumps(
-            {
-                "catalog_hash": _catalog_hash(),
-                "catalog_size": len(catalog),
-                "text_embedding_model": settings.text_embedding_model,
-                "clip_model_name": settings.clip_model_name,
-                "device": get_device(),
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    logger.info("Saved index artifacts to %s", settings.index_dir)
+        path = resolve_catalog_image_path(product.get("image_path") or product.get("image"))
+        if not path or not Path(path).is_file():
+            raise FileNotFoundError(
+                f"Missing image for product {product['id']} in {settings.images_dir}. "
+                "Provide the Kaggle images before building indexes."
+            )
+        paths.append(Path(path))
+    return paths
 
 
-def _manifest_is_current() -> bool:
+def _manifest(catalog: list[dict], paths: list[Path]) -> dict:
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return {
+        "schema": 2,
+        "catalog_hash": _catalog_hash(),
+        "catalog_size": len(catalog),
+        "images_hash": digest.hexdigest(),
+        "text_embedding_model": settings.clip_model_name
+        if settings.clip_text_enabled
+        else settings.text_embedding_model,
+        "clip_model_name": settings.clip_model_name,
+        "text_provider": "clip" if settings.clip_text_enabled else "openai",
+    }
+
+
+def _manifest_is_current(manifest: dict | None = None) -> bool:
     artifacts = _artifact_paths()
-    if not all(path.exists() for path in artifacts.values()):
+    required = ["manifest", "text_embeddings", "image_embeddings"]
+    if settings.vector_engine == "faiss":
+        required += ["text_index", "image_index"]
+    if not all(artifacts[name].is_file() for name in required):
         return False
-    manifest = json.loads(artifacts["manifest"].read_text(encoding="utf-8"))
-    return (
-        manifest.get("catalog_hash") == _catalog_hash()
-        and manifest.get("catalog_size") == len(load_catalog())
-        and manifest.get("text_embedding_model") == settings.text_embedding_model
-        and manifest.get("clip_model_name") == settings.clip_model_name
-    )
+    try:
+        stored = json.loads(artifacts["manifest"].read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    catalog = load_catalog()
+    return stored == (manifest or _manifest(catalog, _image_paths(catalog)))
 
 
-def ensure_indexes_loaded(force_rebuild: bool = False) -> None:
+def build_and_save_indexes(force: bool = False) -> None:
+    from PIL import Image
+
     global _text_index, _image_index
+    with _index_lock:
+        settings.ensure_directories()
+        catalog = load_catalog()
+        paths = _image_paths(catalog)
+        manifest = _manifest(catalog, paths)
+        artifacts = _artifact_paths()
+        if not force and _manifest_is_current(manifest):
+            logger.info("Index artifacts are current. Skipping rebuild.")
+            return
 
-    if force_rebuild:
-        build_and_save_indexes(force=True)
-        return
+        logger.info("Building indexes for %s products (%s text)", len(catalog), manifest["text_provider"])
+        # Validate all paths before issuing any paid embedding requests.
+        text_batches, image_batches = [], []
+        batch_size = 16
+        for start in range(0, len(catalog), batch_size):
+            batch = catalog[start : start + batch_size]
+            text_batches.append(_text_vectors([_catalog_text_repr(product) for product in batch]))
+            images = []
+            for path in paths[start : start + batch_size]:
+                with Image.open(path) as image:
+                    images.append(image.convert("RGB"))
+            image_batches.append(_clip_vectors(images=images))
 
-    if _text_index is not None and _image_index is not None:
-        return
+        text_embeddings = np.concatenate(text_batches)
+        image_embeddings = np.concatenate(image_batches)
+        artifacts["manifest"].unlink(missing_ok=True)
+        np.save(artifacts["text_embeddings"], text_embeddings)
+        np.save(artifacts["image_embeddings"], image_embeddings)
+        text_index, image_index = text_embeddings, image_embeddings
+        if settings.vector_engine == "faiss":
+            text_index = build_faiss_index(text_embeddings)
+            image_index = build_faiss_index(image_embeddings)
+            faiss = get_faiss()
+            faiss.write_index(text_index, str(artifacts["text_index"]))
+            faiss.write_index(image_index, str(artifacts["image_index"]))
+        else:
+            # A subsequent switch back to FAISS must not pick up stale indexes.
+            artifacts["text_index"].unlink(missing_ok=True)
+            artifacts["image_index"].unlink(missing_ok=True)
+        artifacts["manifest"].write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        _text_index, _image_index = text_index, image_index
+        logger.info("Saved index artifacts to %s", settings.active_index_dir)
 
-    artifacts = _artifact_paths()
-    manifest_is_current = _manifest_is_current()
 
-    if manifest_is_current:
-        faiss = get_faiss()
-        _text_index = faiss.read_index(str(artifacts["text_index"]))
-        _image_index = faiss.read_index(str(artifacts["image_index"]))
-        return
-
-    if settings.auto_build_indexes:
-        build_and_save_indexes(force=True)
-        return
-
-    raise RuntimeError(
-        "Retrieval indexes are missing or stale. Run `python -m backend.build_indexes` first."
-    )
+def ensure_indexes_loaded(force_rebuild: bool = False, *, allow_build: bool | None = None) -> None:
+    global _text_index, _image_index
+    with _index_lock:
+        if not force_rebuild and _text_index is not None and _image_index is not None:
+            return
+        if not force_rebuild and _manifest_is_current():
+            artifacts = _artifact_paths()
+            if settings.vector_engine == "faiss":
+                faiss = get_faiss()
+                text_index = faiss.read_index(str(artifacts["text_index"]))
+                image_index = faiss.read_index(str(artifacts["image_index"]))
+                sizes = text_index.ntotal, image_index.ntotal
+            else:
+                text_index = np.load(artifacts["text_embeddings"], allow_pickle=False)
+                image_index = np.load(artifacts["image_embeddings"], allow_pickle=False)
+                sizes = len(text_index), len(image_index)
+            if sizes != (len(load_catalog()), len(load_catalog())):
+                raise RuntimeError("Index size does not match catalog. Rebuild indexes.")
+            _text_index, _image_index = text_index, image_index
+            return
+        if force_rebuild or (settings.auto_build_indexes if allow_build is None else allow_build):
+            build_and_save_indexes(force=True)
+            return
+        raise RuntimeError(
+            "Retrieval indexes are missing or stale. Run `python -m backend.build_indexes` first."
+        )
 
 
 def warmup_retrieval_resources() -> None:
@@ -309,7 +335,7 @@ def warmup_retrieval_resources() -> None:
 
     logger.info("Background warmup started")
     try:
-        ensure_indexes_loaded(force_rebuild=False)
+        ensure_indexes_loaded(force_rebuild=settings.force_rebuild_indexes)
         if settings.warmup_clip_model:
             get_clip_components()
         logger.info("Background warmup completed")
@@ -317,19 +343,25 @@ def warmup_retrieval_resources() -> None:
         logger.exception("Background warmup failed")
 
 
+def _nearest(index, query_emb, top_k: int) -> list[dict]:
+    query = np.asarray(query_emb, dtype="float32")
+    catalog = load_catalog()
+    if isinstance(index, np.ndarray):
+        distances = np.sum((index - query) ** 2, axis=1)
+        indices = np.argsort(distances, kind="stable")[:top_k]
+    else:
+        _, neighbors = index.search(query.reshape(1, -1), min(top_k, len(catalog)))
+        indices = neighbors[0]
+    return [catalog[i] for i in indices if 0 <= i < len(catalog)]
+
+
 def find_similar_products_by_text(query_emb: list[float], top_k: int | None = None) -> list[dict]:
     """Find top-k products whose text embeddings are closest to the query."""
-    ensure_indexes_loaded(force_rebuild=settings.force_rebuild_indexes)
-    top_k = top_k or settings.text_top_k
-    _, indices = _text_index.search(np.array([query_emb], dtype="float32"), top_k)
-    catalog = load_catalog()
-    return [catalog[i] for i in indices[0]]
+    ensure_indexes_loaded()
+    return _nearest(_text_index, query_emb, top_k or settings.text_top_k)
 
 
 def find_similar_products_by_image(query_emb: np.ndarray, top_k: int | None = None) -> list[dict]:
     """Find top-k products whose image embeddings are closest to the query."""
-    ensure_indexes_loaded(force_rebuild=settings.force_rebuild_indexes)
-    top_k = top_k or settings.image_top_k
-    _, indices = _image_index.search(np.array([query_emb], dtype="float32"), top_k)
-    catalog = load_catalog()
-    return [catalog[i] for i in indices[0]]
+    ensure_indexes_loaded()
+    return _nearest(_image_index, query_emb, top_k or settings.image_top_k)

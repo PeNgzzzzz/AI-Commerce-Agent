@@ -26,6 +26,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-agent eval-agent-local eval-agent-ltr check-agent-search dev-openai-ltr test-agent-stack
 .PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai verify-planner
 .PHONY: eval-agent-photos verify-agent-photos eval-planner-audit
+.PHONY: check-category-data
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -140,6 +141,9 @@ eval-agent-photos: check-ltr-data
 
 verify-agent-photos:
 	$(OFFLINE_ENV) $(PYTHON) -m eval.agent_photos --dir eval/results --verify
+
+check-category-data: check-ltr-data
+	$(OFFLINE_ENV) $(PYTHON) -m eval.build_category_edits --check
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

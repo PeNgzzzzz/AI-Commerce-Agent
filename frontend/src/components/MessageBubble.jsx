@@ -1,7 +1,8 @@
 import React from 'react'
 import { Box, Avatar, Stack, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import { SmartToy as RobotIcon, Person as UserIcon } from '@mui/icons-material'
+import RobotIcon from '@mui/icons-material/SmartToy'
+import UserIcon from '@mui/icons-material/Person'
 import ReactMarkdown from 'react-markdown'
 
 /**
@@ -56,7 +57,7 @@ export default function MessageBubble({ role, content, onImageLoad }) {
               alt={isUser ? 'uploaded by user' : 'uploaded by assistant'}
               style={{
                 display: 'block',
-                maxWidth: 220,
+                maxWidth: 'min(220px, 100%)',
                 maxHeight: 220,
                 borderRadius: 8,
                 objectFit: 'cover',
@@ -68,13 +69,14 @@ export default function MessageBubble({ role, content, onImageLoad }) {
           <Typography variant="body2">{content}</Typography>
         ) : (
           <ReactMarkdown
+            disallowedElements={['img']}
             components={{
-              h1: ({node, ...props}) => <Typography variant="h6" sx={{ fontWeight: 700, mt: 1 }} {...props} />,
-              h2: ({node, ...props}) => <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 1 }} {...props} />,
-              h3: ({node, ...props}) => <Typography variant="subtitle2" sx={{ fontWeight: 600, mt: 1 }} {...props} />,
-              li: ({node, ...props}) => <li style={{ marginLeft: 12, marginBottom: 2 }} {...props} />,
-              strong: ({node, ...props}) => <strong style={{ fontWeight: 700 }} {...props} />,
-              p: ({node, ...props}) => <Typography variant="body2" paragraph sx={{ mb: 1 }} {...props} />,
+              h1: ({children}) => <Typography variant="h6" sx={{ fontWeight: 700, mt: 1 }} children={children} />,
+              h2: ({children}) => <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 1 }} children={children} />,
+              h3: ({children}) => <Typography variant="subtitle2" sx={{ fontWeight: 600, mt: 1 }} children={children} />,
+              li: ({children}) => <li style={{ marginLeft: 12, marginBottom: 2 }} children={children} />,
+              strong: ({children}) => <strong style={{ fontWeight: 700 }} children={children} />,
+              p: ({children}) => <Typography variant="body2" paragraph sx={{ mb: 1 }} children={children} />,
             }}
           >
             {content}

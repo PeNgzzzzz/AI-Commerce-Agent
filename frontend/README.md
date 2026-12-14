@@ -1,37 +1,31 @@
-# Frontend
+# Shopping interface
 
-The frontend is the React chat UI for the shopping assistant.
+The React and Vite client sends text, image and combined queries to FastAPI. Run `make dev-local` from the repository root after installing dependencies and preparing the dataset. The local UI opens at [127.0.0.1:3000](http://127.0.0.1:3000/).
 
-## Features
+The UI numbers products in search order, shows the executed actions and active filters, and offers follow-ups for the latest response. Try **Compare the first two**, **Help me choose** and **Lowest price**. The table compares price, rating, color, availability, material and use cases. Details and comparisons keep the original result numbering.
 
-- text chat with streaming-style assistant replies
-- image upload for visual product search
-- animated product recommendation cards
-- markdown rendering for assistant messages
-- configurable backend URL through `VITE_BACKEND_URL`
+Stop cancels the browser request and suppresses late replies. Server inference may finish after a cancellation. The next text request sends the last acknowledged turn. If the server has moved on, the UI refreshes the list and asks the shopper to repeat the request. Each tab keeps a random session ID in `sessionStorage`. Use the reset button to clear the conversation and saved preferences.
 
-## Local Setup
+## Standalone development
 
 ```bash
-make install-frontend
-cd frontend
+npm ci
+npm run lint
+npm run build
 npm run dev
 ```
 
-The frontend expects the backend at `http://localhost:8000` during local development.
+The default backend is `http://localhost:8000`. Set `VITE_BACKEND_URL` to override it. Include the corresponding frontend origin in the backend's `ALLOWED_ORIGINS`.
 
-If you need to override the backend URL manually for a standalone frontend run, create `frontend/.env` and set:
+## Optional browser test
+
+Start `make dev-local` with the bundled 1,200-product catalog. From a second terminal at the repository root with the project virtual environment active, run
 
 ```bash
-VITE_BACKEND_URL=http://localhost:8000
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.venv/browsers"
+python -m pip install playwright
+python -m playwright install chromium --only-shell
+python scripts/smoke_ui.py
 ```
 
-## Expected Backend APIs
-
-- `POST /chat`
-- `POST /search-image`
-- `POST /search-similar-product`
-- `POST /chat-multimodal`
-- `POST /reset-memory`
-- `GET /healthz`
-- `GET /readyz`
+The test uses an isolated Chromium context. It checks actual text results, a new tab's session, comparison and selection, price recovery, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.

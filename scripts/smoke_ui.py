@@ -1,0 +1,167 @@
+"""Browser checks against a local development or Compose server and the bundled catalog."""
+
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+URL = "http://127.0.0.1:3000/"
+
+
+def main():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        context.route(
+            "**/*",
+            lambda route: (
+                route.continue_()
+                if urlparse(route.request.url).hostname in {"localhost", "127.0.0.1"}
+                else route.abort()
+            ),
+        )
+        page = context.new_page()
+        failures = []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.on("response", lambda r: failures.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        page.goto(URL)
+        page.bring_to_front()
+        page.set_default_timeout(15000)
+        query = page.get_by_role("textbox")
+        submit = page.get_by_role("button", name="Send")
+        similar = page.get_by_role("button", name="Search Similar")
+        clear = page.get_by_role("button", name="Clear conversation and preferences")
+
+        def send(text, route):
+            query.fill(text)
+            with page.expect_response(
+                lambda r: r.url.endswith(route) and r.request.method == "POST"
+            ) as reply:
+                expect(submit).to_be_enabled()
+                button = submit.bounding_box()
+                assert submit.evaluate("""node => {
+                  const rect = node.getBoundingClientRect()
+                  const target = document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2)
+                  return node.contains(target)
+                }"""), button
+                page.mouse.click(button["x"] + button["width"] / 2, button["y"] + button["height"] / 2)
+            response = reply.value
+            assert response.ok, response.status
+            expect(submit).to_be_visible()
+            return response
+
+        def follow_up(text):
+            with page.expect_response(
+                lambda r: r.url.endswith("/chat") and r.request.method == "POST"
+            ) as reply:
+                page.get_by_role("button", name=text, exact=True).click()
+            assert reply.value.ok
+            assert reply.value.request.headers["x-session-id"] == session
+            expect(submit).to_be_visible()
+            return reply.value.json()
+
+        first = send("black backpacks in stock under $80 excluding Adidas", "/chat")
+        session = first.request.headers["x-session-id"]
+        assert session and {p["id"] for p in first.json()["products"]} == {"9490", "18162"}
+        expect(similar).to_have_count(2)
+        backpack = page.get_by_role("img", name="Puma Unisex Apex Black Backpack")
+        expect(backpack).to_be_visible()
+        backpack.evaluate("node => node.decode()")
+        assert backpack.evaluate("node => node.naturalWidth > 0")
+        other = context.new_page()
+        other.goto(URL)
+        other.get_by_role("textbox").wait_for()
+        assert other.evaluate("sessionStorage.getItem('commerce-session-id')") != session
+        other.close()
+        result = follow_up("Compare the first two")
+        assert result["agent"]["selected"] == [1, 2]
+        assert result["agent"]["visible_ids"] == [p["id"] for p in first.json()["products"]]
+        table = page.get_by_role("table", name="Product comparison")
+        expect(table).to_have_count(1)
+        for product in first.json()["products"]:
+            expect(table).to_contain_text(product["name"])
+            expect(table).to_contain_text(f"${product['price']:.2f}")
+        expect(page.get_by_role("button", name="Compare the first two")).to_have_count(0)
+        assert follow_up("Help me choose")["agent"]["pending"] == "priority"
+        choice = follow_up("Lowest price")
+        assert choice["products"][0]["price"] == 74 and choice["type"] == "decision"
+        expect(similar).to_have_count(3)
+        with page.expect_response(
+            lambda r: r.url.endswith("/search-similar-product") and r.request.method == "POST"
+        ) as reply:
+            similar.first.press("Enter")
+        response = reply.value
+        source = response.request.post_data_json["product_id"]
+        products = response.json()["products"]
+        assert products and source not in {p["id"] for p in products}
+        assert response.request.headers["x-session-id"] == session
+        expect(similar).to_have_count(3 + len(products))
+        clear.press("Enter")
+        expect(similar).to_have_count(0)
+        expect(table).to_have_count(0)
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        compound = follow_up("Show me watches and compare the first two")
+        assert [s["name"] for s in compound["agent"]["steps"]] == ["search_products", "compare_products"]
+        expect(table).to_be_visible()
+        conversation = page.get_by_role("log", name="Conversation")
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        detail = follow_up("Details for #1")
+        assert detail["products"][0]["id"] == compound["products"][0]["id"]
+        assert detail["agent"]["focus"] == 1
+        cheaper = follow_up("Cheaper than #1")
+        assert cheaper["agent"]["filters"]["max_price"] == detail["products"][0]["price"]
+        assert not cheaper["agent"]["filters"]["max_inclusive"]
+        empty = send("under $1", "/chat").json()
+        assert not empty["products"] and empty["agent"]["pending"] == "relax_budget"
+        recovered = follow_up("Yes")
+        assert recovered["products"] and "max_price" not in recovered["agent"]["filters"]
+        clear.press("Enter")
+        expect(table).to_have_count(0)
+        expect(similar).to_have_count(0)
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/6536.jpg")
+        uploaded = send("black shorts for running", "/chat-multimodal")
+        products = uploaded.json()["products"]
+        assert products and all(p["subcategory"] == "shorts" and p["color"] == "Black" for p in products)
+        assert uploaded.request.headers["x-session-id"] == session
+        expect(similar).to_have_count(len(products))
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        edit = send("under $80", "/chat").json()
+        assert edit["agent"]["visual"] and edit["agent"]["filters"]["colors"] == ["black"]
+        assert edit["products"] and all(p["price"] < 80 for p in edit["products"])
+        # Simulate a request that completed after the UI stopped listening.
+        finished = context.request.post(
+            first.url, headers={"X-Session-Id": session}, data={"message": "watches"}
+        )
+        assert finished.ok
+        synced = send("second one", "/chat").json()
+        assert synced["type"] == "context-sync"
+        assert synced["agent"]["turn"] == finished.json()["agent"]["turn"]
+        second = send("second one", "/chat").json()
+        assert second["products"][0]["id"] == finished.json()["products"][1]["id"]
+        clear.press("Enter")
+        expect(similar).to_have_count(0)
+
+        # Delay the response locally to make the Stop button test deterministic.
+        pending = []
+        page.route("**/chat", lambda route: pending.append(route))
+        query.fill("a black jacket")
+        submit.press("Enter")
+        stop = page.get_by_role("button", name="Stop")
+        expect(stop).to_be_enabled()
+        stop.press("Enter")
+        expect(submit).to_be_enabled()
+        for route in pending:
+            route.abort()
+        expect(similar).to_have_count(0)
+        assert not failures, failures
+        browser.close()
+        print(
+            "Passed search, comparison, references, budget recovery, alternatives, reset, mobile photo edits and cancellation."
+        )
+
+
+if __name__ == "__main__":
+    main()

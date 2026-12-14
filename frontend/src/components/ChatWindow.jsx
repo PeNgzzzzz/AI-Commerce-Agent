@@ -1,54 +1,159 @@
-// ChatWindow.jsx
-import React from 'react'
-import { Box, CircularProgress, Typography } from '@mui/material'
+import { useEffect, useRef } from 'react'
+import { Box, Button, Chip, Stack, Typography } from '@mui/material'
+import productImage from '../productImage'
 import MessageBubble from './MessageBubble'
 import ProductCard from './ProductCard'
 import TypingIndicator from './TypingIndicator'
 
-/**
- * Chat window displaying all messages and loading indicator.
- * Renders user/assistant bubbles, image previews, and product cards.
- */
-export default function ChatWindow({ messages, loading, onImageLoad, onSearchSimilar }) {
-  return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-        maxWidth: 800,
-        mx: 'auto',
-      }}
-    >
-      {messages.map((msg, i) => {
-        // Product card
-        if (msg.product) {
-          return <ProductCard key={'prod-' + i} {...msg.product} onSearchSimilar={onSearchSimilar} />
-        }
-        // Image preview
-        if (typeof msg.content === 'object' && msg.content?.image) {
-          return (
-            <MessageBubble
-              key={'img-' + i}
-              role={msg.role || 'user'}
-              content={msg.content}
-              onImageLoad={onImageLoad} 
-            />
-          )
-        }
-        // Standard message
-        return (
-          <MessageBubble
-            key={'msg-' + i}
-            role={msg.role}
-            content={msg.content}
-            onImageLoad={onImageLoad} 
-          />
-        )
-      })}
+const labels = {
+  search_products: 'Catalog search', refine_search: 'Updated filters', find_cheaper: 'Lower price',
+  find_similar: 'Visual alternatives', get_product_details: 'Product details', compare_products: 'Comparison',
+  show_more: 'Next page', search_image: 'Photo search', search_multimodal: 'Photo and text',
+  choose_product: 'Selected option',
+  restore_context: 'Conversation refreshed',
+  general_chat: 'Conversation',
+  ask_clarification: 'More information needed', start_over: 'New search', decline: 'Filters kept',
+  read_only: 'Catalog only', help: 'Shopping help',
+}
 
-      {/* Typing indicator (shows when loading) */}
-      {loading && <TypingIndicator />}
+function activeFilters(agent) {
+  const f = agent.filters
+  const labels = []
+  if (agent.visual) labels.push('Photo reference')
+  if (f.subcategories) labels.push(f.subcategories.join(' / ').replaceAll('_', ' '))
+  if (f.colors) labels.push(f.colors.join(' / '))
+  if (f.brands) labels.push(f.brands.join(' / '))
+  if (f.min_price != null) labels.push((f.min_inclusive ? '≥ $' : '> $') + f.min_price)
+  if (f.max_price != null) labels.push((f.max_inclusive ? '≤ $' : '< $') + f.max_price)
+  if (f.in_stock) labels.push('In stock')
+  if (f.excluded_colors) labels.push('Exclude ' + f.excluded_colors.join(', '))
+  if (f.excluded_brands) labels.push('Exclude ' + f.excluded_brands.join(', '))
+  return labels
+}
+
+function ToolSummary({ agent }) {
+  const filters = activeFilters(agent)
+  return (
+    <Stack spacing={0.75} mb={1}>
+      <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" aria-label="Agent actions">
+        {agent.steps.map((step, index) => (
+          <Typography key={step.name} variant="caption" color="text.secondary" title={step.name}>
+            {index > 0 && '→ '}{labels[step.name] ?? step.name}
+            {step.count != null && ` · ${step.count}`}
+          </Typography>
+        ))}
+        {agent.fallback && <Typography variant="caption" color="warning.main">
+          {{ retrieval: 'Lexical fallback', visual: 'Photo fallback', planner: 'Local fallback' }[agent.fallback]}
+        </Typography>}
+      </Stack>
+      {filters.length > 0 && (
+        <Stack direction="row" gap={0.75} flexWrap="wrap" aria-label="Search filters">
+          {filters.map(label => <Chip size="small" key={label} label={label} />)}
+        </Stack>
+      )}
+    </Stack>
+  )
+}
+
+function Comparison({ rows }) {
+  const lowest = Math.min(...rows.map(({ product }) => product.price))
+  const fields = [
+    ['Price', p => '$' + p.price.toFixed(2)],
+    ['Rating', p => p.rating == null ? '—' : p.rating.toFixed(1) + ' / 5'],
+    ['Color', p => p.color],
+    ['Stock', p => p.inventory_status?.replaceAll('_', ' ')],
+    ['Material', p => p.material],
+    ['Use cases', p => p.use_cases?.slice(0, 2).join(', ')],
+  ]
+  return (
+    <Box sx={{ borderRadius: 3, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+      <Box component="table" aria-label="Product comparison" sx={{
+        width: '100%', tableLayout: 'fixed', textAlign: 'left', borderCollapse: 'collapse',
+        fontSize: { xs: 12, sm: 14 }, '& td, & th': { p: { xs: 0.9, sm: 1.5 }, overflowWrap: 'anywhere', verticalAlign: 'top' },
+        '& tbody tr': { borderTop: 1, borderColor: 'divider' }, '& tbody th': { color: 'text.secondary', fontWeight: 500 },
+      }}>
+        <thead>
+          <tr>
+            <Box component="th" scope="col" sx={{ width: { xs: 66, sm: 110 } }}>Option</Box>
+            {rows.map(({ position, product }) => (
+              <th scope="col" key={product.id}>
+                <Box component="img" alt="" src={productImage(product.image_path)}
+                  sx={{ width: '100%', height: { xs: 68, sm: 104 }, objectFit: 'contain', bgcolor: '#fff', borderRadius: 1.5 }} />
+                <Box color="primary.main" mb={0.5}>#{position}</Box>
+                {product.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map(([label, format]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              {rows.map(({ product }) => (
+                <Box component="td" key={product.id}
+                  color={label === 'Price' && product.price === lowest ? 'primary.main' : 'text.primary'}
+                  fontWeight={label === 'Price' ? 700 : 400}>
+                  {format(product) ?? '—'}
+                </Box>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </Box>
     </Box>
+  )
+}
+
+function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
+  const { agent, products, type, content } = message
+  const options = products.map((product, i) => ({
+    product, position: agent ? agent.visible_ids.indexOf(String(product.id)) + 1 : i + 1,
+  }))
+  const compared = type === 'comparison' ? agent.selected : []
+  const rows = compared.map(n => options.find(o => o.position === n)).filter(Boolean)
+  const cards = options.filter(o => !compared.includes(o.position))
+  return (
+    <Box component="section" aria-label={agent ? 'Shopping turn ' + agent.turn : 'Reply'}>
+      <MessageBubble role="assistant" content={content} />
+      {agent && <ToolSummary agent={agent} />}
+      {rows.length >= 2 && <Comparison rows={rows} />}
+      {cards.length > 0 && (
+        <Box sx={{ display: 'grid', gap: 1.5, mt: 1.5, gridTemplateColumns: {
+          xs: 'minmax(0, 1fr)', sm: 'repeat(auto-fit, minmax(min(215px, 100%), 1fr))',
+        } }}>
+          {cards.map(({ position, product }) => (
+            <ProductCard key={product.id} product={product} position={position}
+              disabled={loading} onSearchSimilar={onSearchSimilar} />
+          ))}
+        </Box>
+      )}
+      {latest && agent && (
+        <Stack direction="row" gap={1} flexWrap="wrap" mt={1.5} aria-label="Suggested follow-ups">
+          {agent.suggestions.map(text => (
+            <Button key={text} onClick={() => onFollowUp(text)} variant="outlined" disabled={loading}
+              size="small" sx={{ borderRadius: 5, px: 1.5 }}>{text}</Button>
+          ))}
+        </Stack>
+      )}
+    </Box>
+  )
+}
+
+export default function ChatWindow({ messages, loading, onSearchSimilar, onFollowUp }) {
+  const conversation = useRef(null)
+  const revealLatest = () => {
+    // Long responses should start at the first option, including after a lazy mount.
+    conversation.current?.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  useEffect(revealLatest, [messages, loading])
+  return (
+    <Stack ref={conversation} spacing={2} maxWidth={800} mx="auto" sx={{ '& > *': { scrollMarginTop: 12 } }}>
+      {messages.map((message, i) => message.role === 'user'
+        ? <MessageBubble key={i} role="user" content={message.content} onImageLoad={revealLatest} />
+        : <Reply key={i} message={message} latest={i === messages.length - 1} loading={loading}
+          onFollowUp={onFollowUp} onSearchSimilar={onSearchSimilar} />
+      )}
+      {loading && <TypingIndicator />}
+    </Stack>
   )
 }

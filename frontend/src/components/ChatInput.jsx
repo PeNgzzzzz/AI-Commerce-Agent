@@ -89,7 +89,7 @@ export default function ChatInput({
           },
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
             handleSubmit(e)
           }
@@ -97,6 +97,7 @@ export default function ChatInput({
       />
 
       <IconButton
+        aria-label="Attach image"
         onClick={openMenu}
         disabled={disabled || isGenerating}
         sx={{
@@ -110,8 +111,9 @@ export default function ChatInput({
 
       <IconButton
         type={isGenerating ? 'button' : 'submit'}
+        aria-label={isGenerating ? 'Stop' : 'Send'}
         onClick={isGenerating ? onStop : undefined}
-        disabled={disabled}
+        disabled={disabled && !isGenerating}
         sx={{
           position: 'absolute',
           bottom: 8,
@@ -150,7 +152,7 @@ export default function ChatInput({
       <input
         ref={fileInputRef}
         hidden
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         type="file"
         onChange={(e) => {
           if (e.target.files?.[0]) {

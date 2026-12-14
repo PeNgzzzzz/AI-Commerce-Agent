@@ -25,6 +25,7 @@ from backend.embeddings import (
 )
 from backend.retrieval import LEXICAL_STRATEGIES as LEXICAL
 from backend.retrieval import (
+    LTR_STRATEGIES,
     STRATEGIES,
     get_lexical_index,
     retrieve_products_debug,
@@ -66,6 +67,8 @@ def run_query_debug(
     top_k: int,
     catalog_by_id: dict[str, dict],
     strategy: str = "default",
+    *,
+    include_ltr_features: bool = False,
 ):
     # No gold categories, constraints, relevance grades or preferences enter the search.
     start = time.perf_counter()
@@ -79,6 +82,7 @@ def run_query_debug(
         top_k=top_k,
         exclude_id=excluded_id(query),
         strategy=strategy,
+        include_ltr_features=include_ltr_features,
     )
     return payload, (time.perf_counter() - start) * 1000
 
@@ -98,6 +102,7 @@ def _compact_debug(query, strategy, payload, latency_ms):
             for key in (
                 "candidate_pool",
                 "heuristic_reranked",
+                "ltr_reranked",
                 "llm_reranked",
                 "final_results",
             )
@@ -182,6 +187,8 @@ def comparisons(runs: dict) -> dict:
             ("filtered", "rules"),
             ("hybrid", "rules"),
             ("rules", "llm"),
+            ("rules", "ltr"),
+            ("rules", "ltr-guarded"),
         )
         if before in runs and after in runs
     }
@@ -271,11 +278,16 @@ def source_hash() -> str:
 
 def metadata(args, selected: list[dict]) -> dict:
     packages = {}
-    for name in ("numpy", "Pillow", "faiss-cpu", "transformers", "torch", "openai"):
+    for name in ("numpy", "Pillow", "faiss-cpu", "transformers", "torch", "openai", "lightgbm"):
         try:
             packages[name] = version(name)
         except PackageNotFoundError:
             pass
+    ltr_sha = None
+    if LTR_STRATEGIES.intersection(args.strategies):
+        from backend.ltr import get_ranker
+
+        ltr_sha = get_ranker().metadata["model_sha256"]
     lexical_only = set(args.strategies) <= LEXICAL
     return {
         "suite": VERSION if args.queries.resolve() == BENCHMARK else args.queries.name,
@@ -289,6 +301,7 @@ def metadata(args, selected: list[dict]) -> dict:
         "catalog_sha256": hashlib.sha256(settings.catalog_path.read_bytes()).hexdigest(),
         "suite_sha256": hashlib.sha256(args.queries.read_bytes()).hexdigest(),
         "code_sha256": source_hash(),
+        "ltr_model_sha256": ltr_sha,
         "packages": packages,
         "python": platform.python_version(),
         "platform": f"{platform.system()} {platform.machine()}",
@@ -348,6 +361,13 @@ def main():
         parser.error("Debug query not in selected suite, split and modes")
     if "cross" in args.strategies and not settings.clip_text_enabled:
         parser.error("The cross baseline requires local CLIP (USE_MOCK_OPENAI=true).")
+    if LTR_STRATEGIES.intersection(args.strategies):
+        if not settings.clip_text_enabled:
+            parser.error("LambdaMART requires local CLIP. Run make eval-ltr.")
+        if any(q.get("split") == "dev" for q in selected):
+            parser.error(
+                "Training examples selected. Use --split test or make train-ltr for out-of-fold results."
+            )
     if "llm" in args.strategies and (settings.use_mock_openai or not settings.openai_api_key):
         parser.error("LLM experiments require live OpenAI and a key. Use 'rules' for the local model.")
     if not set(args.strategies) <= LEXICAL:

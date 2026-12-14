@@ -1,5 +1,6 @@
 # Retrieval results
 
+This page records the baseline retrieval experiments. The [LambdaMART comparison](learning-to-rank.md) reuses the rules candidate pools and tests new orderings on the same held-out queries.
 
 ## Held-out evaluation
 
@@ -41,6 +42,7 @@ Across the two held-out suites, the rules pipeline missed the top three on 22 of
 - For `laptop_bag.change-color`, a black heel ranked first and a relevant laptop bag ranked fifth. For `laptop_bag.change-budget`, none of the four candidates was a relevant laptop bag. The two failures need different fixes.
 - In the out-of-index color task, six white-item queries missed Hit@3 with the same sports shoe ranked first. Color alone conveys little about which type of product to preserve.
 
+The [paired ranking experiment](../eval/results/ltr-test.md) addresses the 17 ranking misses with a fixed candidate pool. The five remaining cases require changes to retrieval or filtering.
 
 ### Latency
 

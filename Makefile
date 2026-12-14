@@ -6,6 +6,10 @@ EVAL_SPLIT ?= dev
 EVAL_DIR ?= backend/.artifacts/eval
 REPORT_DIR ?= $(EVAL_DIR)
 LOCAL_STRATEGIES ?= keyword bm25 bm25-rules dense cross image hybrid filtered rules
+OFFLINE_ENV = USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_THREADS:-4}
+LTR_RUN = LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) ./scripts/ltr-python.sh
+LTR_REPEATS ?= 3
+LTR_SERVING ?= ltr-guarded
 NPM ?= npm
 KAGGLE_MAX_PRODUCTS ?= 1200
 KAGGLE_MAX_PER_ARTICLE ?= 60
@@ -13,6 +17,7 @@ KAGGLE_MIN_ARTICLE_COUNT ?= 20
 KAGGLE_SAMPLE_SEED ?= 42
 
 .PHONY: eval-unseen install-core check-eval-data eval-data eval-local eval-legacy build-local-indexes
+.PHONY: install-ltr test-ltr train-ltr eval-ltr verify-ltr check-ltr-data
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
 
 install: install-backend install-frontend
@@ -22,6 +27,9 @@ install-core:
 
 install-backend:
 	$(PYTHON) -m pip install -r requirements.txt
+
+install-ltr:
+	$(PYTHON) -m pip install -r requirements-ltr.txt
 
 install-frontend:
 	cd frontend && $(NPM) ci
@@ -44,6 +52,9 @@ rebuild-indexes:
 test:
 	USE_MOCK_OPENAI=true PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
 
+test-ltr:
+	PYTHONPATH=. RUN_LTR_INTEGRATION=1 $(LTR_RUN) -m unittest discover -s tests -v
+
 eval-data:
 	$(PYTHON) -m eval.build_queries
 
@@ -55,6 +66,19 @@ eval: check-eval-data
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes
+
+check-ltr-data: check-eval-data build-local-indexes
+	$(PYTHON) -m eval.build_unseen --check
+
+train-ltr: check-ltr-data
+	$(LTR_RUN) -m eval.train_ltr --report $(REPORT_DIR)/ltr-dev.md
+
+eval-ltr: check-ltr-data
+	$(LTR_RUN) -m eval.eval_ltr --repeats $(LTR_REPEATS) --report $(REPORT_DIR)/ltr-test.md --output $(EVAL_DIR)/ltr-test.json
+	$(PYTHON) -m eval.replay_ltr --export $(EVAL_DIR)/ltr-test.json --report $(REPORT_DIR)/ltr-test.md --predictions $(REPORT_DIR)/ltr-predictions.jsonl
+
+verify-ltr:
+	$(PYTHON) -m eval.replay_ltr
 
 eval-local: check-eval-data build-local-indexes
 	USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 $(PYTHON) -m eval.eval_retrieval --split $(EVAL_SPLIT) --strategies $(LOCAL_STRATEGIES) --warmup --output $(EVAL_DIR)/local-$(EVAL_SPLIT).json --report $(REPORT_DIR)/local-$(EVAL_SPLIT).md

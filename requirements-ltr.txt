@@ -1,0 +1,2 @@
+# Optional training and inference dependency. Install after the backend.
+lightgbm==4.7.0

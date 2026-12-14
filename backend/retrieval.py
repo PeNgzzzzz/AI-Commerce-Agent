@@ -133,8 +133,11 @@ def _collect_dense_text_scores(
     *,
     text_index: bool,
     image_index: bool,
+    vectors: dict | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     embedding = get_text_embedding(query)
+    if vectors is not None:
+        vectors["text"] = embedding
     depth = top_k + int(exclude_id is not None)
     textual = find_similar_products_by_text(embedding, top_k=depth) if text_index else []
     visual = find_similar_products_by_image(embedding, top_k=depth) if image_index else []
@@ -142,10 +145,12 @@ def _collect_dense_text_scores(
 
 
 def _collect_image_scores(
-    image, top_k: int, exclude_id: str | None = None, *, embedding=None
+    image, top_k: int, exclude_id: str | None = None, *, vectors: dict | None = None, embedding=None
 ) -> dict[str, float]:
     if embedding is None:
         embedding = get_image_embedding(image)
+    if vectors is not None:
+        vectors["image"] = embedding
     results = find_similar_products_by_image(embedding, top_k=top_k + int(exclude_id is not None))
     return _rank_scores(results, exclude_id, top_k)
 
@@ -266,8 +271,10 @@ def _should_apply_llm_reranking(query: str, mode: str, candidates: list[dict[str
 
 
 LEXICAL_STRATEGIES = {"keyword", "bm25", "bm25-rules"}
+LTR_STRATEGIES = {"ltr", "ltr-guarded"}
 STRATEGIES = (
     LEXICAL_STRATEGIES
+    | LTR_STRATEGIES
     | {"default", "dense", "cross", "image", "hybrid", "filtered", "rules", "llm"}
 )
 
@@ -314,6 +321,7 @@ def retrieve_products_debug(
     constraints: Constraints | None = None,
     image_embedding=None,
     strategy: str = "default",
+    include_ltr_features: bool = False,
 ) -> dict[str, Any]:
     """Run one pipeline. All stages are captured from the same invocation."""
     if strategy not in STRATEGIES:
@@ -328,10 +336,27 @@ def retrieve_products_debug(
     raw = original_query.strip() if original_query is not None else query
     if generic_visual_query is None:
         generic_visual_query = is_generic_visual_query(raw)
-    use_rules = strategy in {"rules", "llm", "bm25-rules"} or (
-        strategy == "default" and settings.enable_reranking
+    if (
+        strategy == "default"
+        and settings.clip_text_enabled
+        and settings.enable_reranking
+        and settings.local_ranker in LTR_STRATEGIES
+    ):
+        strategy = settings.local_ranker
+    use_ltr = strategy in LTR_STRATEGIES
+    if include_ltr_features and strategy not in {"rules", "ltr"}:
+        raise ValueError("Feature capture requires the rules candidate pipeline")
+    if (include_ltr_features or use_ltr) and not settings.clip_text_enabled:
+        raise ValueError("LambdaMART requires the local CLIP profile")
+    vectors = {} if include_ltr_features or use_ltr else None
+    use_rules = (
+        use_ltr
+        or strategy in {"rules", "llm", "bm25-rules"}
+        or (strategy == "default" and settings.enable_reranking)
     )
     pool_size = max(settings.rerank_candidate_pool_size, top_k, 6)
+    if (use_ltr or include_ltr_features) and pool_size != settings.rerank_candidate_pool_size:
+        raise ValueError("LTR requires top_k within the configured candidate pool (minimum pool size 6)")
     exclude_id = str(exclude_id) if exclude_id is not None else None
     index = get_lexical_index()
     use_filters = use_rules or strategy == "filtered"
@@ -352,10 +377,11 @@ def retrieve_products_debug(
             exclude_id=exclude_id,
             text_index=strategy != "cross",
             image_index=settings.clip_text_enabled and mode == "text" and strategy != "dense",
+            vectors=vectors,
         )
     if (image is not None or image_embedding is not None) and not lexical_only and strategy != "dense":
         image_scores = _collect_image_scores(
-            image, top_k=pool_size, exclude_id=exclude_id, embedding=image_embedding
+            image, top_k=pool_size, exclude_id=exclude_id, vectors=vectors, embedding=image_embedding
         )
     if exclude_id is not None:
         keyword_scores.pop(exclude_id, None)
@@ -413,7 +439,19 @@ def retrieve_products_debug(
             constraints=constraints,
         )
     final = ranked
-    if use_rules and (
+    details = {}
+    if vectors is not None:
+        from .ltr_features import feature_index
+
+        features = feature_index().matrix(raw, ranked, vectors, exclude_id)
+        if include_ltr_features:
+            details["ltr_features"] = features
+        if use_ltr:
+            from .ltr import get_ranker
+
+            final = get_ranker().rerank(ranked, features, mode, guarded=strategy == "ltr-guarded")
+            details["ltr_reranked"] = final
+    elif use_rules and (
         (strategy == "llm" and raw and len(ranked) > 1)
         or (strategy == "default" and _should_apply_llm_reranking(raw, mode, ranked))
     ):
@@ -429,6 +467,7 @@ def retrieve_products_debug(
         "strategy": strategy,
         "candidate_pool": candidates,
         "heuristic_reranked": ranked,
-        "llm_reranked": final,
+        "llm_reranked": ranked if use_ltr else final,
+        **details,
         "final_results": final[:top_k],
     }

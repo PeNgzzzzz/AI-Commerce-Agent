@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # The macOS wheels of PyTorch and FAISS can bundle incompatible OpenMP runtimes.
     vector_engine: Literal["numpy", "faiss"] = "numpy" if sys.platform == "darwin" else "faiss"
     profile_db_path: Path = REPO_ROOT / "backend" / ".artifacts" / "personalization.db"
+    ltr_model_dir: Path = REPO_ROOT / "backend" / ".artifacts" / "ltr"
 
     auto_build_indexes: bool = True
     force_rebuild_indexes: bool = False
@@ -50,6 +51,7 @@ class Settings(BaseSettings):
     warmup_clip_model: bool = True
     enable_personalization: bool = True
     enable_reranking: bool = True
+    local_ranker: Literal["rules", "ltr", "ltr-guarded"] = "rules"
     enable_llm_reranking: bool = False
     llm_rerank_model: str = "gpt-4o-mini"
     llm_rerank_top_n: int = 8

@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from PIL import Image, ImageOps
 
+from . import clarification
 from . import shopping_responses as replies
 from .config import get_settings
 from .constraints import Constraints, is_generic_visual_query
@@ -30,6 +31,7 @@ from .embeddings import (
     get_openai_client,
     resolve_catalog_image_path,
 )
+from .feedback import FEEDBACK_TOOLS, feedback_action
 from .personalization import (
     load_profile,
     profile_for_query,
@@ -185,7 +187,8 @@ def _relaxation(search: Search) -> str | None:
     for slot in ("budget", "color", "brand", "stock"):
         relaxed = without(search.filters, slot)
         if relaxed != search.filters and any(
-            pid != search.exclude_id and relaxed.matches(p) for pid, p in get_lexical_index().by_id.items()
+            pid != search.exclude_id and pid not in search.rejected and relaxed.matches(p)
+            for pid, p in get_lexical_index().by_id.items()
         ):
             return slot
     return None
@@ -198,7 +201,10 @@ class ShoppingTurn:
         self.user_id = user_id
         self.state = recall(user_id)
         self.vocabulary = get_lexical_index().vocabulary
-        self.request = Request.parse(message, self.vocabulary, len(self.state.visible), self.state.pending)
+        count = len(self.state.visible)
+        if self.state.pending == "category" and self.state.search:
+            count = len(self.state.search.options)
+        self.request = Request.parse(message, self.vocabulary, count, self.state.pending)
         self.model = get_planner()
         self.planner = self.model.name if self.model else "local"
         self.messages = []
@@ -209,6 +215,13 @@ class ShoppingTurn:
 
     def plan(self, *, after_search: bool = False) -> Action:
         local = local_action(self.request, self.state, after_search=after_search)
+        if (
+            not after_search
+            and local.name not in {"start_over", "read_only", "accept_relaxation", "decline"}
+            and (feedback := feedback_action(self.request, self.state))
+        ):
+            self.planner = "local"
+            return feedback
         # Confirmation and clearing context require the user's explicit words.
         if local.name in {"start_over", "decline", "accept_relaxation", "read_only"} or local.args.get(
             "field", ""
@@ -244,6 +257,8 @@ class ShoppingTurn:
                 "steps": self.steps,
                 "filters": state.public_filters(),
                 "visual": bool(state.search and state.search.image_embedding is not None),
+                "reference_id": state.search.exclude_id if state.search else None,
+                "category_options": list(state.search.options) if state.pending == "category" else [],
                 "visible_ids": [str(p["id"]) for p in state.visible],
                 "focus": state.focus,
                 "compared": list(state.compared),
@@ -265,6 +280,16 @@ class ShoppingTurn:
         return result
 
     def clarify(self, field: str) -> dict:
+        if field == "category":
+            self.state = replace(
+                self.state,
+                search=replace(self.state.search, asked=True),
+                visible=(),
+                compared=(),
+                focus=None,
+                seen=frozenset(),
+                has_more=False,
+            )
         if field == "priority" and self.request.refs:
             self.state = replace(self.state, compared=tuple(self.request.refs))
         self.state = replace(self.state, pending=field)
@@ -378,12 +403,17 @@ class ShoppingTurn:
                     changes = without(changes, issue)
                 self.state = replace(self.state, search=Search(filters=changes))
             return self.clarify(field)
-        if action.name not in SEARCH_TOOLS and action.name != "accept_relaxation":
+        if action.name not in SEARCH_TOOLS | FEEDBACK_TOOLS and action.name != "accept_relaxation":
             return self.inspect(action)
         return self.search(action)
 
     def search(self, action: Action) -> dict:
         state, req = self.state, self.request
+        if action.name == "skip_clarification":
+            return self.retrieve(action, state.search)
+        if action.name == "reject_results":
+            hidden = frozenset(str(state.visible[i - 1]["id"]) for i in action.args["positions"])
+            return self.retrieve(action, replace(state.search, rejected=state.search.rejected | hidden))
         if action.name == "show_more":
             if not state.has_more:
                 self.steps.append({"name": "show_more", "status": "empty", "count": 0})
@@ -398,6 +428,8 @@ class ShoppingTurn:
         fresh = action.name == "search_products"
         base = Search() if fresh or not state.search else state.search
         changes, clear = req.changes, set(req.clear)
+        if action.name == "confirm_category" and "category" in action.args:
+            changes = replace(changes, subcategories=frozenset({action.args["category"]}))
         if fresh and req.carry:
             base = Search(
                 filters=replace(
@@ -411,7 +443,7 @@ class ShoppingTurn:
             clear.add(state.pending.removeprefix("relax_"))
             action = Action("refine_search", {})
         filters = merge_filters(base.filters, changes, clear)
-        if action.name in {"find_cheaper", "find_similar"}:
+        if action.name in {"find_cheaper", "find_similar", "refine_visual_reference"}:
             reference = state.visible[action.args["position"] - 1]
             if not changes.subcategories and reference.get("subcategory"):
                 filters = replace(filters, subcategories=frozenset({reference["subcategory"]}))
@@ -437,6 +469,8 @@ class ShoppingTurn:
                 topic = base.topic or topic
             else:
                 topic = " ".join(dict.fromkeys((base.topic + " " + topic).split()))[:500]
+        if action.name in {"confirm_category", "correct_attribute"} and changes.subcategories:
+            topic = self.vocabulary.article_pattern.sub(" ", base.topic).strip()
         # A complete request after a bare upload has the same inputs as a
         # combined upload. For a bare slot change, keep the concise slot query.
         first_photo_request = (
@@ -511,6 +545,11 @@ class ShoppingTurn:
             mode="multimodal" if multimodal else "image",
             image_embedding=vector,
             exclude_id=str(reference["id"]) if reference else None,
+            rejected=(
+                self.state.search.rejected
+                if self.state.search and action.name == "refine_visual_reference"
+                else frozenset()
+            ),
         )
         if field := conflict(filters):
             self.state = replace(
@@ -534,10 +573,16 @@ class ShoppingTurn:
         }[search.mode]
         paging = action.name == "show_more"
         seen = state.seen if paging else frozenset()
+        if action.name == "reject_results":
+            # Refill this page without resurrecting an earlier page.
+            seen = state.seen.difference(str(p["id"]) for p in state.visible)
+        blocked = seen | search.rejected
         update = action.name in {
             "search_products",
             "refine_search",
             "search_multimodal",
+            "correct_attribute",
+            "confirm_category",
         } and not is_generic_visual_query(req.text)
         remove_budget = "budget" in req.clear or (state.pending == "relax_budget" and not action.args)
         profile = (
@@ -552,8 +597,17 @@ class ShoppingTurn:
             "exclude_id": search.exclude_id,
             "mode": search.mode,
             "user_profile": profile,
-            "top_k": min(settings.rerank_candidate_pool_size, max(len(seen) + limit + 1, 5)),
+            "top_k": min(settings.rerank_candidate_pool_size, max(len(blocked) + limit + 1, 5)),
         }
+        observations = []
+        if (
+            search.mode == "multimodal"
+            and action.name in {"search_multimodal", "refine_search"}
+            and not search.asked
+            and not search.rejected
+            and not (req.refs or req.compare or req.details_after_search)
+        ):
+            params["on_category"] = observations.append
         try:
             candidates = retrieve_products(**params)
         except _model_errors() as exc:
@@ -568,17 +622,29 @@ class ShoppingTurn:
                 self.fallback = "retrieval"
                 params.update(strategy="bm25-rules")
             candidates = retrieve_products(**params)
-        candidates = [p for p in candidates if str(p["id"]) not in seen]
+        candidates = [p for p in candidates if str(p["id"]) not in blocked]
         if vision_path and candidates and not settings.use_mock_openai:
             candidates = refine_image_matches(vision_path, candidates) or candidates
         products = tuple(candidates[:limit])
         if update:
             self.profile_update = profile
-        if action.name == "find_similar" and "position" in action.args:
+        if observations:
+            evidence = observations[0]
+            search = replace(search, options=evidence.options)
+            if clarification.should_ask(evidence, settings.clarification_policy):
+                # No preview is exposed. During this question, ordinals refer only to types.
+                self.steps.append({"name": action.name, "status": "needs_input"})
+                self.state = replace(state, search=search)
+                return self.clarify("category")
+        elif search.options and not paging and action.name != "skip_clarification":
+            search = replace(search, options=())
+        if action.name in {"find_similar", "refine_visual_reference"} and "position" in action.args:
             self.selection = state.visible[action.args["position"] - 1]
         step = {"name": action.name, "status": "ok" if products else "empty", "count": len(products)}
         if "position" in action.args:
             step["positions"] = [action.args["position"]]
+        if action.name == "reject_results":
+            step["positions"] = action.args["positions"]
         self.steps.append(step)
         self.state = replace(
             state,

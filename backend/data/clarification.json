@@ -1,0 +1,69 @@
+{
+  "training": {
+    "split": "dev",
+    "catalog": "6869f5b5d46823a3db858c42bf26e2f13867b9bc7d1e07d950ec8e524d28af82",
+    "edits": "191b8b6eb4c7cf26785a58f3aae5b6ffaaac88a7f61c25a73ca47abd89be5904"
+  },
+  "index_sha256": "cbdc9f5acde323b130d917469205a542e2565d2b9ab5b992c36a65bdf02ca5c9",
+  "budget": 0.2,
+  "cost": 0.25,
+  "selected": "entropy",
+  "models": {
+    "calibrated": {
+      "bias": 1.35520632,
+      "weights": {
+        "confidence": -3.98579868
+      }
+    },
+    "visual": {
+      "bias": -1.25615516,
+      "weights": {
+        "confidence": 0.11963457,
+        "margin": -1.67277476,
+        "entropy": 0.64251901
+      }
+    },
+    "no_neighbors": {
+      "bias": 0.29963249,
+      "weights": {
+        "confidence": 2.86036409,
+        "margin": -1.32531123,
+        "entropy": 0.37709176,
+        "first_share": -4.61431318,
+        "mixed": 0.0872482
+      }
+    },
+    "learned": {
+      "bias": 0.92385364,
+      "weights": {
+        "confidence": 2.85896171,
+        "margin": -1.233358,
+        "entropy": 0.2392534,
+        "first_share": -4.66531208,
+        "mixed": -0.01005331,
+        "agreement": -0.85669316
+      }
+    },
+    "gain": {
+      "bias": -1.821317,
+      "weights": {
+        "confidence": 3.70005535,
+        "margin": -2.32384698,
+        "entropy": 0.24845669,
+        "first_share": -1.83638936,
+        "mixed": 0.49808873,
+        "agreement": -0.58147607
+      }
+    }
+  },
+  "thresholds": {
+    "confidence": 0.510256035,
+    "margin": 0.755967415,
+    "entropy": 1.7065754,
+    "calibrated": 0.355072819084,
+    "visual": 0.363284911595,
+    "no_neighbors": 0.37690187241,
+    "learned": 0.377680914261,
+    "gain": 0.285075458166
+  }
+}

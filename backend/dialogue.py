@@ -44,6 +44,10 @@ class Search:
     # A refinement can reuse the CLIP vector after the upload has been deleted.
     image_embedding: VisualVector | None = field(default=None, repr=False, compare=False)
     exclude_id: str | None = None
+    rejected: frozenset[str] = frozenset()
+    # Suggested types are hypotheses, never persistent filters until confirmed.
+    options: tuple[str, ...] = ()
+    asked: bool = False
 
 
 @dataclass(frozen=True)

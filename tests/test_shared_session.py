@@ -33,6 +33,9 @@ class SessionCodecTests(unittest.TestCase):
             ),
             image_embedding=np.array([0.12345, 0.986], dtype=np.float32),
             mode="multimodal",
+            rejected=frozenset({"123", "234"}),
+            options=("backpacks", "messenger_bag"),
+            asked=True,
         )
         state = dialogue.Conversation(turn=3, search=search, visible=(card,), focus=1)
         packed = dialogue._pack(state)
@@ -44,7 +47,10 @@ class SessionCodecTests(unittest.TestCase):
         self.assertEqual(restored.search.image_embedding.dtype, np.float32)
         np.testing.assert_array_equal(restored.search.image_embedding, search.image_embedding)
         del packed["search"]["filters"]["excluded_subcategories"]
+        for key in ("rejected", "asked", "options"):
+            del packed["search"][key]
         self.assertEqual(dialogue._unpack(packed).filters.excluded_subcategories, frozenset())
+        self.assertFalse(dialogue._unpack(packed).search.asked)
         packed["search"]["image_embedding"] = [float("nan")]
         with self.assertRaises(shared_session.SessionUnavailable):
             dialogue._unpack(packed)
@@ -94,6 +100,33 @@ class RedisTurnTests(unittest.TestCase):
         self.assertTrue(all(all(r["checks"].values()) for r in rows))
         self.assertFalse(dialogue.CONVERSATION_MEMORY)
         self.assertFalse(main.settings.profile_db_path.exists())
+
+    def test_category_question_and_rejections_survive_shared_turns(self):
+        search = dialogue.Search(
+            query="blue",
+            filters=dialogue.Constraints(colors=frozenset({"blue"})),
+            mode="multimodal",
+            image_embedding=np.array([0.1, 0.2], dtype=np.float32),
+            options=("backpacks", "messenger_bag"),
+            asked=True,
+        )
+        with dialogue.session_lock(self.user):
+            state = dialogue.Conversation(search=search, pending="category")
+            dialogue.remember(self.user, state, "blue", "Which type?")
+        stale = self.chat("#1", expected_turn=0).json()
+        self.assertEqual(stale["agent"]["category_options"], list(search.options))
+        confirmed = self.chat("#2", expected_turn=1).json()
+        self.assertEqual(
+            confirmed["agent"]["filters"], {"colors": ["blue"], "subcategories": ["messenger_bag"]}
+        )
+        rejected = confirmed["agent"]["visible_ids"][0]
+        hidden = self.chat("Hide #1", expected_turn=2).json()
+        self.assertNotIn(rejected, hidden["agent"]["visible_ids"])
+        restored = dialogue.recall(self.user).search
+        self.assertEqual(restored.rejected, {rejected})
+        np.testing.assert_array_equal(restored.image_embedding, search.image_embedding)
+        self.reset()
+        self.assertIsNone(dialogue.recall(self.user).search)
 
     def test_stale_turn_cannot_renew_or_change_state_and_expiry_also_clears_profile(self):
         self.chat("cheap watches").raise_for_status()

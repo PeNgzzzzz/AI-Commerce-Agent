@@ -17,6 +17,7 @@ _QUESTIONS = {
     ),
     "color": ("Which color should I keep?", "想保留哪种颜色？"),
     "brand": ("Which brand should I keep?", "想保留哪个品牌？"),
+    "reject": ("Which item should I hide?", "想隐藏哪一款？"),
     "priority": (
         "Should I pick the lowest price or the highest rating?",
         "想优先选价格最低的，还是评分最高的？",
@@ -35,10 +36,23 @@ _RELAX = {
 
 
 def question(request: Request, state: Conversation, field: str) -> str:
+    if field == "category":
+        options = ", ".join(
+            f"#{i} {name.replace('_', ' ')}" for i, name in enumerate(state.search.options, 1)
+        )
+        prompt = request.say(
+            "Which product type should I look for? I'll keep the other filters.",
+            "想找哪种商品？我会保留其他筛选条件。",
+        )
+        if options:
+            prompt += request.say(
+                f" Choose {options}, or type another type.", f" 可选 {options}，也可以输入其他品类。"
+            )
+        return prompt
     if field.startswith("relax_"):
         return no_results(request, field.removeprefix("relax_"))
     question = request.say(*_QUESTIONS[field])
-    if field in {"details", "compare", "cheaper", "similar"}:
+    if field in {"details", "compare", "cheaper", "similar", "reject"}:
         n = len(state.visible)
         if not n:
             return request.say(
@@ -122,6 +136,11 @@ def matches(request: Request, products: list[dict]) -> str:
 
 
 def suggestions(request: Request, state: Conversation, kind: str) -> list[str]:
+    if state.pending == "category":
+        return [
+            *(s.replace("_", " ").capitalize() for s in state.search.options),
+            request.say("Show results anyway", "先看结果"),
+        ]
     if state.pending == "priority":
         return [request.say("Lowest price", "价格优先"), request.say("Highest rating", "评分优先")]
     if (state.pending or "").startswith("relax_"):
@@ -136,6 +155,8 @@ def suggestions(request: Request, state: Conversation, kind: str) -> list[str]:
             edits.append(request.say("Any color", "颜色不限"))
         return [*edits, request.say("Start over", "重新开始")]
     options = []
+    if state.search.image_embedding is not None and not state.pending:
+        options.append(request.say("Wrong category", "品类不对"))
     if kind == "comparison":
         options.append(request.say("Help me choose", "帮我选"))
     if len(state.visible) >= 2 and kind != "comparison":

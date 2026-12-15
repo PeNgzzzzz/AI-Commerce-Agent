@@ -216,7 +216,7 @@ def post_turn(client, user_id: str, case: dict, expected: Expected, catalog: dic
 
 
 @contextmanager
-def agent_client(profile: str, *, personalize: bool = True, planner=None):
+def agent_client(profile: str, *, personalize: bool = True, planner=None, clarification_policy="off"):
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         for key, value in {
@@ -229,6 +229,8 @@ def agent_client(profile: str, *, personalize: bool = True, planner=None):
             "enable_llm_reranking": False,
             "auto_build_indexes": False,
             "local_ranker": "ltr-guarded" if profile == "ltr-guarded" else "rules",
+            # Published search and tool benchmarks expect a first-turn list.
+            "clarification_policy": clarification_policy,
             "enable_reranking": True,
             "text_top_k": 3,
             "image_top_k": 3,

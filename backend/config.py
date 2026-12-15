@@ -9,6 +9,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+ClarificationPolicy = Literal["off", "confidence", "margin", "entropy", "learned", "gain", "always"]
 
 
 class Settings(BaseSettings):
@@ -54,6 +55,8 @@ class Settings(BaseSettings):
     enable_reranking: bool = True
     local_ranker: Literal["rules", "ltr", "ltr-guarded"] = "rules"
     visual_category_policy: Literal["legacy", "adaptive"] = "adaptive"
+    clarification_policy: ClarificationPolicy = "entropy"
+    clarification_model_path: Path = REPO_ROOT / "backend" / "data" / "clarification.json"
     enable_llm_reranking: bool = False
     llm_rerank_model: str = "gpt-4o-mini"
     llm_rerank_top_n: int = 8

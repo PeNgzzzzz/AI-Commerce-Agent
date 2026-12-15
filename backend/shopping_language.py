@@ -11,6 +11,28 @@ from .constraints import CatalogVocabulary, Constraints, strip_price_bounds
 _ZH = {
     "双肩背包": "backpacks",
     "双肩包": "backpacks",
+    "斜挎包": "messenger bag",
+    "邮差包": "messenger bag",
+    "单肩挎包": "messenger bag",
+    "电脑包": "laptop bag",
+    "手拿包": "clutches",
+    "旅行包": "duffel bag",
+    "手机包": "mobile pouch",
+    "项链": "necklace and chains",
+    "手镯": "bangle",
+    "耳环": "earrings",
+    "卫衣": "sweatshirts",
+    "半身裙": "skirts",
+    "睡衣套装": "night suits",
+    "家居裤": "lounge pants",
+    "平底鞋": "flats",
+    "人字拖": "flip flops",
+    "正装鞋": "formal shoes",
+    "凉鞋": "sandals",
+    "袖扣": "cufflinks",
+    "毛衣": "sweaters",
+    "手链": "bracelet",
+    "毛衫": "sweaters",
     "背包": "backpacks",
     "书包": "backpacks",
     "运动鞋": "sports shoes",
@@ -45,6 +67,9 @@ _ZH = {
     "粉色": "pink",
     "绿色": "green",
     "灰色": "grey",
+    "米白色": "cream",
+    "奶油色": "cream",
+    "藏蓝色": "navy blue",
     "黄色": "yellow",
     "紫色": "purple",
     "颜色不限": "any color",
@@ -65,6 +90,8 @@ _ZH = {
     "现货": "in stock",
     "排除": "exclude",
     "不要": "exclude",
+    "不是": "not",
+    "而是": "instead",
     "不含": "exclude",
     "类似": "similar",
     "相似": "similar",
@@ -109,6 +136,8 @@ _ZH = {
     "材质": "material",
     "重新开始": "start over",
     "重新搜索": "new search",
+    "重新找": "new search",
+    "换个任务": "new search",
     "可以": "yes",
     "好的": "yes",
     "同意": "yes",
@@ -183,6 +212,8 @@ def confirmation_reply(raw: str) -> str | None:
 
 def normalize(message: str) -> str:
     text = message.strip().lower().replace("gray", "grey").replace("’", "'")
+    text = re.sub(r"^(?:算了|不找了)[，。,\s]*(?=帮我|我想|找|换|看看)", "new search ", text)
+    text = re.sub(r"^(?:start a new search|forget (?:it|that))\b[,]?", "new search ", text)
     # "Cap" alone is also a catalog article. Resolve price and position phrases first.
     text = re.sub(
         _AMOUNT + r"\s+(?:price cap|price ceiling|spending limit|budget)\b", r" at most \1 ", text
@@ -219,6 +250,7 @@ def normalize(message: str) -> str:
     )
     text = re.sub(_AMOUNT + r"\s+or (?:less|lower)\b", r" at most \1", text)
     text = re.sub(r"\b(?:don't want|do not want|anything but)\b", "exclude", text)
+    text = re.sub(r"\brather than\b", "instead of", text)
     text = re.sub(
         r"\b(?:(?:what's |what is )?available (?:right )?now|currently available|available (?:items )?only)\b",
         "in stock",
@@ -231,6 +263,7 @@ def normalize(message: str) -> str:
     )
     text = re.sub(r"\b(?:cheaper|less expensive) than (\$\s*\d+|\d{2,})", r"under \1", text)
     text = re.sub(r"\b(tell me about|cheaper than|similar to|details for) (\d+)\b", r"\1 #\2", text)
+    text = re.sub(r"\b(hide|remove|dislike|dismiss|reject|skip|like|prefer|use) (\d+)$", r"\1 #\2", text)
     return " ".join(text.split()).strip("!?., ")[:4000]
 
 
@@ -309,8 +342,11 @@ class Request:
         )[0]
         changes = vocabulary.parse(target, include_brands=True)
         if not changes.subcategories:
+            # "Not a messenger bag" rejects one type. Only a separate generic noun,
+            # as in "bags except messenger bags", requests the remaining family.
+            generic = vocabulary.article_pattern.sub(" ", target.replace("-", " "))
             for pattern, articles in _FAMILIES.items():
-                if re.search(pattern, target):
+                if re.search(pattern, generic):
                     eligible = articles - changes.excluded_subcategories
                     changes = replace(changes, subcategories=frozenset(eligible or articles))
                     break

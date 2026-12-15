@@ -3,10 +3,12 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import replace
 from functools import lru_cache
 from typing import Any, Literal
 
+from .clarification import Evidence, observe
 from .config import get_settings
 from .constraints import CatalogVocabulary, Constraints, is_generic_visual_query
 from .embeddings import (
@@ -306,6 +308,7 @@ def retrieve_products(
     constraints: Constraints | None = None,
     image_embedding=None,
     strategy: str = "default",
+    on_category: Callable[[Evidence], None] | None = None,
 ) -> list[dict[str, Any]]:
     return retrieve_products_debug(
         query=query,
@@ -319,6 +322,7 @@ def retrieve_products(
         constraints=constraints,
         image_embedding=image_embedding,
         strategy=strategy,
+        on_category=on_category,
     )["final_results"]
 
 
@@ -337,6 +341,7 @@ def retrieve_products_debug(
     strategy: str = "default",
     include_ltr_features: bool = False,
     category_policy: CategoryPolicy | Literal["legacy"] | None = None,
+    on_category: Callable[[Evidence], None] | None = None,
 ) -> dict[str, Any]:
     """Run one pipeline. All stages are captured from the same invocation."""
     if strategy not in STRATEGIES:
@@ -418,6 +423,7 @@ def retrieve_products_debug(
         )
     if exclude_id is not None:
         keyword_scores.pop(exclude_id, None)
+    explicit = constraints
     prediction = None
     reserved = ()
     details = {}
@@ -510,6 +516,8 @@ def retrieve_products_debug(
     before_category = final
     if prediction is not None and category_policy.rerank:
         final = prediction.rerank(final)
+    if on_category and prediction and not prediction.exact and final and exclude_id is None:
+        on_category(observe(prediction, explicit, index.by_id, image_scores, final))
     return {
         "mode": mode,
         "query": query,

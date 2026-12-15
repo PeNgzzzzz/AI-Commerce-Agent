@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend import agent, dialogue, embeddings, main, personalization, retrieval
+from backend.clarification import Evidence
 from backend.dialogue import recall
 
 
@@ -550,6 +551,226 @@ class DialogueTests(AgentCase):
             encode.assert_called_once()
         self.reset()
         self.assertIsNone(recall("buyer").search)
+
+
+class FeedbackTests(AgentCase):
+    def uncertain(self):
+        self.enterContext(patch.object(main.settings, "clarification_policy", "always"))
+        observation = Evidence(("backpacks", "messenger_bag", "jeans"), 0.4, 0.15, 2.2, 0.42, 0.4, 1)
+
+        def search(**params):
+            if hook := params.get("on_category"):
+                hook(observation)
+            return lexical(**params)
+
+        self.retrieve.side_effect = search
+
+    def upload(self, text="Can you find this style in blue?"):
+        buf = io.BytesIO()
+        Image.new("RGB", (9, 9)).save(buf, format="JPEG")
+        vector = np.array([0.2, 0.4], dtype=np.float32)
+        with patch.object(agent, "get_image_embedding", return_value=vector):
+            response = self.client.post(
+                "/chat-multimodal",
+                headers={"X-Session-Id": "buyer"},
+                files={"file": ("photo.jpg", buf.getvalue())},
+                data={"message": text},
+            )
+        response.raise_for_status()
+        return response.json()
+
+    def test_correction_keeps_reference_and_independent_slots(self):
+        for message in (
+            "I meant a messenger bag, not a backpack.",
+            "Not backpacks, messenger bag instead.",
+            "品类不对，是斜挎包，不是双肩包。",
+            "不是双肩包，是斜挎包",
+        ):
+            with self.subTest(message=message):
+                self.upload("Can you find this style in blue under $200?")
+                vector = recall("buyer").search.image_embedding
+                result = self.chat(message)
+                self.assertEqual(names(result), ["correct_attribute"])
+                self.assertIs(self.retrieve.call_args.kwargs["image_embedding"], vector)
+                self.assertEqual(
+                    result["agent"]["filters"],
+                    {
+                        "colors": ["blue"],
+                        "max_price": 200,
+                        "max_inclusive": False,
+                        "subcategories": ["messenger_bag"],
+                        "excluded_subcategories": ["backpacks"],
+                    },
+                )
+                self.assertTrue(ids(result))
+                self.assertTrue(all(p["color"] == "Blue" for p in result["products"]))
+                switch = self.chat("New search for watches.")
+                self.assertFalse(switch["agent"]["visual"])
+                self.assertEqual(switch["agent"]["filters"], {"subcategories": ["watches"]})
+
+    def test_reject_category_waits_for_user_and_never_reuses_stale_ordinals(self):
+        self.upload()
+        for message in ("That's the wrong category.", "maybe", "#49"):
+            clarification = self.chat(message)
+            self.assertEqual(clarification["agent"]["pending"], "category")
+            self.assertEqual(clarification["agent"]["visible_ids"], [])
+            self.assertEqual(clarification["agent"]["filters"], {"colors": ["blue"]})
+        self.retrieve.assert_called_once()
+        corrected = self.chat("斜挎包")
+        self.assertEqual(names(corrected), ["confirm_category"])
+        self.assertTrue(corrected["agent"]["visual"])
+        self.assertEqual(corrected["agent"]["filters"]["colors"], ["blue"])
+        self.assertEqual(corrected["agent"]["filters"]["subcategories"], ["messenger_bag"])
+        self.assertIsNone(corrected["agent"]["pending"])
+
+    def test_rejected_cards_are_scoped_to_one_search(self):
+        original = ids(self.chat("backpacks"))
+        after = self.chat("Hide #2")
+        self.assertEqual(names(after), ["reject_results"])
+        self.assertNotIn(original[1], ids(after))
+        self.assertIn(original[0], ids(after))
+        next_list = self.chat("这些都不喜欢")
+        self.assertFalse(set(ids(next_list)) & set(ids(after) + [original[1]]))
+        self.assertFalse(personalization.load_profile("buyer")["preferred_categories"])
+        self.assertEqual(ids(self.chat("New search for backpacks")), original)
+
+    def test_positive_feedback_changes_reference_only_for_valid_card(self):
+        first = self.chat("backpacks under $100")
+        self.assertEqual(self.chat("I like #9")["agent"]["pending"], "similar")
+        with (
+            patch.object(agent, "resolve_catalog_image_path", return_value="selected.jpg"),
+            patch.object(agent, "_visual_reference", return_value=np.array([0.1, 0.3])),
+        ):
+            next_list = self.chat("第二个比较接近")
+        self.assertEqual(names(next_list), ["refine_visual_reference"])
+        self.assertEqual(recall("buyer").search.exclude_id, ids(first)[1])
+        self.assertEqual(next_list["agent"]["filters"]["max_price"], 100)
+        self.assertTrue(personalization.load_profile("buyer")["preferred_categories"])
+
+    def test_pending_ordinal_is_a_category_not_an_old_card(self):
+        self.uncertain()
+        self.chat("watches")
+        prompt = self.upload()
+        self.assertEqual(names(prompt), ["search_multimodal", "ask_clarification"])
+        self.assertFalse(prompt["products"])
+        self.assertEqual(prompt["agent"]["category_options"][1], "messenger_bag")
+        self.assertNotIn("subcategories", prompt["agent"]["filters"])
+        stale = self.client.post(
+            "/chat", headers={"X-Session-Id": "buyer"}, json={"expected_turn": 1, "message": "#1"}
+        ).json()
+        self.assertEqual(stale["type"], "context-sync")
+        self.assertEqual(stale["agent"]["category_options"], prompt["agent"]["category_options"])
+        for message in (
+            "not #1",
+            "不要第二个",
+            "#2 backpacks",
+            "compare #1 and #2",
+            "#10",
+            "不是斜挎包",
+            "not a messenger bag",
+            "第二个多少钱",
+            "price of #1",
+        ):
+            self.assertEqual(self.chat(message)["agent"]["pending"], "category", message)
+        self.assertEqual(self.retrieve.call_count, 2)
+        second = self.chat("第二个")
+        self.assertEqual(names(second), ["confirm_category"])
+        self.assertEqual(
+            second["agent"]["filters"], {"colors": ["blue"], "subcategories": ["messenger_bag"]}
+        )
+        self.assertTrue(second["agent"]["visual"])
+        self.assertTrue(ids(second))
+
+    def test_relative_category_positions_and_clear_filter(self):
+        self.uncertain()
+        for reply, label in (("最后一个", "jeans"), ("middle one", "messenger_bag")):
+            self.upload()
+            selected = self.chat(reply)
+            self.assertEqual(names(selected), ["confirm_category"])
+            self.assertEqual(selected["agent"]["filters"]["subcategories"], [label])
+        self.upload()
+        result = self.chat("颜色不限")
+        self.assertEqual(names(result), ["correct_attribute"])
+        self.assertEqual(result["agent"]["filters"], {})
+        self.assertTrue(result["agent"]["visual"])
+
+    def test_inspection_cannot_confirm_an_invalid_rejection(self):
+        first = ids(self.chat("backpacks"))
+        self.assertEqual(self.chat("Hide #9")["agent"]["pending"], "reject")
+        inspected = self.chat("price of #2")
+        self.assertEqual(names(inspected), ["get_product_details"])
+        self.assertEqual(ids(inspected), first[1:2])
+        self.assertFalse(recall("buyer").search.rejected)
+
+    def test_hiding_then_liking_retains_rejections_within_the_search(self):
+        first = ids(self.chat("backpacks"))
+        self.chat("Hide #1")
+        with (
+            patch.object(agent, "resolve_catalog_image_path", return_value="selected.jpg"),
+            patch.object(agent, "_visual_reference", return_value=np.array([0.1, 0.3])),
+        ):
+            updated = self.chat("I like #1")
+        self.assertEqual(names(updated), ["refine_visual_reference"])
+        self.assertEqual(recall("buyer").search.rejected, {first[0]})
+        self.assertNotIn(first[0], ids(updated))
+        self.assertEqual(ids(self.chat("New search for backpacks")), first)
+
+    def test_skip_keeps_query_and_cannot_loop_or_leak_choices(self):
+        self.uncertain()
+        self.upload()
+        previous = self.retrieve.call_args.kwargs
+        skipped = self.chat("Show results anyway")
+        self.assertEqual(names(skipped), ["skip_clarification"])
+        self.assertEqual(skipped["agent"]["category_options"], [])
+        current = self.retrieve.call_args.kwargs
+        self.assertIs(current["image_embedding"], previous["image_embedding"])
+        self.assertEqual(current["query"], previous["query"])
+        self.assertEqual(current["constraints"], previous["constraints"])
+        self.assertNotIn("on_category", current)
+        self.assertTrue(ids(skipped))
+        self.assertFalse(self.chat("watches")["agent"]["visual"])
+        self.upload()
+        self.chat("跳过")
+        self.assertIsNone(self.chat("Try black instead")["agent"]["pending"])
+        self.upload()
+        independent = self.chat("New search for jeans")
+        self.assertFalse(independent["agent"]["visual"])
+        self.assertEqual(independent["agent"]["filters"], {"subcategories": ["jeans"]})
+
+    def test_correction_is_authoritative_for_model_planner_and_preserves_refusals(self):
+        self.uncertain()
+        self.upload()
+        model = agent.Planner("remote", lambda *_: self.fail("Unexpected remote correction"))
+        with patch.object(agent, "get_planner", return_value=model):
+            selected = self.chat("#2 Messenger bag")
+            self.assertEqual(names(selected), ["confirm_category"])
+            self.assertEqual(selected["agent"]["planner"], "local")
+            hidden = self.chat("Hide #1")
+            self.assertNotIn(ids(selected)[0], ids(hidden))
+        self.assertNotIn(ids(selected)[0], ids(self.chat("Try blue instead")))
+
+    def test_color_edits_and_task_switches_while_a_question_is_open(self):
+        self.uncertain()
+        self.upload()
+        self.assertEqual(self.chat("Maybe jeans?")["agent"]["pending"], "category")
+        edited = self.chat("改成黑色，预算不超过80美元")
+        self.assertTrue(edited["agent"]["visual"])
+        self.assertEqual(
+            edited["agent"]["filters"], {"colors": ["black"], "max_price": 80, "max_inclusive": True}
+        )
+        self.assertIsNone(edited["agent"]["pending"])
+        self.upload()
+        task = self.chat("算了，帮我找一双跑鞋")
+        self.assertFalse(task["agent"]["visual"])
+        self.assertEqual(task["agent"]["filters"], {"subcategories": ["sports_shoes"]})
+
+    def test_hiding_from_a_later_page_never_shows_already_paged_cards(self):
+        first = ids(self.chat("backpacks"))
+        second = ids(self.chat("show more"))
+        hidden = self.chat("Hide 1")
+        self.assertEqual(hidden["agent"]["steps"][0]["positions"], [1])
+        self.assertTrue(set(first + second[:1]).isdisjoint(ids(hidden)))
+        self.assertIn(second[1], ids(hidden))
 
 
 class PlannerTests(AgentCase):

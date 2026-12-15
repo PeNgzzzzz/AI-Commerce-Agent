@@ -1,6 +1,6 @@
 # AI Commerce Agent
 
-A shopping agent that searches by text or photo, compares products and asks for clarification when the image is ambiguous. Shoppers can correct a mistake in English or Chinese without uploading the photo again.
+A shopping agent that searches by text or photo, compares products and learns from explicit feedback. Shoppers can correct a mistake in English or Chinese, save preferences across visits or shop for someone else without changing their profile.
 
 [Run locally](#run-the-local-app) · [Try three photo conversations](docs/clarification.md#try-three-conversations) · [Verify results](#run-the-tests-and-lexical-benchmark) · [Architecture](docs/architecture.md) · [API](backend/README.md) · [Frontend](frontend/README.md)
 
@@ -8,12 +8,22 @@ The local demo runs without an API key. React and FastAPI serve a [catalog of 1,
 
 | Experiment | Result | Evaluation |
 |---|---|---|
+| [Does feedback improve the shortlist?](docs/personalization.md) | The validation-selected strategy raised preference nDCG@5 from **0.5694 to 0.9103**. | [1,008 simulated shoppers, eight strategies and a shuffled control](eval/results/personalization.md) |
+| [Can past purchases predict the next basket?](eval/results/retail.md) | For returning shoppers, nDCG@10 rose from **0.2956 to 0.3096** over a repeat-count baseline. | [1,337 shoppers in November, 479 in a forward audit](eval/results/retail.md) |
 | [When should the agent ask?](docs/clarification.md) | Predicting recoverable errors raised first-card accuracy within two turns from **84.0% to 89.5%** with 66 questions. | [468 photos, seven policies](eval/results/clarification.md) |
 | [Can a photo edit preserve the product type?](docs/visual-category.md) | Adaptive retrieval raised Hit@3 from **328 to 370**. | [402 out-of-index photos](eval/results/category-test.md) |
 | [Does learning to rank help?](docs/learning-to-rank.md) | LambdaMART raised nDCG@5 from **0.7535 to 0.8226** over rules on the same candidates. | [205 held-out queries](eval/results/ltr-test.md) |
 | [Can a conversation move between servers?](docs/operations.md) | Two API processes sharing Redis passed **84/84 turns** with each ranker. | [Rules](eval/results/replicas-rules.json) · [Guarded LambdaMART](eval/results/replicas-ltr.json) |
 
-These are offline experiments with catalog-derived labels, scripted shoppers and simulated prices and inventory. To check the seven-policy comparison without downloading the images or model weights, run `make install-core verify-clarification` in a Python 3.11+ virtual environment.
+These are offline experiments. The fashion tasks use catalog-derived labels, scripted shoppers and simulated prices and inventory. The independent [UCI Online Retail](https://doi.org/10.24432/C5BW33) study uses historical purchases. No transaction data enters the shopping app. Run `make install-core verify-personalization verify-clarification` in a Python 3.11+ virtual environment to check the reports without downloading images, orders or models.
+
+## Learning from feedback
+
+Open **Preferences** and choose **Remember on this browser** to share a profile across visits. Try `Remember I prefer red backpacks`, then open a new tab and ask `Show me backpacks`. Try `Why #1?`, `Compare styles` and `Gift mode`. A request for a black backpack still takes priority over saved red. Each tab keeps its own shopping list.
+
+![Ranking quality and unwanted items across feedback strategies](eval/results/personalization.svg)
+
+The relevance model stays frozen. A separate ranker reorders candidates within each product type. On the simulated test, adding current-session history, time decay and explicit dislikes improved nDCG@5. Adding CLIP preference vectors changed it by **−0.0014** with a paired 95% interval of **[−0.0031, +0.0002]**. The simpler model remains a useful option. [Method and trade-offs](docs/personalization.md) · [Cross-session replay of 1,512 API requests](eval/results/memory.md)
 
 ## Multi-turn shopping
 
@@ -127,6 +137,7 @@ make eval
 make eval-agent
 make eval-planner verify-planner verify-agent-photos
 make verify-ltr verify-category verify-clarification
+make verify-personalization
 make verify-api
 ```
 
@@ -174,6 +185,8 @@ make dev-ltr
 ```
 
 `make dev-local` uses rules. `make dev-ltr` starts the guarded variant. Use `make dev-ltr LTR_SERVING=ltr` for the raw model. Both local profiles apply the photo policy after ranking. Set `VISUAL_CATEGORY_POLICY=legacy` to use the earlier behavior. See [training and evaluation](docs/learning-to-rank.md) for the data split, features, model artifacts and failure cases.
+
+Both profiles include the lightweight feedback heuristic by default. Once the base ranker is trained, run `make train-personalization eval-personalization` and `make dev-personalized` to serve the validation-selected model. To compare without CLIP preference vectors, use `PERSONALIZATION_POLICY=negative make dev-personalized`. The [separate order experiment](docs/personalization.md#historical-orders) uses `make download-retail eval-retail`.
 
 ## Run the multimodal benchmark
 

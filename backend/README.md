@@ -9,11 +9,12 @@ The FastAPI service supports local retrieval with CLIP and an optional OpenAI ch
 | GET | `/healthz` | Process health |
 | GET | `/readyz` | Model startup, index availability, selected ranker and Redis connectivity when configured |
 | GET | `/metrics` | Per-process Prometheus counters, in-flight gauge and latency histogram |
+| GET | `/memory-status` | Memory mode, current turn and retention limits. No preference contents or TTL renewal. |
 | POST | `/chat` | JSON with `message` and optional integer `expected_turn` |
-| POST | `/search-image` | Multipart `file` |
-| POST | `/chat-multimodal` | Multipart `message` and optional `file`. Text-only requests also accept `expected_turn`. |
-| POST | `/search-similar-product` | JSON with `product_id`. The reference ID is excluded. |
-| POST | `/reset-memory` | Clear conversation history and persistent preferences for one session |
+| POST | `/search-image` | Multipart `file` and optional `expected_turn` |
+| POST | `/chat-multimodal` | Multipart `message`, optional `file` and optional `expected_turn` |
+| POST | `/search-similar-product` | JSON with `product_id` and optional `expected_turn`. The reference ID is excluded. |
+| POST | `/reset-memory` | Clear this conversation and its attached tab or browser profile |
 
 Send the same `X-Session-Id` header on every shopping request in a session. A missing header starts a new session and the response includes its ID. Use one header containing up to 128 ASCII letters, digits or characters from `_.:-`. Duplicate or invalid IDs return 400. Session identifiers group interactions and provide no account authentication. Use the service locally or add authentication before public deployment.
 
@@ -22,6 +23,10 @@ Responses include a generated `X-Request-Id` for correlation and `Server-Timing`
 Uploads accept JPEG, PNG and WebP up to 8 MiB by default and 25 million pixels. The server creates its own temporary filenames and cleans them up after success or failure.
 
 ## Continuing a conversation
+
+For [cross-session memory](../docs/personalization.md), opt in by sending a separate `X-Memory-Key` header containing 32 cryptographically random bytes encoded as 64 lowercase hex characters. Keep the same key with a different session ID in each tab. Duplicate or malformed keys return 400. Keep it private. Anyone with the key can access that profile. The server uses its digest for storage and never echoes the key.
+
+`agent.memory` reports `session`, `device`, `paused`, `gift` or `disabled`. When `agent.can_compare_styles` is true, send `Compare styles`. A `preference` question returns two products in randomized order, with their original page positions in `selected`. Reply `Prefer #2` if 2 is one of the choices, or `No preference`. The original `visible_ids` remain unchanged. Use `Show my preferences`, `Pause memory`, `Resume memory` or `Forget my preferences` to manage the profile.
 
 Send the same session ID and the last acknowledged turn with follow-ups. The UI starts at turn zero. These two calls search once and then inspect the second item without repeating retrieval.
 
@@ -73,9 +78,9 @@ Run `make build-local-indexes` for the local CLIP profile. Run `make build-index
 
 Each conversation retains `MEMORY_TURN_LIMIT` recent exchanges, default 10, plus the current query, result page and optional CLIP image vector. The idle timeout is `AGENT_SESSION_TTL_SECONDS`, default 1,800.
 
-With `SESSION_BACKEND=memory`, a process keeps up to `AGENT_MAX_SESSIONS` conversations, default 1,024. A restart discards conversation state. SQLite persists profiles separately in `backend/.artifacts/personalization.db`. With `SESSION_BACKEND=redis`, set `REDIS_URL` on all replicas. The conversation and profile commit together in Redis and expire together. The Redis connection timeout defaults to one second.
+With `SESSION_BACKEND=memory`, a process keeps up to `AGENT_MAX_SESSIONS` conversations, default 1,024. A restart discards conversation state. SQLite persists profiles separately in `backend/.artifacts/personalization.db`. With `SESSION_BACKEND=redis`, set `REDIS_URL` on all replicas. Changes to the conversation and profile commit together. Browser profiles use a separate watched key with `DEVICE_MEMORY_TTL_SECONDS`, default 7,776,000 seconds since the last profile write. Tab profiles use the session lifetime. The Redis connection timeout defaults to one second.
 
-Preferences use explicit price hints and products selected for similarity. Impressions alone have no positive weight. The text command `start over` resets the search. The reset endpoint also clears preferences in the active store.
+The profile holds explicit choices and at most 128 recent activity records. Impressions, inspection and comparison carry no positive weight. The text command `start over` resets the search. The reset endpoint also clears preferences in the active store. Set `ENABLE_PERSONALIZATION=false` to disable learning and use of preferences. The default `PERSONALIZATION_POLICY=profile` works without additional model files.
 
 The per-process API text vector cache defaults to 512 entries and a five-minute TTL. Configure `EMBEDDING_CACHE_SIZE` and `EMBEDDING_CACHE_TTL_SECONDS`, or set the size to zero to disable it. `MAX_INFLIGHT_REQUESTS` defaults to eight concurrent shopping requests per process.
 

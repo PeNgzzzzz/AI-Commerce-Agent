@@ -27,7 +27,9 @@ flowchart TD
     Eval[Evaluation runner] --> Search
     Search --> Merge[Filter and merge]
     Merge --> Rank[Intent and attribute reranking]
-    Store --> Profiles[Session preferences] --> Rank
+    Store --> Profiles[Tab or browser preferences]
+    Agent --> Feedback[Validate feedback against displayed positions]
+    Feedback --> Store
     Rank --> Features[Shared CLIP and neighborhood features]
     Features --> Train[Grouped LambdaMART training]
     Train --> Model[Versioned ranker]
@@ -38,7 +40,9 @@ flowchart TD
     Article --> Adjust
     Rank --> LLM[Optional OpenAI ordering]
     LLM --> Adjust
-    Adjust --> Optional[Final top K]
+    Adjust --> Personalize[Reorder within article slots]
+    Profiles --> Personalize
+    Personalize --> Optional[Final top K]
     Optional --> Observe[Observe returned items]
     Article --> Risk[Question policy]
     Observe --> Risk
@@ -66,7 +70,8 @@ flowchart TD
 4. **Rerank.** [Heuristics](../backend/reranking.py) score intent, attributes, matching features and optional preference signals. The default pool is 50. A configured LLM can reorder a smaller subset before the final top-K cut. Unknown IDs are dropped, missing IDs retain their previous relative order, and malformed replies fall back to the heuristic order.
 5. **Optionally apply LambdaMART in local mode.** [Feature extraction](../backend/ltr_features.py) reuses the query embeddings and computes 27 numeric features for each eligible product. [The ranker](../backend/ltr.py) scores the full rule-ordered pool before truncation. The guarded policy preserves the first three image alternatives as a set, protects a near-identical image at position one, and keeps rule order on detected activity changes. See [training and comparison](learning-to-rank.md).
 6. **Preserve the type on photo edits.** The [adaptive policy](visual-category.md) combines visual support with a discount for repeated types. It keeps the previous ordering within each type. Pure text requests, unmodified images, explicit category changes and activity switches bypass this step.
-7. **Decide whether to ask.** For an eligible photo edit, the [question policy](clarification.md) reuses the category distribution and ranking from this pass. It offers feasible types using the shopper's original filters. The server commits either a question or the result page. An explicit reply resolves the pending question through the same session store.
+7. **Apply feedback.** The [preference ranker](../backend/taste.py) can change which item fills each slot within a type. It preserves type positions, hard filters and guarded image boundaries. The legacy comparison alone adds its preference bonus before the frozen ranker. [Experiment and failure analysis](personalization.md).
+8. **Decide whether to ask.** For an eligible photo edit, the [question policy](clarification.md) reuses the category distribution and ranking from this pass. It offers feasible types using the shopper's original filters. The server commits either a question or the result page. An explicit reply resolves the pending question through the same session store.
 
 ## Serving and feedback
 

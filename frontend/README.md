@@ -6,7 +6,11 @@ The UI numbers products in search order, shows the executed actions and active f
 
 For a [photo clarification](../docs/clarification.md), choose a numbered product type, type a correction or select **Show results anyway**. Try **Wrong category** after receiving a list. The thumbs-up button uses the chosen product as the new visual reference. Thumbs-down hides it for this search. These controls are active on the latest results and send ordinary chat messages with the current turn number.
 
-Stop cancels the browser request and suppresses late replies. Server inference may finish after a cancellation. The next text request sends the last acknowledged turn. If the server has moved on, the UI refreshes the list and asks the shopper to repeat the request. Each tab keeps a random session ID in `sessionStorage`. Use the reset button to clear the conversation and saved preferences.
+Open **Preferences** to save a color, brand or budget, check what was learned, pause personalization or enter gift mode. **Compare styles** presents two randomized options from the same product type. Under **More details**, use **Select**, **Why** or **Less like this**. A dislike carries into future searches. **Hide** affects this search only.
+
+Stop cancels the browser request and suppresses late replies. Server inference may finish after a cancellation. Chat, upload and similar-product requests send the last acknowledged turn. If the server has moved on, the UI refreshes the list before applying another position. Each tab keeps a random session ID in `sessionStorage`.
+
+**Remember on this browser** starts a new chat, generates a separate random key in `localStorage` and attaches it as `X-Memory-Key`. Use it only in a private browser profile. The key allows other tabs on the same origin to access the saved preferences. **Clear and disconnect** resets the server profile before removing the local key. Clearing site storage directly can leave the server record until expiry. See [storage and controls](../docs/personalization.md).
 
 ## Standalone development
 

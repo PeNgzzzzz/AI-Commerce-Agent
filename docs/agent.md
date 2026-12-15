@@ -79,6 +79,10 @@ The server checks consent against the original reply before the vocabulary trans
 
 The local service serializes requests and resets for each session. [Redis deployments](operations.md#session-lifecycle) check that the session did not change during a turn before committing. The browser supplies the last acknowledged turn number. If an earlier request finishes after cancellation, the next text request refreshes the list without acting on a stale position. The [API contract](../backend/README.md#continuing-a-conversation) also describes expiry and the difference between starting over and deleting saved preferences.
 
+## Learning across visits
+
+The [memory controller](../backend/memory.py) processes explicit bilingual commands after checking the acknowledged turn and before model planning. It handles `Compare styles`, `Prefer #2`, `Select #1`, `Why #1?`, and commands to manage preferences. Saved preferences and activity summaries stay out of the planner transcript. A new conversation has its own product numbers even when the shopper opts into a shared browser profile. See the [memory walkthrough](personalization.md) and [cross-session replay](../eval/results/memory.md).
+
 ## Reproduce the checks
 
 | Command | Prerequisites and scope |

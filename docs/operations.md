@@ -33,9 +33,11 @@ Compose starts a single API process. Run one process per scrape target when depl
 |---|---|---|
 | Setting | `SESSION_BACKEND=memory` | `SESSION_BACKEND=redis` and `REDIS_URL` |
 | Conversation | Up to 1,024 in-process entries by default | One versioned JSON document per session |
-| Preferences | SQLite, retained across service restarts | Same Redis document as the conversation |
-| Concurrent turns | Per-session ordering using striped locks | Optimistic commit with Redis WATCH, MULTI and EXEC |
-| Idle expiry | Conversation expires after 30 minutes by default. Reset also clears SQLite. | Both expire together after 30 minutes by default. Compose Redis is ephemeral. |
+| Preferences | SQLite, retained across service restarts until expiry | Tab preferences share the conversation document. Opted-in browser profiles use a separate key. |
+| Concurrent turns | Striped locks by shared profile or session | Optimistic commit with Redis WATCH, MULTI and EXEC |
+| Idle expiry | Conversation and tab profile default to 30 minutes. Browser profile defaults to 90 days since its last write. | Tab state expires after 30 minutes. Browser profiles have an independent 90-day TTL. Compose Redis is ephemeral. |
+
+The optional [browser memory](personalization.md) key is a bearer credential. Keep it out of logs. A session bound to a browser profile uses a separate conversation namespace. An opted-in turn watches both Redis keys. A profile clear, expiry or pause invalidates other tabs' cached choices on their next request. A SQLite read ignores expired rows and writes prune expired records. Restarting the disposable Redis instance drops all records regardless of TTL.
 
 The [Redis store](../backend/shared_session.py) watches a key derived from the session ID, loads one snapshot and runs the tools. Nested operations such as a catalog click and its preference update share that transaction. Successful turns commit the next state and renew its TTL atomically. A read-only context refresh leaves the expiry unchanged. A reset replaces the document with an empty, expiring marker. This invalidates an in-flight first request even if it had watched a missing key.
 

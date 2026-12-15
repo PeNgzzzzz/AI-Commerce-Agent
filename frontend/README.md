@@ -4,6 +4,8 @@ The React and Vite client sends text, image and combined queries to FastAPI. Run
 
 The UI numbers products in search order, shows the executed actions and active filters, and offers follow-ups for the latest response. Try **Compare the first two**, **Help me choose** and **Lowest price**. The table compares price, rating, color, availability, material and use cases. Details and comparisons keep the original result numbering.
 
+For a [shopping bundle](../docs/bundles.md), try **A backpack, running shoes and a cap for $300 total**. Use **Lock #1**, **Replace #3** and **Edit budget**. **Compare** previews a cheaper set when available. A failed edit shows the minimum cost or conflicting conditions. **Undo edit** restores the previous feasible plan. The [panel](src/components/BundlePanel.jsx) displays the server's prices and sends edits as ordinary chat messages.
+
 For a [photo clarification](../docs/clarification.md), choose a numbered product type, type a correction or select **Show results anyway**. Try **Wrong category** after receiving a list. The thumbs-up button uses the chosen product as the new visual reference. Thumbs-down hides it for this search. These controls are active on the latest results and send ordinary chat messages with the current turn number.
 
 Open **Preferences** to save a color, brand or budget, check what was learned, pause personalization or enter gift mode. **Compare styles** presents two randomized options from the same product type. Under **More details**, use **Select**, **Why** or **Less like this**. A dislike carries into future searches. **Hide** affects this search only.
@@ -36,4 +38,4 @@ python -m playwright install chromium --only-shell
 python scripts/smoke_ui.py
 ```
 
-The test uses an isolated Chromium context and blocks external requests. It checks actual text results, an excluded category chip, a new tab's session, comparison and selection, a declined budget change in Chinese, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It covers a type correction, both feedback buttons and choosing or skipping an ambiguous type. Use the default `entropy` policy. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.
+The test uses an isolated Chromium context and blocks external requests. It checks actual text results, an excluded category chip, a new tab's session, comparison and selection, a declined budget change in Chinese, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It covers bundle replacements, budget failure and rollback, a type correction, both feedback buttons and choosing or skipping an ambiguous type. Use the default `entropy` policy. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.

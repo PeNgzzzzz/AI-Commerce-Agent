@@ -24,6 +24,10 @@ The local planner recognizes common English shopping terms and a limited Chinese
 ```mermaid
 flowchart LR
     Request[Text and session ID] --> State[Load search and displayed list]
+    State --> Bundle[Parse shopping list or edit locally]
+    Bundle --> Optimize[Find a complete set under budget]
+    Optimize --> Reply
+    Optimize --> Ask
     State --> Plan[Local or OpenAI planner]
     Plan --> Validate[Validate action and arguments]
     Validate --> Search[Search or refine]
@@ -37,7 +41,9 @@ flowchart LR
     Ask --> Reply
 ```
 
-[Planning](../backend/planning.py) defines the function schemas, allowed transitions and local decisions. [Execution](../backend/agent.py) calls retrieval, resolves selections, and renders [catalog-backed replies](../backend/shopping_responses.py). Each turn permits one retrieval action followed by at most one inspection or question. The controller can also answer from the current list without retrieving again.
+[Planning](../backend/planning.py) defines the function schemas, allowed transitions and local decisions. [Execution](../backend/agent.py) calls retrieval, resolves selections, and renders [catalog-backed replies](../backend/shopping_responses.py). A single-product turn permits one retrieval action followed by at most one inspection or question. The controller can also answer from the current list without retrieving again.
+
+For a [shopping bundle](bundles.md), the local controller resolves the list before optional model planning. It can search up to four types concurrently. It reuses the ordered IDs on a budget or color change. Type `背包和钱包，总预算180美元`, then `背包别动，钱包换成棕色`. Failed edits keep a rollback target and an explicit question about what to change.
 
 | Operation | Input and effect |
 |---|---|
@@ -54,6 +60,11 @@ flowchart LR
 | `correct_attribute` | Apply a specific correction while preserving the other active constraints and image. |
 | `reject_results` | Hide the rejected IDs during this search and refill the page. |
 | `refine_visual_reference` | Use the preferred card's image as the reference and exclude its ID. |
+| `plan_bundle` / `search_candidates` | Parse two to four requested types and rank the types that lack a cached order. |
+| `lock_item` / `unlock_item` / `replace_item` | Resolve the prior SKU for each position. A locked SKU cannot be replaced. |
+| `add_item` / `remove_item` / `replan_bundle` | Apply a list edit, new budget or filter to the previous plan. |
+| `optimize_bundle` / `explain_tradeoff` | Find a complete feasible set, compare it with its minimum price or explain a conflict. |
+| `choose_cheapest` / `restore_bundle` | Use the lowest-price eligible set or restore the last feasible state after a failed edit. |
 
 Photo uploads enter through `search_image` or `search_multimodal`. The UI can also supply a catalog ID directly for **Search Similar**. The model only receives numbered positions. A request for checkout gets a read-only response. No tool places orders or changes inventory.
 
@@ -96,6 +107,7 @@ The [memory controller](../backend/memory.py) processes explicit bilingual comma
 | `make verify-planner verify-agent-photos` | Rescores the saved model calls and photo edits offline. |
 | `make eval-planner-local eval-agent-photos` | Runs the full planner suite and photo edits with local images, CLIP and a trained ranker. |
 | `make check-agent-search` | Checks direct retrieval against the HTTP agent with both local rankers. |
+| `make verify-bundles` | Repeats the [constraint experiments](../eval/results/bundles.md) and [480 HTTP requests](../eval/results/bundle-replay.md) with saved rankings and verifies the independent basket report. |
 | `make test-agent-stack` | Runs native LightGBM, the SDK transport test and mocked function calls over real CLIP and LambdaMART. |
 | `make test-all` | Adds Redis transaction, conflict, expiry and reset tests to the model stack. |
 | `make check-replicas check-replicas-ltr` | Replays all 26 scenarios across two independent API processes with a shared Redis server. |

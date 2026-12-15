@@ -13,6 +13,9 @@ flowchart TD
     UI[React client] --> API[FastAPI]
     API --> Monitoring[Prometheus metrics]
     API --> Agent[Local or OpenAI planner]
+    API --> List[Local shopping list controller]
+    List <--> State
+    List --> Search
     State[Session filters and displayed options] <--> Agent
     State <--> Store[Local memory and SQLite or shared Redis]
     Agent --> Tool[Validate tool and arguments]
@@ -42,6 +45,10 @@ flowchart TD
     LLM --> Adjust
     Adjust --> Personalize[Reorder within article slots]
     Profiles --> Personalize
+    Personalize --> Solve[Budget and compatibility solver]
+    List --> Solve
+    Solve --> Summary
+    Solve --> Ask
     Personalize --> Optional[Final top K]
     Optional --> Observe[Observe returned items]
     Article --> Risk[Question policy]
@@ -82,6 +89,8 @@ The local service uses memory for dialogue and SQLite for [preferences](../backe
 [Agent orchestration](../backend/agent.py) executes a bounded sequence of [validated shopping tools](../backend/planning.py). A deterministic planner works offline. The OpenAI planner receives actual tool observations and may use the local CLIP indexes and LambdaMART. The [conversation](../backend/dialogue.py) tracks explicit constraints, displayed order, focus, comparison group, pending questions and an optional CLIP image vector. The [frontend](../frontend/src/App.jsx) supplies the last acknowledged turn and refreshes the list if the server completed a canceled request. See the [shopping agent guide](agent.md) for decision rules and recovery.
 
 ## Measurement boundary
+
+The [bundle controller](../backend/bundle_agent.py) extends per-type retrieval with all remaining in-stock IDs. It recomputes eligibility and profile adjustments on each edit. The [solver experiment](../eval/results/bundles.md) times selection on frozen candidate pools. It excludes retrieval, minimum-price diagnosis and HTTP processing. The [bundle replay](../eval/results/bundle-replay.md) checks the full request path separately. The independent [historical basket study](../eval/results/basket-completion.md) has its own SKU vocabulary and never enters the serving system.
 
 The [retrieval runner](../eval/eval_retrieval.py) directly exercises retrieval with no user profile. It never passes gold labels into candidate generation. Query encoding, image loading and ranking are timed. Agent routing, summary generation, browser rendering and user preferences are outside this measurement. The separate [dialogue runner](../eval/eval_agent.py) exercises FastAPI with isolated profiles and checks tool decisions, filter retention and result references. See [evaluation methodology](results.md) before interpreting the scores.
 

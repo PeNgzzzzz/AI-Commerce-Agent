@@ -1,13 +1,14 @@
 # AI Commerce Agent
 
-A shopping agent that searches by text or photo, compares products and learns from explicit feedback. Shoppers can correct a mistake in English or Chinese, save preferences across visits or shop for someone else without changing their profile.
+A shopping agent that searches by text or photo, builds a set of products within one budget and learns from explicit feedback. Shoppers can lock an item, revise a plan in English or Chinese and save preferences across visits.
 
-[Run locally](#run-the-local-app) · [Try three photo conversations](docs/clarification.md#try-three-conversations) · [Verify results](#run-the-tests-and-lexical-benchmark) · [Architecture](docs/architecture.md) · [API](backend/README.md) · [Frontend](frontend/README.md)
+[Run locally](#run-the-local-app) · [Plan a bundle](docs/bundles.md) · [Try a photo](docs/clarification.md#try-three-conversations) · [Verify results](#run-the-tests-and-lexical-benchmark) · [Architecture](docs/architecture.md) · [API](backend/README.md) · [Frontend](frontend/README.md)
 
 The local demo runs without an API key. React and FastAPI serve a [catalog of 1,200 products across 74 article types](backend/data/catalog/products.json). Retrieval combines BM25, CLIP and explicit filters with optional LightGBM reranking. The local and OpenAI planners share the same shopping tools.
 
 | Experiment | Result | Evaluation |
 |---|---|---|
+| [Can the agent keep a shopping list within budget?](docs/bundles.md) | Exact search solved **347/347** feasible initial requests. Preserving untouched items cut edits with avoidable replacements from **30 to 0** across 261 feasible changes. | [731 simulated tasks](eval/results/bundles.md) · [480 API requests](eval/results/bundle-replay.md) |
 | [Does feedback improve the shortlist?](docs/personalization.md) | The validation-selected strategy raised preference nDCG@5 from **0.5694 to 0.9103**. | [1,008 simulated shoppers, eight strategies and a shuffled control](eval/results/personalization.md) |
 | [Can past purchases predict the next basket?](eval/results/retail.md) | For returning shoppers, nDCG@10 rose from **0.2956 to 0.3096** over a repeat-count baseline. | [1,337 shoppers in November, 479 in a forward audit](eval/results/retail.md) |
 | [When should the agent ask?](docs/clarification.md) | Predicting recoverable errors raised first-card accuracy within two turns from **84.0% to 89.5%** with 66 questions. | [468 photos, seven policies](eval/results/clarification.md) |
@@ -15,7 +16,17 @@ The local demo runs without an API key. React and FastAPI serve a [catalog of 1,
 | [Does learning to rank help?](docs/learning-to-rank.md) | LambdaMART raised nDCG@5 from **0.7535 to 0.8226** over rules on the same candidates. | [205 held-out queries](eval/results/ltr-test.md) |
 | [Can a conversation move between servers?](docs/operations.md) | Two API processes sharing Redis passed **84/84 turns** with each ranker. | [Rules](eval/results/replicas-rules.json) · [Guarded LambdaMART](eval/results/replicas-ltr.json) |
 
-These are offline experiments. The fashion tasks use catalog-derived labels, scripted shoppers and simulated prices and inventory. The independent [UCI Online Retail](https://doi.org/10.24432/C5BW33) study uses historical purchases. No transaction data enters the shopping app. Run `make install-core verify-personalization verify-clarification` in a Python 3.11+ virtual environment to check the reports without downloading images, orders or models.
+These are offline experiments. The fashion tasks use catalog-derived labels, scripted shoppers and simulated prices and inventory. The independent [UCI Online Retail](https://doi.org/10.24432/C5BW33) studies use historical purchases. No transaction data enters the shopping app. Run `make install-core verify-bundles verify-personalization verify-clarification` in a Python 3.11+ virtual environment to check the reports without downloading images, orders or models.
+
+## Replanning a shopping list
+
+Try `A backpack, running shoes and a cap for $300 total`. Lock the backpack, replace the cap and lower the budget. The [bundle panel](docs/bundles.md#try-it) shows the total, remaining spend, changed items and the cheapest complete alternative. If a lock blocks the new budget, the agent checks which locks would need to change and waits for an explicit edit.
+
+![Number of feasible requests solved and number reaching the maximum model score](eval/results/bundles.svg)
+
+Reserving enough money for later items helped a width-eight beam solve **346/347** feasible requests, up from **258/347**. Exact search found the remaining same-color set. During edits, minimizing unrequested replacements cost 7.28 model points on average. Mean saved-preference match fell from 50.6% to 49.0%. [Ablation, timing and paired intervals](eval/results/bundles.md)
+
+In a separate [basket completion experiment](eval/results/basket-completion.md), blending the shopper's previous purchases with one observed item raised November nDCG@10 from **0.2394 to 0.2715**. The smaller December audit had an interval spanning zero. This tests co-purchase prediction on historical orders. Fashion coordination still uses an explicit scoring rule.
 
 ## Learning from feedback
 
@@ -138,12 +149,13 @@ make eval-agent
 make eval-planner verify-planner verify-agent-photos
 make verify-ltr verify-category verify-clarification
 make verify-personalization
+make verify-bundles
 make verify-api
 ```
 
 `make eval` runs three lexical baselines on development queries. `make eval-agent` exercises 22 text dialogues, checks all 394 first-turn text rankings against direct retrieval and replays 296 two-turn edits. `make eval-planner` runs 36 more text dialogues. `make verify-planner verify-agent-photos` recomputes the planner and photo reports from saved observations. `make verify-ltr` checks the held-out ranking report from saved predictions. `make verify-api` recomputes both service reports from 4,320 saved request timings. These commands require no CLIP weights, LightGBM installation, Kaggle images or API keys.
 
-`make verify-category` checks the saved candidate pools, rankings, metrics and API responses using core dependencies. `make verify-clarification` refits the question policies from saved development observations and verifies the recorded decisions, report and chart. The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
+`make verify-bundles` runs the optimizers and HTTP dialogues again with saved category rankings, then checks the basket metrics. `make verify-category` checks the saved candidate pools, rankings, metrics and API responses using core dependencies. `make verify-clarification` refits the question policies from saved development observations and verifies the recorded decisions, report and chart. The [CI workflow](.github/workflows/retrieval.yml) also checks Redis transactions, native LightGBM training on a small fixture, the frontend, container images and Prometheus rules. For local testing with Redis, see [integration commands](docs/operations.md#measure-across-processes).
 
 ## Run the local app
 

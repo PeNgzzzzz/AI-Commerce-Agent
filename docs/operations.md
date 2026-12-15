@@ -62,9 +62,12 @@ make test-redis
 # After installing the full app, preparing images and training the ranker
 make test-all
 make check-replicas check-replicas-ltr
+make check-bundle-replicas
 ```
 
 The [replica test](../eval/check_replicas.py) starts two independent Uvicorn processes with local inference. Requests from each shopper alternate between the processes. A reset in one process must immediately clear the other process's view. The [rules trace](../eval/results/replicas-rules.json) and [guarded LambdaMART trace](../eval/results/replicas-ltr.json) each passed **26/26 dialogues, 84/84 turns and 23/23 reference checks**. These are scripted scenarios using simulated catalog fields.
+
+With guarded LambdaMART, `make check-bundle-replicas` also reproduced all [48 shopping-list dialogues](../eval/results/bundle-replay.md) across those two processes. It compares 480 alternating responses with the single-process trace, including stale unlock attempts, failed cap changes and rollback. The two processes share Redis and load their own retrieval indexes.
 
 ## Latency experiment
 

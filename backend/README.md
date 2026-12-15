@@ -50,6 +50,7 @@ Responses keep `type`, `response` and `products`. Successful shopping requests a
 | `visible_ids` | Ordered IDs for the current search page. Position one maps to index zero. |
 | `focus`, `compared`, `selected` | The item referred to by “it”, the current comparison group and the positions selected in this reply |
 | `pending`, `suggestions` | Outstanding question and follow-ups that can be sent as text |
+| `bundle` | Optional [shopping list and budget state](#shopping-bundles). Present while a bundle is active, including on a stale-turn refresh. |
 
 The filter object includes positive lists such as `subcategories`, `brands` and `colors` and their `excluded_` counterparts. For example, `backpacks, not a handbag` sets `subcategories` to `["backpacks"]` and `excluded_subcategories` to `["handbags"]`. A lower or upper price limit includes a matching `min_inclusive` or `max_inclusive` flag.
 
@@ -58,6 +59,24 @@ When `pending` is `relax_budget`, an explicit yes removes the price bounds. A re
 When `pending` is `category`, `products` and `visible_ids` are empty. Send `#2`, a type name or `Show results anyway` through `/chat` with the acknowledged turn. The number resolves against `category_options`. Outside that question, `Wrong category` opens it explicitly, `I meant a messenger bag, not a backpack` corrects the type, `Hide #2` suppresses the second product for this search and `I like #2` switches the visual reference. See [examples and policy behavior](../docs/clarification.md).
 
 An inspection can return only the requested products. A compound search returns the entire new page with `selected` identifying the subset. If `expected_turn` disagrees with the server, the response has type `context-sync` and the current products. The server leaves the attempted request unapplied. Refresh the visible list before asking again. Clients omitting the precondition retain the original API behavior.
+
+## Shopping bundles
+
+Send `{"message":"a black backpack and a brown wallet, budget $150","expected_turn":0}` to `/chat` in a fresh session. With the same header and the returned turn number, send `{"message":"Lock #1 and change the wallet to black, budget $140","expected_turn":1}`. The bundled catalog yields $149 and then $135. Type `Budget $130` to exercise the failed-edit path.
+
+The fields below belong to `agent.bundle`. Prices are USD. Positions start at one and follow request order.
+
+| Field | Meaning |
+|---|---|
+| `status` | `ready`, `needs_budget`, `over_budget`, `unavailable` for an empty item pool or `incompatible` for conflicting relationships |
+| `budget`, `strict`, `total`, `remaining` | The requested ceiling, whether equality is forbidden, selected sum and spendable balance. A strict cap reserves one cent. |
+| `slots`, `changed` | Ordered article types with position, lock, availability and item filters. Changed positions identify replaced products. |
+| `same_color`, `same_brand`, `different_colors`, `different_brands` | Hard pairwise conditions. The `excluded_*` and `prefer_*` lists carry global exclusions and soft preferences. |
+| `minimum`, `shortfall` | Lowest total satisfying all constraints except the shared cap, if one exists. The gap applies only when over budget. |
+| `cheapest` | Ordered preview of a distinct minimum-price alternative for a ready set, otherwise empty. |
+| `can_undo`, `unlock_option` | Whether `Undo edit` can restore the last feasible plan. The optional proposal gives the fewest positions to unlock and the resulting minimum price. |
+
+A successful plan has type `bundle` and a product per slot. A failed solve returns `bundle-clarification`, `pending` set to `bundle`, and empty product and ID arrays. An ambiguous request such as replacing a locked product instead asks for clarification and keeps the current state. Only explicit changes apply. Send `Unlock #1`, `Replace #2`, `Use cheapest bundle` or `Start over` with the usual turn precondition. See [examples, optimization and limits](../docs/bundles.md).
 
 ## Runtime profiles
 

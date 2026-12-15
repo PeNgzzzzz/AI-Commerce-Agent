@@ -211,6 +211,51 @@ def main():
         clear.press("Enter")
         expect(similar).to_have_count(0)
 
+        # A new tab identity was created when the other tab disconnected.
+        page.set_viewport_size({"width": 390, "height": 852})
+        initial = send("A backpack, running shoes and a cap for $300 total", "/chat")
+        session = initial.request.headers["x-session-id"]
+        bundle = initial.json()["agent"]
+        assert bundle["bundle"]["total"] <= 300
+        panels = page.get_by_role("region", name="Shopping bundle", exact=True)
+        expect(panels.last).to_contain_text("Your bundle")
+        locked = follow_up("Lock #1")["agent"]
+        assert locked["visible_ids"] == bundle["visible_ids"]
+        expect(panels.first.get_by_role("button")).to_have_count(0)
+        expect(panels.last.get_by_role("button", name="Unlock #1")).to_be_visible()
+        changed = follow_up("Replace #3")["agent"]
+        assert changed["visible_ids"][:2] == locked["visible_ids"][:2]
+        assert changed["bundle"]["changed"] == [3]
+        panels.last.get_by_role("button", name="Edit budget").click()
+        panels.last.get_by_role("spinbutton").fill("100")
+        too_low = follow_up("Apply")["agent"]
+        assert not too_low["visible_ids"] and too_low["bundle"]["status"] == "over_budget"
+        expect(panels.last).to_contain_text("short")
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        restored = follow_up("Undo edit")["agent"]
+        assert restored["visible_ids"] == changed["visible_ids"]
+        page.set_viewport_size({"width": 1280, "height": 900})
+        if restored["bundle"]["cheapest"]:
+            panels.last.get_by_role("button", name="Compare").click()
+            expect(panels.last.get_by_role("group", name="Lowest price bundle")).to_be_visible()
+            cheapest = follow_up("Use cheapest bundle")["agent"]
+            assert cheapest["bundle"]["total"] == restored["bundle"]["minimum"]
+            assert cheapest["visible_ids"][0] == bundle["visible_ids"][0]
+            best = follow_up("Re-optimize all")["agent"]["bundle"]
+            if best["total"] > best["minimum"]:
+                send("Lock #1 and #2 and #3", "/chat")
+                refused = send(f"Budget ${best['minimum']:.2f}", "/chat").json()["agent"]["bundle"]
+                assert refused["status"] == "over_budget" and all(s["locked"] for s in refused["slots"])
+                proposal = refused["unlock_option"]
+                labels = " and ".join(f"#{i}" for i in proposal["positions"])
+                button = f"Unlock {labels} · from ${proposal['minimum']:.2f}"
+                accepted = follow_up(button)["agent"]["bundle"]
+                assert accepted["status"] == "ready" and accepted["total"] <= best["minimum"]
+                unlocked = [s["position"] for s in accepted["slots"] if not s["locked"]]
+                assert unlocked == proposal["positions"]
+        clear.press("Enter")
+        expect(panels).to_have_count(0)
+
         # Turn on browser memory without carrying the anonymous conversation over.
         def settings(target):
             target.get_by_role("button", name="Preferences", exact=True).click()
@@ -299,7 +344,7 @@ def main():
         browser.close()
         print(
             "Passed search, comparison, references, recovery, mobile photo clarification, feedback, "
-            "cross-tab memory, style votes, gift mode, pause, deletion and cancellation."
+            "cross-tab memory, style votes, gift mode, pause, deletion, bundle edits and cancellation."
         )
 
 

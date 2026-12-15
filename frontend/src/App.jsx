@@ -16,6 +16,7 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'
 const SESSION_KEY = 'commerce-session-id'
 const DEVICE_KEY = 'commerce-memory-key'
 const examples = [
+  'A backpack, running shoes and a cap for $300 total',
   'Find black backpacks under $100',
   'Show me watches and compare the first two',
   'Running shoes in stock',
@@ -243,7 +244,7 @@ export default function App({ mode, toggleMode }) {
               What are you looking for?
             </Typography>
             <Typography color="text.secondary">
-              Describe an item or attach a photo. Then narrow the search, compare options or ask for something cheaper.
+              Describe an item, upload a photo or plan a bundle with a shared budget.
             </Typography>
             <Stack spacing={1}>
               {examples.map(text => (

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Box, Button, Chip, Stack, Typography } from '@mui/material'
 import productImage from '../productImage'
 import MessageBubble from './MessageBubble'
+import BundlePanel from './BundlePanel'
 import ProductCard from './ProductCard'
 import TypingIndicator from './TypingIndicator'
 
@@ -10,6 +11,10 @@ const labels = {
   find_similar: 'Visual alternatives', get_product_details: 'Product details', compare_products: 'Comparison',
   show_more: 'Next page', search_image: 'Photo search', search_multimodal: 'Photo and text',
   choose_product: 'Selected option',
+  plan_bundle: 'Shopping list', search_candidates: 'Item searches', optimize_bundle: 'Bundle optimization',
+  replan_bundle: 'Revised budget or filters', replace_item: 'Replacement', lock_item: 'Item lock',
+  unlock_item: 'Unlock', add_item: 'Added item', remove_item: 'Removed item',
+  choose_cheapest: 'Lowest price', explain_tradeoff: 'Price check', restore_bundle: 'Previous bundle',
   confirm_category: 'Product type confirmed', correct_attribute: 'Correction applied',
   reject_results: 'Items hidden', refine_visual_reference: 'New style reference',
   skip_clarification: 'Original matches',
@@ -150,7 +155,9 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
       {rows.length >= 2 && <Comparison rows={rows} />}
       {choosingStyle && <StyleChoice options={options} suggestions={agent.suggestions}
         latest={latest} loading={loading} onFollowUp={onFollowUp} />}
-      {!choosingStyle && cards.length > 0 && (
+      {agent?.bundle && <BundlePanel agent={agent} products={products} loading={loading}
+        latest={latest} onFollowUp={onFollowUp} />}
+      {!choosingStyle && !agent?.bundle && cards.length > 0 && (
         <Box sx={{ display: 'grid', gap: 1.5, mt: 1.5, gridTemplateColumns: {
           xs: 'minmax(0, 1fr)', sm: 'repeat(auto-fit, minmax(min(215px, 100%), 1fr))',
         } }}>
@@ -162,7 +169,7 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
           ))}
         </Box>
       )}
-      {latest && agent && (
+      {latest && agent && !agent.bundle && (
         <Stack direction="row" gap={1} flexWrap="wrap" mt={1.5} role="group"
           aria-label={choosingType ? 'Choose a product type' : 'Suggested follow-ups'}>
           {agent.can_compare_styles && <Button onClick={() => onFollowUp('Compare styles')}

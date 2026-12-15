@@ -9,6 +9,8 @@ export default defineConfig({
     include: [
       '@mui/icons-material/ThumbUpOutlined', '@mui/icons-material/ThumbDownOutlined',
       '@mui/icons-material/Tune', '@mui/icons-material/Close',
+      '@mui/icons-material/LockOutlined', '@mui/icons-material/LockOpenOutlined',
+      '@mui/icons-material/SwapHorizRounded', '@mui/icons-material/TuneRounded',
     ],
   },
   server: {

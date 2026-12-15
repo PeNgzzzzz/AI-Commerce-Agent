@@ -25,6 +25,7 @@ from .reranking import (
     product_text,
     rerank_products,
 )
+from .taste import rerank as personalized_order
 from .visual_category import CategoryPolicy, category_index
 
 settings = get_settings()
@@ -480,11 +481,14 @@ def retrieve_products_debug(
         reserved=reserved,
     )
     ranked = candidates
+    policy = settings.personalization_policy if settings.enable_personalization else "off"
+    if user_profile and user_profile.get("paused"):
+        policy = "off"
     if use_rules:
         ranked = rerank_products(
             query=raw,
             candidates=candidates,
-            user_profile=user_profile,
+            user_profile=user_profile if policy == "legacy" else None,
             mode=mode,
             personalization_scale=personalization_scale,
             rerank_scale=rerank_scale,
@@ -516,6 +520,19 @@ def retrieve_products_debug(
     before_category = final
     if prediction is not None and category_policy.rerank:
         final = prediction.rerank(final)
+    # Keep the same visual guard even when a generic prompt uses the multimodal route.
+    visual_only = mode == "image" or (mode == "multimodal" and not raw)
+    protected_intent = strategy == "ltr-guarded" and mode == "multimodal" and bool(intents)
+    if use_rules and user_profile and not protected_intent:
+        final = personalized_order(
+            final,
+            user_profile,
+            index.by_id,
+            policy=policy,
+            mode="image" if visual_only else mode,
+            guarded=strategy == "ltr-guarded",
+            use_clip=settings.clip_text_enabled and not lexical_only,
+        )
     if on_category and prediction and not prediction.exact and final and exclude_id is None:
         on_category(observe(prediction, explicit, index.by_id, image_scores, final))
     return {

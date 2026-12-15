@@ -1,2 +1,4 @@
 # Optional training and inference dependency. Install after the backend.
 lightgbm==4.7.0
+# Sparse co-purchase counts in the separate retail benchmark.
+scipy>=1.10,<2

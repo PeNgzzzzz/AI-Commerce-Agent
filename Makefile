@@ -29,6 +29,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-agent-photos verify-agent-photos eval-planner-audit
 .PHONY: check-category-data eval-category-dev eval-category-test eval-category-masked eval-category-api eval-category verify-category
 .PHONY: check-clarification-data train-clarification eval-clarification verify-clarification
+.PHONY: train-personalization eval-personalization eval-memory download-retail eval-retail verify-personalization dev-personalized
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -182,6 +183,27 @@ eval-clarification: train-clarification
 verify-clarification:
 	CLARIFICATION_MODEL_PATH=backend/data/clarification.json $(OFFLINE_ENV) $(PYTHON) -m eval.clarification_report --dir eval/results --verify
 
+train-personalization: check-ltr-data
+	$(LTR_RUN) -m eval.preference_benchmark --train-only
+
+eval-personalization: check-ltr-data
+	$(LTR_RUN) -m eval.preference_benchmark --dir $(REPORT_DIR)
+	$(LTR_RUN) -m eval.memory_replay --dir $(REPORT_DIR)
+
+eval-memory: check-ltr-data
+	$(LTR_RUN) -m eval.memory_replay --dir $(REPORT_DIR)
+
+download-retail:
+	$(PYTHON) -m eval.retail_data
+
+eval-retail:
+	$(LTR_RUN) -m eval.retail_benchmark --dir $(REPORT_DIR)
+
+verify-personalization:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.preference_benchmark --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.memory_replay --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.retail_benchmark --dir eval/results --verify
+
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes
 
@@ -235,6 +257,9 @@ dev-redis-ltr:
 dev-ltr: build-local-indexes
 	$(LTR_RUN) -c "from backend.ltr import get_ranker; get_ranker()"
 	LTR_PYTHON="$(PYTHON)" LOCAL_RANKER=$(LTR_SERVING) ENABLE_RERANKING=true $(MAKE) dev-local PYTHON_BIN=./scripts/ltr-python.sh
+
+dev-personalized:
+	PERSONALIZATION_POLICY=$${PERSONALIZATION_POLICY:-visual} $(MAKE) dev-ltr LTR_SERVING=ltr-guarded
 
 dev-openai-ltr: build-local-indexes
 	$(LTR_RUN) -c "from backend.ltr import get_ranker; get_ranker()"

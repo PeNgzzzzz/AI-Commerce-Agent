@@ -10,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ClarificationPolicy = Literal["off", "confidence", "margin", "entropy", "learned", "gain", "always"]
+PersonalizationPolicy = Literal[
+    "off", "legacy", "profile", "learned", "session", "decay", "negative", "visual"
+]
 
 
 class Settings(BaseSettings):
@@ -52,6 +55,9 @@ class Settings(BaseSettings):
     enable_background_warmup: bool = True
     warmup_clip_model: bool = True
     enable_personalization: bool = True
+    personalization_policy: PersonalizationPolicy = "profile"
+    personalization_model_dir: Path = REPO_ROOT / "backend" / ".artifacts" / "personalization"
+    device_memory_ttl_seconds: int = Field(default=90 * 86400, gt=0)
     enable_reranking: bool = True
     local_ranker: Literal["rules", "ltr", "ltr-guarded"] = "rules"
     visual_category_policy: Literal["legacy", "adaptive"] = "adaptive"

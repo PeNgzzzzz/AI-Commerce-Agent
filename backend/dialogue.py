@@ -8,6 +8,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, fields, replace
 from typing import Annotated, Literal
+from uuid import uuid4
 
 import numpy as np
 from pydantic import PlainSerializer, PlainValidator, TypeAdapter
@@ -16,7 +17,12 @@ from .config import get_settings
 from .constraints import Constraints
 from .personalization import clear_profile
 from .retrieval import get_lexical_index
-from .shared_session import SessionUnavailable, reset_shared, shared_turn
+from .shared_session import (
+    SessionUnavailable,
+    device_profile,
+    reset_shared,
+    shared_turn,
+)
 
 settings = get_settings()
 
@@ -60,6 +66,10 @@ class Conversation:
     focus: int | None = None
     compared: tuple[int, ...] = ()
     pending: str | None = None
+    episode: str = field(default_factory=lambda: uuid4().hex)
+    memory_epoch: str = ""
+    gift: bool = False
+    pair: tuple[int, ...] = ()
     history: tuple[dict[str, str], ...] = ()
     updated: float = field(default_factory=time.monotonic)
 
@@ -112,7 +122,9 @@ def _unpack(payload: dict | None) -> Conversation:
             if "match_debug" in ref:
                 product = {**product, "match_debug": ref["match_debug"]}
             page.append(product)
-        positions = (*state.compared, *((state.focus,) if state.focus is not None else ()))
+        positions = (*state.compared, *state.pair, *((state.focus,) if state.focus is not None else ()))
+        if state.pending == "preference" and (len(state.pair) != 2 or len(set(state.pair)) != 2):
+            raise ValueError("Invalid preference comparison")
         if state.turn < 1 or any(pos < 1 or pos > len(page) for pos in positions):
             raise ValueError("Invalid conversation")
         return replace(state, visible=tuple(page))
@@ -130,7 +142,7 @@ CONVERSATION_MEMORY: OrderedDict[str, Conversation] = OrderedDict()
 def session_lock(user_id: str):
     if settings.session_backend == "redis":
         return shared_turn(user_id)
-    return _LOCKS[hash(user_id) % len(_LOCKS)]
+    return _LOCKS[hash(device_profile.get() or user_id) % len(_LOCKS)]
 
 
 def recall(user_id: str) -> Conversation:
@@ -147,12 +159,14 @@ def recall(user_id: str) -> Conversation:
         return CONVERSATION_MEMORY.get(user_id, Conversation())
 
 
-def remember(user_id: str, state: Conversation, message: str, answer: str) -> int:
-    history = (
-        *state.history,
-        {"role": "user", "content": message},
-        {"role": "assistant", "content": answer},
-    )
+def remember(user_id: str, state: Conversation, message: str, answer: str, *, private: bool = False) -> int:
+    history = state.history
+    if not private:
+        history = (
+            *history,
+            {"role": "user", "content": message},
+            {"role": "assistant", "content": answer},
+        )
     updated = replace(
         state,
         turn=state.turn + 1,

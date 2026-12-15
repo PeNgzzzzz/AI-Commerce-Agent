@@ -27,8 +27,10 @@ from .dialogue import reset_memory as clear_session
 from .embeddings import ensure_indexes_loaded, get_clip_components
 from .http_service import Runtime, ServiceMiddleware
 from .ltr import get_ranker
+from .memory import memory_status
 from .metrics import observe_turn, registry
 from .shared_session import SessionConflict, SessionUnavailable, check_session_store
+from .taste import FEATURES, load_model
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -72,6 +74,14 @@ def _load_resources(*, startup: bool) -> None:
         get_clip_components()
     if settings.local_ranker != "rules":
         get_ranker()
+    if settings.enable_personalization and settings.personalization_policy in FEATURES:
+        if (
+            not settings.clip_text_enabled
+            or not settings.enable_reranking
+            or settings.local_ranker != "ltr-guarded"
+        ):
+            raise RuntimeError("Learned personalization requires local CLIP and the ltr-guarded ranker.")
+        load_model(settings.personalization_model_dir, settings.personalization_policy)
 
 
 def _warmup(runtime: Runtime) -> None:
@@ -121,6 +131,7 @@ class ChatRequest(BaseModel):
 
 class SimilarProductRequest(BaseModel):
     product_id: str = Field(min_length=1, max_length=128)
+    expected_turn: int | None = Field(default=None, ge=0, strict=True)
 
 
 @app.exception_handler(SessionConflict)
@@ -205,14 +216,22 @@ def chat(request_data: ChatRequest, request: Request):
 
 
 @app.post("/search-image")
-def search_image(file: UploadFile, request: Request):
+def search_image(
+    file: UploadFile, request: Request, expected_turn: Annotated[int | None, Form(ge=0)] = None
+):
     with temporary_image(file) as path:
-        return observe_turn(process_image_query(path, request.state.session_id))
+        return observe_turn(
+            process_image_query(path, request.state.session_id, expected_turn=expected_turn)
+        )
 
 
 @app.post("/search-similar-product")
 def search_similar_product(request_data: SimilarProductRequest, request: Request):
-    return observe_turn(process_catalog_image_query(request_data.product_id, request.state.session_id))
+    return observe_turn(
+        process_catalog_image_query(
+            request_data.product_id, request.state.session_id, expected_turn=request_data.expected_turn
+        )
+    )
 
 
 @app.post("/chat-multimodal")
@@ -227,7 +246,14 @@ def chat_multimodal(
             get_agent_response(message, request.state.session_id, expected_turn=expected_turn)
         )
     with temporary_image(file) as path:
-        return observe_turn(process_multimodal_query(message, path, request.state.session_id))
+        return observe_turn(
+            process_multimodal_query(message, path, request.state.session_id, expected_turn=expected_turn)
+        )
+
+
+@app.get("/memory-status")
+def get_memory_status(request: Request):
+    return memory_status(request.state.session_id)
 
 
 @app.post("/reset-memory")

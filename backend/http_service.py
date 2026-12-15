@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -15,12 +16,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .config import get_settings
 from .metrics import INFLIGHT, LATENCY, REQUESTS
+from .shared_session import device_profile
 from .vector_cache import TextVectorCache, request_cache
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
 SHOPPING = {"/chat", "/chat-multimodal", "/search-image", "/search-similar-product"}
-SESSION_ROUTES = SHOPPING | {"/reset-memory"}
+SESSION_ROUTES = SHOPPING | {"/reset-memory", "/memory-status"}
 ROUTES = SESSION_ROUTES | {"/healthz", "/readyz", "/metrics", "/docs", "/openapi.json"}
 
 
@@ -50,6 +52,7 @@ class ServiceMiddleware:
         status = 500
         admitted = False
         token = None
+        memory_token = None
 
         async def send_response(message):
             nonlocal status
@@ -59,7 +62,7 @@ class ServiceMiddleware:
                 headers["X-Request-Id"] = request_id
                 headers["Server-Timing"] = f"app;dur={(time.perf_counter() - start) * 1000:.2f}"
                 if "session_id" in state:
-                    headers[settings.session_header_key] = state["session_id"]
+                    headers[settings.session_header_key] = public_session
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
@@ -70,7 +73,17 @@ class ServiceMiddleware:
                 if len(values) > 1 or (value and not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,128}", value)):
                     error = JSONResponse({"detail": "Invalid session ID."}, status_code=400)
                     return await error(scope, receive, send_response)
-                state["session_id"] = value or uuid4().hex
+                public_session = value or uuid4().hex
+                state["session_id"] = public_session
+                keys = Headers(scope=scope).getlist("x-memory-key")
+                if keys:
+                    if len(keys) != 1 or not re.fullmatch("[0-9a-f]{64}", keys[0]):
+                        error = JSONResponse({"detail": "Invalid memory key."}, status_code=400)
+                        return await error(scope, receive, send_response)
+                    digest = hashlib.sha256(keys[0].encode()).hexdigest()
+                    memory_token = device_profile.set("commerce:profile/" + digest)
+                    # Changing device keys must not expose another device's conversation.
+                    state["session_id"] = digest + "/" + public_session
             if route in SHOPPING and scope["method"] == "POST":
                 if runtime.warming or runtime.failed:
                     error = JSONResponse(
@@ -91,6 +104,8 @@ class ServiceMiddleware:
                 token = request_cache.set(runtime.cache)
             await self.app(scope, receive, send_response)
         finally:
+            if memory_token is not None:
+                device_profile.reset(memory_token)
             if admitted:
                 request_cache.reset(token)
                 runtime.slots.release()

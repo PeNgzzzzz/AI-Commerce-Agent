@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -89,6 +90,61 @@ class RedisTurnTests(unittest.TestCase):
 
     def reset(self):
         self.client.post("/reset-memory", headers=self.headers).raise_for_status()
+
+    def test_profile_is_shared_across_tabs_with_independent_ttl_and_atomic_rollback(self):
+        key = uuid4().hex + uuid4().hex
+        self.headers["X-Memory-Key"] = key
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        profile_key = "commerce:profile/" + digest
+        tab_key = shared_session.session_key(digest + "/" + self.user)
+        self.chat("Remember I prefer red backpacks").raise_for_status()
+        original = self.redis.get(profile_key)
+        self.assertNotIn(key.encode(), original)
+        self.assertNotIn("profile", json.loads(self.redis.get(tab_key)))
+        self.assertGreater(self.redis.ttl(profile_key), self.redis.ttl(tab_key))
+        self.headers["X-Session-Id"] = uuid4().hex
+        other = self.chat("backpacks").json()
+        self.assertEqual(other["agent"]["turn"], 1)
+        self.assertEqual(other["products"][0]["color"], "Red")
+        pair = self.chat("Compare styles").json()["agent"]["selected"]
+        self.chat("Prefer #" + str(pair[0])).raise_for_status()
+        raw = self.redis.get(profile_key)
+        self.assertEqual(json.loads(raw)["events"][-1]["presented"], pair)
+        with (
+            patch.object(agent, "remember", side_effect=RuntimeError("late")),
+            self.assertRaisesRegex(RuntimeError, "late"),
+        ):
+            self.chat("Forget my preferences")
+        self.assertEqual(self.redis.get(profile_key), raw)
+        self.reset()
+        self.assertEqual(self.redis.get(profile_key), b"{}")
+        self.headers["X-Session-Id"] = self.user
+        self.assertEqual(self.chat("Show my preferences", expected_turn=1).json()["type"], "context-sync")
+
+    def test_other_tab_clear_conflicts_with_in_flight_device_profile_update(self):
+        self.headers["X-Memory-Key"] = uuid4().hex + uuid4().hex
+        self.chat("Remember I prefer black watches").raise_for_status()
+        started, resume = threading.Event(), threading.Event()
+
+        def delayed(**kwargs):
+            started.set()
+            if not resume.wait(5):
+                raise AssertionError("Timed out awaiting clear")
+            return retrieval.retrieve_products(**kwargs, strategy="bm25-rules")
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            patch.object(agent, "retrieve_products", side_effect=delayed),
+        ):
+            slow = pool.submit(self.chat, "backpacks")
+            try:
+                self.assertTrue(started.wait(5))
+                other = {**self.headers, "X-Session-Id": uuid4().hex}
+                self.client.post("/reset-memory", headers=other).raise_for_status()
+            finally:
+                resume.set()
+            self.assertEqual(slow.result(timeout=5).status_code, 409)
+        self.assertNotIn("black", self.chat("Show my preferences").json()["response"])
 
     def test_all_text_dialogues_and_explicit_redis_readiness(self):
         from eval.check_replicas import replay

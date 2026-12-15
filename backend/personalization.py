@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import json
+import hashlib
 import re
 import sqlite3
+import time
 from collections import Counter
 from contextlib import contextmanager
 from typing import Any
 
 from .config import get_settings
-from .shared_session import Profile, shared_turn
+from .shared_session import MAX_EVENTS, Event, Profile, device_profile, shared_turn
 
 settings = get_settings()
 
@@ -58,13 +59,21 @@ def load_profile(user_id: str) -> dict[str, Any]:
             return record.profile.model_dump()
 
     with _connect() as connection:
+        durable = device_profile.get()
         row = connection.execute(
-            "SELECT profile_json FROM session_profiles WHERE user_id = ?",
-            (user_id,),
+            "SELECT profile_json FROM session_profiles WHERE user_id = ? "
+            "AND updated_at > datetime('now', ?)",
+            (durable or user_id, f"-{profile_ttl()} seconds"),
         ).fetchone()
     if not row:
         return default_profile()
-    return json.loads(row[0])
+    return Profile.model_validate_json(row[0]).model_dump()
+
+
+def profile_ttl() -> int:
+    return (
+        settings.device_memory_ttl_seconds if device_profile.get() else settings.agent_session_ttl_seconds
+    )
 
 
 def clear_profile(user_id: str) -> None:
@@ -73,7 +82,9 @@ def clear_profile(user_id: str) -> None:
             record.profile = Profile()
         return
     with _connect() as connection:
-        connection.execute("DELETE FROM session_profiles WHERE user_id = ?", (user_id,))
+        connection.execute(
+            "DELETE FROM session_profiles WHERE user_id = ?", (device_profile.get() or user_id,)
+        )
 
 
 def save_profile(user_id: str, profile: dict[str, Any]) -> None:
@@ -85,6 +96,16 @@ def save_profile(user_id: str, profile: dict[str, Any]) -> None:
         return
 
     with _connect() as connection:
+        # Drop expired tab and device records on writes. The prefix cannot be a public session ID.
+        for kind, ttl in (
+            ("LIKE", settings.device_memory_ttl_seconds),
+            ("NOT LIKE", settings.agent_session_ttl_seconds),
+        ):
+            connection.execute(
+                f"DELETE FROM session_profiles WHERE user_id {kind} 'commerce:profile/%' "
+                "AND updated_at <= datetime('now', ?)",
+                (f"-{ttl} seconds",),
+            )
         connection.execute(
             """
             INSERT INTO session_profiles (user_id, profile_json, updated_at)
@@ -93,7 +114,7 @@ def save_profile(user_id: str, profile: dict[str, Any]) -> None:
                 profile_json = excluded.profile_json,
                 updated_at = CURRENT_TIMESTAMP
             """,
-            (user_id, json.dumps(profile)),
+            (device_profile.get() or user_id, Profile.model_validate(profile).model_dump_json()),
         )
 
 
@@ -111,20 +132,21 @@ def _extract_price_band(query: str) -> str | None:
     return None
 
 
-def profile_for_query(user_id: str, query: str, *, remove_budget: bool = False) -> dict[str, Any]:
+def profile_for_query(
+    user_id: str, query: str, *, remove_budget: bool = False, profile=None
+) -> dict[str, Any]:
     """Prepare a prospective profile. The agent commits it only after successful retrieval."""
-    profile = load_profile(user_id)
-    if not settings.enable_personalization:
+    profile = load_profile(user_id) if profile is None else dict(profile)
+    if not settings.enable_personalization or profile.get("paused"):
         return profile
     price_band = None if remove_budget else _extract_price_band(query)
     if price_band or remove_budget:
         profile["price_band"] = price_band
-    profile["last_query"] = query
+    profile["last_query"] = None
     return profile
 
 
-def update_profile_from_products(user_id: str, products: list[dict[str, Any]]) -> dict[str, Any]:
-    profile = load_profile(user_id)
+def add_positive(profile: dict, products: list[dict]) -> None:
     categories = [product.get("category") for product in products if product.get("category")]
     tags = [tag for product in products for tag in product.get("tags", [])]
     use_cases = [use_case for product in products for use_case in product.get("use_cases", [])]
@@ -136,27 +158,27 @@ def update_profile_from_products(user_id: str, products: list[dict[str, Any]]) -
     if use_cases:
         profile["preferred_use_cases"] = _bump(profile.get("preferred_use_cases", {}), use_cases)
 
-    save_profile(user_id, profile)
-    return profile
 
-
-def profile_summary(profile: dict[str, Any]) -> str | None:
-    categories = sorted(
-        profile.get("preferred_categories", {}).items(),
-        key=lambda item: item[1],
-        reverse=True,
+def log_event(profile, state, kind, positions=(), *, turn=None, slate=None, at=None):
+    """Record only IDs, provenance and query digest. A display is not a positive label."""
+    if not settings.enable_personalization or profile.get("paused") or state.gift:
+        return
+    query = state.search.query if state.search else ""
+    cards = state.visible if slate is None else slate
+    if any(not 1 <= i <= len(cards) for i in positions):
+        raise ValueError("Feedback must refer to the displayed page")
+    event = Event(
+        kind=kind,
+        episode=state.episode,
+        at=time.time() if at is None else at,
+        turn=state.turn + 1 if turn is None else turn,
+        query_hash=hashlib.sha256(query.encode()).hexdigest(),
+        slate=[str(p["id"]) for p in cards],
+        positions=list(positions),
+        presented=list(state.pair) if kind in {"pair", "skip"} else [],
+        policy=settings.personalization_policy,
+        ranker=settings.local_ranker,
     )
-    tags = sorted(
-        profile.get("preferred_tags", {}).items(),
-        key=lambda item: item[1],
-        reverse=True,
-    )
-
-    parts = []
-    if categories:
-        parts.append(f"leans toward {categories[0][0]}")
-    if tags:
-        parts.append(f"often likes {tags[0][0]}")
-    if profile.get("price_band"):
-        parts.append(f"current budget preference: {profile['price_band']}")
-    return "; ".join(parts) if parts else None
+    profile["events"] = [*profile.get("events", []), event.model_dump()][-MAX_EVENTS:]
+    if kind in {"reference", "like", "select", "pair"} and positions:
+        add_positive(profile, [cards[positions[0] - 1]])

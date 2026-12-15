@@ -263,7 +263,11 @@ def normalize(message: str) -> str:
     )
     text = re.sub(r"\b(?:cheaper|less expensive) than (\$\s*\d+|\d{2,})", r"under \1", text)
     text = re.sub(r"\b(tell me about|cheaper than|similar to|details for) (\d+)\b", r"\1 #\2", text)
-    text = re.sub(r"\b(hide|remove|dislike|dismiss|reject|skip|like|prefer|use) (\d+)$", r"\1 #\2", text)
+    text = re.sub(
+        r"\b(hide|remove|dislike|dismiss|reject|skip|like|prefer|use|select|pick|choose|why) (\d+)$",
+        r"\1 #\2",
+        text,
+    )
     return " ".join(text.split()).strip("!?., ")[:4000]
 
 

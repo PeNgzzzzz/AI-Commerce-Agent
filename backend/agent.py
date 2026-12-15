@@ -8,10 +8,11 @@ import json
 import logging
 import re
 from dataclasses import replace
+from uuid import uuid4
 
 from PIL import Image, ImageOps
 
-from . import clarification
+from . import clarification, memory
 from . import shopping_responses as replies
 from .config import get_settings
 from .constraints import Constraints, is_generic_visual_query
@@ -21,7 +22,6 @@ from .dialogue import (
     Search,
     conflict,
     merge_filters,
-    recall,
     remember,
     session_lock,
     without,
@@ -33,10 +33,11 @@ from .embeddings import (
 )
 from .feedback import FEEDBACK_TOOLS, feedback_action
 from .personalization import (
-    load_profile,
+    clear_profile,
+    default_profile,
+    log_event,
     profile_for_query,
     save_profile,
-    update_profile_from_products,
 )
 from .planning import (
     SEARCH_TOOLS,
@@ -52,6 +53,7 @@ from .planning import (
     validate_plan,
 )
 from .retrieval import get_lexical_index, retrieve_products
+from .shared_session import device_profile
 from .shopping_language import Request, normalize, topic_terms
 
 settings = get_settings()
@@ -199,7 +201,8 @@ class ShoppingTurn:
 
     def __init__(self, user_id: str, message: str):
         self.user_id = user_id
-        self.state = recall(user_id)
+        self.state, self.profile = memory.snapshot(user_id)
+        self.initial = self.state
         self.vocabulary = get_lexical_index().vocabulary
         count = len(self.state.visible)
         if self.state.pending == "category" and self.state.search:
@@ -210,8 +213,86 @@ class ShoppingTurn:
         self.messages = []
         self.steps = []
         self.fallback = None
-        self.profile_update = None
-        self.selection = None
+        self.write_profile = False
+        self.defer_commit = False
+
+    def commit(self, result):
+        self.record_actions()
+        state = self.state
+        erase = (
+            any(step["name"] == "forget_preferences" for step in self.steps) and not self.profile["paused"]
+        )
+        if device_profile.get():
+            if (
+                self.write_profile
+                and not erase
+                and (
+                    not self.profile["epoch"]
+                    or any(step["name"] in {"pause_memory", "resume_memory"} for step in self.steps)
+                )
+            ):
+                self.profile["epoch"] = uuid4().hex
+            state = replace(state, memory_epoch=self.profile["epoch"])
+        if erase:
+            clear_profile(self.user_id)
+        elif self.write_profile:
+            save_profile(self.user_id, self.profile)
+        if "agent" not in result:
+            return
+        result["agent"]["turn"] = remember(
+            self.user_id,
+            state,
+            self.request.raw or "[image attachment]",
+            result["response"],
+            private=result["type"] in {"memory", "preference"},
+        )
+
+    def record_actions(self):
+        """Log exposures only for a delivered page. Resolve feedback on the previous page."""
+        state = self.state
+        if memory.status(state, self.profile) not in {"device", "session"}:
+            return
+        before = self.initial
+        for step in self.steps:
+            name = step["name"]
+            positions = step.get("positions", ())
+            if step["status"] == "unavailable":
+                continue
+            if name in {"refine_visual_reference", "find_similar"} and positions:
+                log_event(
+                    self.profile,
+                    before,
+                    "like" if name == "refine_visual_reference" else "reference",
+                    positions,
+                )
+            elif name == "reject_results":
+                explicit = len(positions) == 1 and bool(self.request.refs)
+                kind = (
+                    "dislike"
+                    if explicit and memory.DISLIKE.search(self.request.raw.lower().replace("’", "'"))
+                    else "hide"
+                )
+                for pos in positions:
+                    log_event(self.profile, before, kind, (pos,))
+            elif name in {"correct_attribute", "confirm_category"}:
+                log_event(self.profile, before, "correction")
+            else:
+                continue
+            self.write_profile = True
+        if state.visible and any(
+            s["name"]
+            in SEARCH_TOOLS | FEEDBACK_TOOLS | {"search_image", "search_multimodal", "accept_relaxation"}
+            and s.get("count")
+            for s in self.steps
+        ):
+            log_event(self.profile, state, "impression")
+            self.write_profile = True
+        for step in self.steps:
+            name = step["name"]
+            if name in {"get_product_details", "compare_products"} and step["status"] == "ok":
+                kind = "compare" if name == "compare_products" else "click"
+                log_event(self.profile, state, kind, step["positions"])
+                self.write_profile = True
 
     def plan(self, *, after_search: bool = False) -> Action:
         local = local_action(self.request, self.state, after_search=after_search)
@@ -246,6 +327,9 @@ class ShoppingTurn:
 
     def reply(self, kind: str, answer: str, products=(), *, selected=(), commit=True) -> dict:
         state = self.state
+        if state.pending == "preference":
+            products = [state.visible[i - 1] for i in state.pair]
+            selected = state.pair
         result = {
             "type": kind,
             "response": answer,
@@ -265,18 +349,18 @@ class ShoppingTurn:
                 "selected": list(selected),
                 "pending": state.pending,
                 "suggestions": replies.suggestions(self.request, state, kind),
+                "memory": memory.status(state, self.profile),
+                "can_compare_styles": bool(
+                    not state.pending
+                    and memory.status(state, self.profile) in {"session", "device"}
+                    and memory.pair_choices(state)
+                ),
             },
         }
         # Finish the answer before changing either local store. Redis stages
         # these writes until the outermost shopping call completes.
-        if commit:
-            if self.profile_update is not None:
-                save_profile(self.user_id, self.profile_update)
-            if self.selection is not None:
-                update_profile_from_products(self.user_id, [self.selection])
-            result["agent"]["turn"] = remember(
-                self.user_id, state, self.request.raw or "[image attachment]", answer
-            )
+        if commit and not self.defer_commit:
+            self.commit(result)
         return result
 
     def clarify(self, field: str) -> dict:
@@ -366,6 +450,22 @@ class ShoppingTurn:
                     "上次对话已过期或被清空，请重新告诉我想找什么商品。",
                 )
             return self.reply("context-sync", answer, self.state.visible, commit=False)
+        control = memory.handle(self.request, self.state, self.profile, get_lexical_index().by_id)
+        if control:
+            self.planner = "local"
+            self.state, self.profile, self.write_profile = control.state, control.profile, control.write
+            pairing = control.tool == "ask_preference"
+            self.steps.append({"name": control.tool, "status": "needs_input" if pairing else "ok"})
+            return self.reply(
+                "preference" if pairing else "memory",
+                control.message,
+                self.state.visible,
+                selected=control.selected,
+            )
+        if memory.in_gift_request(self.request.raw) and not self.state.gift:
+            self.state = Conversation(turn=self.state.turn, gift=True)
+        if self.request.text.startswith("new search") and not self.request.carry:
+            self.state = Conversation(turn=self.state.turn, gift=self.state.gift)
         action = self.plan()
         say = self.request.say
         if action.name in {"start_over", "help", "decline", "read_only", "general_chat"}:
@@ -373,7 +473,7 @@ class ShoppingTurn:
             if action.name == "general_chat":
                 answer = action.args["text"].strip()
             elif action.name == "start_over":
-                self.state = Conversation(turn=self.state.turn)
+                self.state = Conversation(turn=self.state.turn, gift=self.state.gift)
                 answer = say(
                     "Started a new search. What would you like to find?", "已清空本次搜索，想找什么？"
                 )
@@ -491,9 +591,14 @@ class ShoppingTurn:
         )
         if field := conflict(filters):
             if fresh or not state.search:
-                self.state = Conversation(
-                    turn=state.turn,
-                    history=state.history,
+                self.state = replace(
+                    state,
+                    visible=(),
+                    seen=frozenset(),
+                    compared=(),
+                    focus=None,
+                    pair=(),
+                    has_more=False,
                     search=replace(search, filters=without(filters, field)),
                 )
             return self.clarify(field)
@@ -522,6 +627,9 @@ class ShoppingTurn:
         multimodal: bool = False,
     ) -> dict:
         req = self.request
+        if memory.in_gift_request(req.raw) and not self.state.gift:
+            self.state = Conversation(turn=self.state.turn, gift=True)
+        self.state = replace(self.state, pair=(), pending=None)
         if not action:
             self.planner = "direct"
             action = Action(
@@ -585,11 +693,13 @@ class ShoppingTurn:
             "confirm_category",
         } and not is_generic_visual_query(req.text)
         remove_budget = "budget" in req.clear or (state.pending == "relax_budget" and not action.args)
-        profile = (
-            profile_for_query(self.user_id, req.text, remove_budget=remove_budget)
-            if update
-            else load_profile(self.user_id)
-        )
+        active = memory.status(state, self.profile) in {"device", "session"}
+        if update and active:
+            self.profile = profile_for_query(
+                self.user_id, req.text, remove_budget=remove_budget, profile=self.profile
+            )
+            self.write_profile = True
+        profile = memory.ranking_profile(state, self.profile) if active else default_profile()
         params = {
             "query": search.query,
             "image_embedding": search.image_embedding,
@@ -626,8 +736,6 @@ class ShoppingTurn:
         if vision_path and candidates and not settings.use_mock_openai:
             candidates = refine_image_matches(vision_path, candidates) or candidates
         products = tuple(candidates[:limit])
-        if update:
-            self.profile_update = profile
         if observations:
             evidence = observations[0]
             search = replace(search, options=evidence.options)
@@ -638,8 +746,6 @@ class ShoppingTurn:
                 return self.clarify("category")
         elif search.options and not paging and action.name != "skip_clarification":
             search = replace(search, options=())
-        if action.name in {"find_similar", "refine_visual_reference"} and "position" in action.args:
-            self.selection = state.visible[action.args["position"] - 1]
         step = {"name": action.name, "status": "ok" if products else "empty", "count": len(products)}
         if "position" in action.args:
             step["positions"] = [action.args["position"]]
@@ -653,6 +759,7 @@ class ShoppingTurn:
             compared=(),
             focus=None,
             pending=None,
+            pair=(),
             seen=seen.union(str(p["id"]) for p in products),
             has_more=len(candidates) > limit,
         )
@@ -677,6 +784,10 @@ class ShoppingTurn:
         if follow.name != "finish":
             return self.inspect(follow)
         answer = replies.matches(req, products)
+        if active and (
+            note := memory.override_note(self.profile, products[0].get("subcategory"), search.filters, req)
+        ):
+            answer = note + " " + answer
         if action.name == "find_cheaper":
             n = action.args["position"]
             price = state.visible[n - 1]["price"]
@@ -697,16 +808,28 @@ def get_agent_response(
         return ShoppingTurn(user_id, user_input).run(expected_turn)
 
 
-def process_multimodal_query(user_input: str, image_path: str, user_id: str = "default") -> dict:
+def process_multimodal_query(
+    user_input: str, image_path: str, user_id: str = "default", *, expected_turn=None
+) -> dict:
     with session_lock(user_id):
-        return ShoppingTurn(user_id, user_input).visual(image_path, multimodal=True)
+        turn = ShoppingTurn(user_id, user_input)
+        if expected_turn is not None and expected_turn != turn.state.turn:
+            return turn.run(expected_turn)
+        return turn.visual(image_path, multimodal=True)
 
 
 def process_image_query(
-    image_path: str, user_id: str = "default", *, exclude_id: str | None = None
+    image_path: str,
+    user_id: str = "default",
+    *,
+    exclude_id: str | None = None,
+    turn: ShoppingTurn | None = None,
+    expected_turn: int | None = None,
 ) -> dict:
     with session_lock(user_id):
-        turn = ShoppingTurn(user_id, "")
+        turn = turn or ShoppingTurn(user_id, "")
+        if expected_turn is not None and expected_turn != turn.state.turn:
+            return turn.run(expected_turn)
         if exclude_id is None:
             return turn.visual(image_path)
         reference = get_product_by_id(exclude_id)
@@ -718,8 +841,11 @@ def process_image_query(
         )
 
 
-def process_catalog_image_query(product_id: str, user_id: str = "default") -> dict:
+def process_catalog_image_query(product_id: str, user_id: str = "default", *, expected_turn=None) -> dict:
     with session_lock(user_id):
+        turn = ShoppingTurn(user_id, "")
+        if expected_turn is not None and expected_turn != turn.state.turn:
+            return turn.run(expected_turn)
         product = get_product_by_id(product_id)
         if not product:
             return {
@@ -734,6 +860,19 @@ def process_catalog_image_query(product_id: str, user_id: str = "default") -> di
                 "response": "Could not resolve that product image.",
                 "products": [],
             }
-        result = process_image_query(path, user_id, exclude_id=str(product_id))
-        update_profile_from_products(user_id, [product])
+        # Commit the reference and subsequent impression in one turn, only
+        # after the image tool has succeeded. Direct links can lack a page.
+        turn.defer_commit = True
+        result = process_image_query(path, user_id, exclude_id=str(product_id), turn=turn)
+        before = turn.initial
+        if memory.status(before, turn.profile) in {"session", "device"} and not any(
+            s["status"] == "unavailable" for s in turn.steps
+        ):
+            page = before.visible
+            position = next((i for i, p in enumerate(page, 1) if str(p["id"]) == str(product_id)), None)
+            log_event(
+                turn.profile, before, "reference", (position or 1,), slate=page if position else [product]
+            )
+            turn.write_profile = True
+        turn.commit(result)
         return result

@@ -36,6 +36,10 @@ _RELAX = {
 
 
 def question(request: Request, state: Conversation, field: str) -> str:
+    if field == "preference":
+        from .memory import describe_pair
+
+        return describe_pair(request)
     if field == "category":
         options = ", ".join(
             f"#{i} {name.replace('_', ' ')}" for i, name in enumerate(state.search.options, 1)
@@ -136,6 +140,11 @@ def matches(request: Request, products: list[dict]) -> str:
 
 
 def suggestions(request: Request, state: Conversation, kind: str) -> list[str]:
+    if state.pending == "preference":
+        return [
+            *(request.say(f"Prefer #{i}", f"我喜欢第{i}个") for i in state.pair),
+            request.say("No preference", "没偏好"),
+        ]
     if state.pending == "category":
         return [
             *(s.replace("_", " ").capitalize() for s in state.search.options),

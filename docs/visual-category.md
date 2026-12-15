@@ -4,6 +4,8 @@ A shopper uploads a sweater and asks for the same style in grey. The words ident
 
 [Held-out results](../eval/results/category-test.md) · [Development](../eval/results/category-dev.md) · [FastAPI replay](../eval/results/category-api.md) · [Masked references](../eval/results/category-masked.md)
 
+This benchmark measures a single result page with proactive questions disabled. The [clarification and recovery study](clarification.md) keeps the adaptive ranker fixed and evaluates when to ask the shopper for a type.
+
 ## What changed
 
 The same guarded LightGBM LambdaMART model served both policies. The 402 photos in this comparison are absent from the index. There were 201 color changes and 201 price limits.

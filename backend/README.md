@@ -40,6 +40,8 @@ Responses keep `type`, `response` and `products`. Successful shopping requests a
 | `turn`, `planner`, `fallback` | Last completed turn, decision source and degraded path if applicable |
 | `steps` | Executed action names, statuses and relevant counts or positions |
 | `filters`, `visual` | Active structured filters and whether a visual reference is available |
+| `reference_id` | Catalog ID when the reference is a selected product. Null for an upload or text-only search. |
+| `category_options` | Ordered type identifiers while `pending` is `category`. Empty for a free-text question or outside that state. |
 | `visible_ids` | Ordered IDs for the current search page. Position one maps to index zero. |
 | `focus`, `compared`, `selected` | The item referred to by “it”, the current comparison group and the positions selected in this reply |
 | `pending`, `suggestions` | Outstanding question and follow-ups that can be sent as text |
@@ -47,6 +49,8 @@ Responses keep `type`, `response` and `products`. Successful shopping requests a
 The filter object includes positive lists such as `subcategories`, `brands` and `colors` and their `excluded_` counterparts. For example, `backpacks, not a handbag` sets `subcategories` to `["backpacks"]` and `excluded_subcategories` to `["handbags"]`. A lower or upper price limit includes a matching `min_inclusive` or `max_inclusive` flag.
 
 When `pending` is `relax_budget`, an explicit yes removes the price bounds. A refusal keeps the filters. An undecided reply preserves the question. `pending: photo` asks for an upload when the original photo is unavailable. The session keeps one active visual vector, so searching by a product card replaces the original reference.
+
+When `pending` is `category`, `products` and `visible_ids` are empty. Send `#2`, a type name or `Show results anyway` through `/chat` with the acknowledged turn. The number resolves against `category_options`. Outside that question, `Wrong category` opens it explicitly, `I meant a messenger bag, not a backpack` corrects the type, `Hide #2` suppresses the second product for this search and `I like #2` switches the visual reference. See [examples and policy behavior](../docs/clarification.md).
 
 An inspection can return only the requested products. A compound search returns the entire new page with `selected` identifying the subset. If `expected_turn` disagrees with the server, the response has type `context-sync` and the current products. The server leaves the attempted request unapplied. Refresh the visible list before asking again. Clients omitting the precondition retain the original API behavior.
 
@@ -57,6 +61,7 @@ An inspection can return only the requested products. A compound search returns 
 - In the live profile, `USE_LOCAL_TEXT_EMBEDDINGS=true` reuses the local CLIP indexes and allows LambdaMART. Otherwise text embeddings are sent to OpenAI. Image search and catalog similarity can send the reference image and candidate previews to the vision filter as resized inline JPEGs with `store=False`. Filtering failures preserve retrieval order. `ENABLE_LLM_RERANKING` separately controls optional reranking.
 - `VECTOR_ENGINE` selects exact squared L2 search. The default is NumPy on macOS and FAISS elsewhere.
 - `RERANK_CANDIDATE_POOL_SIZE` defaults to 50. `TEXT_TOP_K` and `IMAGE_TOP_K` default to 3 for the UI.
+- `CLARIFICATION_POLICY` selects `off`, `confidence`, `margin`, `entropy` (default), `learned`, `gain` or `always` for eligible adaptive photo edits. Explicit feedback works under every policy. `CLARIFICATION_MODEL_PATH` defaults to [the fitted thresholds and logistic weights](data/clarification.json). Restart the service after changing this file.
 - `VISUAL_CATEGORY_POLICY=adaptive` is the [local CLIP default for photo edits](../docs/visual-category.md). It fits a small category predictor once per process from the indexed catalog. It works with either local ranker and requires no new model download. Set `VISUAL_CATEGORY_POLICY=legacy` to use three-neighbor consensus. For eligible edits, `retrieve_products_debug` includes `visual_category` with the inferred type, confidence, allowed types and reserved IDs. Each returned card records the earlier position and article support in `match_debug`.
 - With CLIP text embeddings, `LOCAL_RANKER` defaults to `rules`. The optional `ltr` and `ltr-guarded` settings require a [trained LightGBM model](../docs/learning-to-rank.md) and `ENABLE_RERANKING=true`. Use `make dev-ltr` for the guarded version. Products in a scored list include the previous rule position, the raw LambdaMART score and the selected ranker in `match_debug`. Restart after replacing the model or indexes.
 

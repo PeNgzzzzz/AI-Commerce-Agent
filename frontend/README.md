@@ -4,6 +4,8 @@ The React and Vite client sends text, image and combined queries to FastAPI. Run
 
 The UI numbers products in search order, shows the executed actions and active filters, and offers follow-ups for the latest response. Try **Compare the first two**, **Help me choose** and **Lowest price**. The table compares price, rating, color, availability, material and use cases. Details and comparisons keep the original result numbering.
 
+For a [photo clarification](../docs/clarification.md), choose a numbered product type, type a correction or select **Show results anyway**. Try **Wrong category** after receiving a list. The thumbs-up button uses the chosen product as the new visual reference. Thumbs-down hides it for this search. These controls are active on the latest results and send ordinary chat messages with the current turn number.
+
 Stop cancels the browser request and suppresses late replies. Server inference may finish after a cancellation. The next text request sends the last acknowledged turn. If the server has moved on, the UI refreshes the list and asks the shopper to repeat the request. Each tab keeps a random session ID in `sessionStorage`. Use the reset button to clear the conversation and saved preferences.
 
 ## Standalone development
@@ -30,4 +32,4 @@ python -m playwright install chromium --only-shell
 python scripts/smoke_ui.py
 ```
 
-The test uses an isolated Chromium context and blocks external requests. It checks actual text results, an excluded category chip, a new tab's session, comparison and selection, a declined budget change in Chinese, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.
+The test uses an isolated Chromium context and blocks external requests. It checks actual text results, an excluded category chip, a new tab's session, comparison and selection, a declined budget change in Chinese, similar-item exclusion, memory reset, mobile photo refinements, stale-turn recovery and the Stop button. It covers a type correction, both feedback buttons and choosing or skipping an ambiguous type. Use the default `entropy` policy. It also runs against `make dev-ltr` with the bundled catalog and a trained ranker.

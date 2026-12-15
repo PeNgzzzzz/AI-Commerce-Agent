@@ -50,6 +50,10 @@ flowchart LR
 | `compare_products` | Checks two or three distinct positions and remembers that subset. The original list retains its numbering. |
 | `choose_product` | Selects by lowest price or highest rating within the comparison group or current list. Ties follow the group's order. |
 | `ask_clarification` | Requests a missing item, corrected constraint, valid position or decision criterion. |
+| `confirm_category` / `skip_clarification` | Apply a type by position or name, or keep the original photo search unchanged. |
+| `correct_attribute` | Apply a specific correction while preserving the other active constraints and image. |
+| `reject_results` | Hide the rejected IDs during this search and refill the page. |
+| `refine_visual_reference` | Use the preferred card's image as the reference and exclude its ID. |
 
 Photo uploads enter through `search_image` or `search_multimodal`. The UI can also supply a catalog ID directly for **Search Similar**. The model only receives numbered positions. A request for checkout gets a read-only response. No tool places orders or changes inventory.
 
@@ -67,6 +71,8 @@ Use `make dev-openai-ltr` to combine the live planner with CLIP and a trained ra
 
 ### State and recovery
 
+The [feedback handler](../backend/feedback.py) recognizes explicit corrections, preferences and answers locally before calling a planner. These actions require shopper input. A [photo clarification](clarification.md) clears selectable product positions until the shopper answers, skips or starts another search. The UI sends the last observed turn number with either kind of selection.
+
 [Session state](../backend/dialogue.py) holds the active filters, descriptive terms, optional image vector, visible page, seen IDs, focus, comparison group and pending question. Filter edits use the [shopping vocabulary](../backend/shopping_language.py). A missing position prompts for clarification. An empty result clears selectable positions. Before offering to remove a filter, the service checks whether that single change would admit a catalog item. A shopper can decline or supply a different condition.
 
 The server checks consent against the original reply before the vocabulary translation can discard a negation. “不可以” declines, “可以吗？” keeps the question open and “同意” accepts the proposed change. A revised range replaces both endpoints. “Price first” chooses within the comparison group, while “price of the first one” inspects item 1.
@@ -80,6 +86,8 @@ The local service serializes requests and resets for each session. [Redis deploy
 | `make eval-agent` | Core dependencies and the checked-in catalog. Runs 22 text scenarios with BM25 plus rules and checks ranking parity and two-turn edits. |
 | `make eval-agent-local` | Local setup with images and CLIP. Runs all 26 scenarios with the production rules pipeline. |
 | `make eval-agent-ltr` | Also requires the trained model. Runs the same scenarios with guarded LambdaMART. |
+| `make verify-clarification` | Core dependencies. Rebuilds the policy and scores from saved observations. |
+| `make eval-clarification` | Local CLIP, dataset and trained LambdaMART. Replays feedback and seven question policies. |
 | `make eval-planner` | Runs the text subset of the additional bilingual planner scenarios with core dependencies. |
 | `make verify-planner verify-agent-photos` | Rescores the saved model calls and photo edits offline. |
 | `make eval-planner-local eval-agent-photos` | Runs the full planner suite and photo edits with local images, CLIP and a trained ranker. |

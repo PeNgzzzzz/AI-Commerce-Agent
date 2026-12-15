@@ -48,13 +48,20 @@ class PhotoSelectionTests(unittest.TestCase):
 
             with (
                 patch.object(
-                    build, "load_queries", side_effect=lambda path: [ref(1)] if path == build.UNSEEN else []
+                    build,
+                    "load_queries",
+                    side_effect=lambda path: {build.UNSEEN: [ref(1)], build.EDITS: [ref(7)]}.get(path, []),
                 ),
                 patch.object(build, "training_photos", return_value=[ref(2)]),
                 patch.object(build, "split_subcategories", return_value={"hats"}),
             ):
                 rows = list(build.generate(catalog, folder))
                 self.assertEqual(rows, list(build.generate(catalog, folder)))
+                audit = list(build.generate(catalog, folder, audit=True))
+                # Both 7 and the differently named copy 8 are ineligible for this round.
+                self.assertEqual([r["external_image_id"] for r in audit], ["6"])
+                self.assertEqual(audit[0]["id"], "hats.audit-01")
+                self.assertEqual(audit[0]["query"], "This look in Blue, please.")
             self.assertEqual(len(rows), 2)
             self.assertEqual(
                 {r["pixels_sha256"] for r in rows}, {ref(6)["pixels_sha256"], ref(7)["pixels_sha256"]}

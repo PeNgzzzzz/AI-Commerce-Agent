@@ -8,7 +8,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from .build_category_edits import EDITS
+from .build_category_edits import AUDIT, EDITS
 from .build_queries import BENCHMARK, CATALOG, matches_constraints
 from .build_unseen import UNSEEN
 from .dataset import load_queries, validate_queries
@@ -56,6 +56,12 @@ def load_suite(split):
         ]
     pixels = {q["pixels_sha256"] for q in prior if "pixels_sha256" in q}
     edits = load_queries(EDITS)
+    audit = load_queries(AUDIT) if split == "audit" else []
+    if audit:
+        expected = {q["constraints"]["subcategory"] for q in edits if q["split"] == "test"}
+        if any(q["split"] != "test" or q["constraints"]["subcategory"] not in expected for q in audit):
+            raise ValueError("Clarification audit must use held-out article types")
+        edits.extend(audit)
     for q in edits:
         conditions = q["constraints"]
         if (
@@ -70,7 +76,7 @@ def load_suite(split):
             relevance={p["id"]: 1 for p in products if matches_constraints(p, conditions)},
         )
     validate_queries(prior + edits, catalog)
-    selected = [q for q in edits if q["split"] == split]
+    selected = audit or [q for q in edits if q["split"] == split]
     if not selected:
         raise ValueError(f"Empty split {split}")
     return catalog, selected

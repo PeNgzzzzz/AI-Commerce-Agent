@@ -5,6 +5,7 @@ export TOKENIZERS_PARALLELISM ?= false
 EVAL_SPLIT ?= dev
 EVAL_DIR ?= backend/.artifacts/eval
 REPORT_DIR ?= $(EVAL_DIR)
+CLARIFICATION_MODEL ?= $(REPORT_DIR)/clarification-model.json
 LOCAL_STRATEGIES ?= keyword bm25 bm25-rules dense cross image hybrid filtered rules
 OFFLINE_ENV = USE_MOCK_OPENAI=true HF_HUB_OFFLINE=1 OMP_NUM_THREADS=$${OMP_NUM_THREADS:-4}
 LTR_RUN = LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) ./scripts/ltr-python.sh
@@ -27,6 +28,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: eval-planner eval-planner-local download-planner eval-planner-qwen eval-planner-openai verify-planner
 .PHONY: eval-agent-photos verify-agent-photos eval-planner-audit
 .PHONY: check-category-data eval-category-dev eval-category-test eval-category-masked eval-category-api eval-category verify-category
+.PHONY: check-clarification-data train-clarification eval-clarification verify-clarification
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -164,6 +166,21 @@ verify-category:
 	$(OFFLINE_ENV) $(PYTHON) -m eval.category_benchmark --split test --dir eval/results --verify
 	$(OFFLINE_ENV) $(PYTHON) -m eval.category_benchmark --split masked --dir eval/results --verify
 	$(OFFLINE_ENV) $(PYTHON) -m eval.category_api --dir eval/results --verify
+
+check-clarification-data: check-category-data
+	$(OFFLINE_ENV) $(PYTHON) -m eval.build_category_edits --audit --check
+
+train-clarification: check-clarification-data
+	$(LTR_RUN) -m eval.clarification_replay --split dev --dir $(REPORT_DIR)
+	$(OFFLINE_ENV) $(PYTHON) -m eval.clarification_model --dir $(REPORT_DIR) --output $(CLARIFICATION_MODEL)
+
+eval-clarification: train-clarification
+	$(LTR_RUN) -m eval.clarification_replay --split test --dir $(REPORT_DIR)
+	CLARIFICATION_MODEL_PATH="$(CLARIFICATION_MODEL)" $(LTR_RUN) -m eval.clarification_replay --split audit --dir $(REPORT_DIR)
+	CLARIFICATION_MODEL_PATH="$(CLARIFICATION_MODEL)" $(OFFLINE_ENV) $(PYTHON) -m eval.clarification_report --dir $(REPORT_DIR)
+
+verify-clarification:
+	CLARIFICATION_MODEL_PATH=backend/data/clarification.json $(OFFLINE_ENV) $(PYTHON) -m eval.clarification_report --dir eval/results --verify
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

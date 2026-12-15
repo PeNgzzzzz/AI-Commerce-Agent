@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="490" viewBox="0 0 940 490" role="img">
+<title>First-card accuracy by question budget</title>
+<desc>Offline replay of at most one category question. Only the first half of the budget range is shown.</desc>
+<rect width="940" height="490" fill="#fff" rx="12"/>
+<g font-family="Arial, sans-serif" fill="#172e38" font-size="14">
+<text x="32" y="40" font-size="24" font-weight="700">How often should the agent ask?</text>
+<text x="32" y="69" font-size="16">First card correct within two turns · paired replay on 468 new photos</text>
+<line x1="78" y1="420.0" x2="653" y2="420.0" stroke="#dce3e7"/>
+<text x="63" y="425.0" text-anchor="end">82%</text>
+<line x1="78" y1="385.6" x2="653" y2="385.6" stroke="#dce3e7"/>
+<text x="63" y="390.6" text-anchor="end">84%</text>
+<line x1="78" y1="351.1" x2="653" y2="351.1" stroke="#dce3e7"/>
+<text x="63" y="356.1" text-anchor="end">86%</text>
+<line x1="78" y1="316.7" x2="653" y2="316.7" stroke="#dce3e7"/>
+<text x="63" y="321.7" text-anchor="end">88%</text>
+<line x1="78" y1="282.2" x2="653" y2="282.2" stroke="#dce3e7"/>
+<text x="63" y="287.2" text-anchor="end">90%</text>
+<line x1="78" y1="247.8" x2="653" y2="247.8" stroke="#dce3e7"/>
+<text x="63" y="252.8" text-anchor="end">92%</text>
+<line x1="78" y1="213.3" x2="653" y2="213.3" stroke="#dce3e7"/>
+<text x="63" y="218.3" text-anchor="end">94%</text>
+<line x1="78" y1="178.9" x2="653" y2="178.9" stroke="#dce3e7"/>
+<text x="63" y="183.9" text-anchor="end">96%</text>
+<line x1="78" y1="144.4" x2="653" y2="144.4" stroke="#dce3e7"/>
+<text x="63" y="149.4" text-anchor="end">98%</text>
+<line x1="78" y1="110.0" x2="653" y2="110.0" stroke="#dce3e7"/>
+<text x="63" y="115.0" text-anchor="end">100%</text>
+<text x="78.0" y="445" text-anchor="middle">0%</text>
+<text x="193.0" y="445" text-anchor="middle">10%</text>
+<text x="308.0" y="445" text-anchor="middle">20%</text>
+<text x="423.0" y="445" text-anchor="middle">30%</text>
+<text x="538.0" y="445" text-anchor="middle">40%</text>
+<text x="653.0" y="445" text-anchor="middle">50%</text>
+<text x="366" y="475" text-anchor="middle" font-size="16">Requests receiving a question</text>
+<polyline points="78.0,386.0 107.5,375.0 134.5,360.2 164.0,349.2 193.5,327.1 220.5,316.1 250.0,308.7 279.5,294.0 309.0,283.0 336.0,271.9 365.5,268.2 395.0,257.2 422.0,249.8 451.5,242.5 481.0,231.4 510.5,216.7 537.5,213.0 567.0,209.4 596.5,198.3 623.5,194.6 653.0,187.3" stroke="#9d6f28" stroke-width="2.8" stroke-dasharray="6 4" fill="none"/>
+<path d="M680 148h27" stroke="#9d6f28" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="716" y="153">Low confidence</text>
+<polyline points="78.0,386.0 107.5,378.6 134.5,356.6 164.0,349.2 193.5,330.8 220.5,319.8 250.0,305.0 279.5,297.7 309.0,279.3 336.0,271.9 365.5,257.2 395.0,249.8 422.0,238.8 451.5,231.4 481.0,224.1 510.5,224.1 537.5,216.7 567.0,202.0 596.5,198.3 623.5,191.0 653.0,191.0" stroke="#b94c73" stroke-width="2.8" stroke-dasharray="6 4" fill="none"/>
+<path d="M680 188h27" stroke="#b94c73" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="716" y="193">Small margin</text>
+<polyline points="78.0,386.0 107.5,375.0 134.5,367.6 164.0,349.2 193.5,341.8 220.5,330.8 250.0,323.4 279.5,312.4 309.0,305.0 336.0,297.7 365.5,283.0 395.0,271.9 422.0,260.9 451.5,246.2 481.0,235.1 510.5,227.8 537.5,220.4 567.0,202.0 596.5,202.0 623.5,194.6 653.0,191.0" stroke="#7151b0" stroke-width="2.8" stroke-dasharray="6 4" fill="none"/>
+<path d="M680 228h27" stroke="#7151b0" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="716" y="233">High entropy</text>
+<polyline points="78.0,386.0 107.5,367.6 134.5,349.2 164.0,334.5 193.5,323.4 220.5,305.0 250.0,286.6 279.5,279.3 309.0,264.6 336.0,246.2 365.5,231.4 395.0,220.4 422.0,213.0 451.5,209.4 481.0,205.7 510.5,205.7 537.5,194.6 567.0,187.3 596.5,183.6 623.5,176.2 653.0,168.9" stroke="#2264b4" stroke-width="2.8" fill="none"/>
+<path d="M680 268h27" stroke="#2264b4" stroke-width="3"/>
+<text x="716" y="273">Predict first-card error</text>
+<polyline points="78.0,386.0 107.5,371.3 134.5,356.6 164.0,341.8 193.5,327.1 220.5,301.4 250.0,283.0 279.5,275.6 309.0,253.5 336.0,235.1 365.5,224.1 395.0,216.7 422.0,213.0 451.5,213.0 481.0,202.0 510.5,198.3 537.5,198.3 567.0,191.0 596.5,183.6 623.5,176.2 653.0,176.2" stroke="#00816a" stroke-width="2.8" fill="none"/>
+<path d="M680 308h27" stroke="#00816a" stroke-width="3"/>
+<text x="716" y="313">Predict recoverable error</text>
+<text x="680" y="373" font-weight="700">Direct retrieval</text>
+<text x="680" y="398">84.0% without questions</text>
+</g></svg>

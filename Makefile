@@ -30,6 +30,7 @@ KAGGLE_SAMPLE_SEED ?= 42
 .PHONY: check-category-data eval-category-dev eval-category-test eval-category-masked eval-category-api eval-category verify-category
 .PHONY: check-clarification-data train-clarification eval-clarification verify-clarification
 .PHONY: train-personalization eval-personalization eval-memory download-retail eval-retail verify-personalization dev-personalized
+.PHONY: eval-bundles eval-basket-completion verify-bundles check-bundle-replicas
 .PHONY: dev-redis dev-redis-ltr test-redis test-all check-replicas check-replicas-ltr bench-api bench-api-redis verify-api
 .PHONY: docker-check docker-up-ltr docker-monitor docker-smoke
 .PHONY: install install-backend install-frontend prepare-catalog prepare-catalog-small prepare-catalog-large build-indexes rebuild-indexes test eval eval-debug backend backend-reload frontend dev dev-reload dev-bootstrap docker-build docker-build-nobuildkit docker-up docker-down run
@@ -203,6 +204,21 @@ verify-personalization:
 	$(OFFLINE_ENV) $(PYTHON) -m eval.preference_benchmark --dir eval/results --verify
 	$(OFFLINE_ENV) $(PYTHON) -m eval.memory_replay --dir eval/results --verify
 	$(OFFLINE_ENV) $(PYTHON) -m eval.retail_benchmark --dir eval/results --verify
+
+eval-bundles: check-ltr-data
+	$(LTR_RUN) -m eval.bundle_benchmark --dir $(REPORT_DIR)
+	$(LTR_RUN) -m eval.bundle_replay --dir $(REPORT_DIR)
+
+eval-basket-completion:
+	$(LTR_RUN) -m eval.basket_completion --dir $(REPORT_DIR)
+
+check-bundle-replicas: check-ltr-data
+	PERSONALIZATION_POLICY=profile LTR_PYTHON="$(PYTHON)" $(OFFLINE_ENV) $(PYTHON) scripts/with_redis.py ./scripts/ltr-python.sh -m eval.bundle_replay --dir eval/results --replicas
+
+verify-bundles:
+	$(OFFLINE_ENV) $(PYTHON) -m eval.bundle_benchmark --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.bundle_replay --dir eval/results --verify
+	$(OFFLINE_ENV) $(PYTHON) -m eval.basket_completion --dir eval/results --verify
 
 build-local-indexes:
 	USE_MOCK_OPENAI=true $(PYTHON) -m backend.build_indexes

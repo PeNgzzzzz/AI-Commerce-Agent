@@ -26,6 +26,7 @@ jobs:
       - run: make eval-planner verify-planner verify-agent-photos
       - run: make verify-ltr verify-category verify-clarification
       - run: make verify-personalization
+      - run: make verify-bundles
       - run: make install-ltr
       - run: make test-ltr
   frontend:

@@ -13,6 +13,7 @@ from uuid import uuid4
 import numpy as np
 from pydantic import PlainSerializer, PlainValidator, TypeAdapter
 
+from .bundle import Bundle
 from .config import get_settings
 from .constraints import Constraints
 from .personalization import clear_profile
@@ -60,6 +61,7 @@ class Search:
 class Conversation:
     turn: int = 0
     search: Search | None = None
+    bundle: Bundle | None = None
     visible: tuple[dict, ...] = ()
     seen: frozenset[str] = frozenset()
     has_more: bool = False
@@ -127,6 +129,8 @@ def _unpack(payload: dict | None) -> Conversation:
             raise ValueError("Invalid preference comparison")
         if state.turn < 1 or any(pos < 1 or pos > len(page) for pos in positions):
             raise ValueError("Invalid conversation")
+        if state.bundle:
+            state.bundle.validate(catalog, page)
         return replace(state, visible=tuple(page))
     except (ValueError, KeyError, TypeError, OverflowError) as exc:
         raise SessionUnavailable from exc

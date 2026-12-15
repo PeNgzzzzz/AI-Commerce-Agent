@@ -1,5 +1,6 @@
 """Browser checks against a local development or Compose server and the bundled catalog."""
 
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,7 +24,7 @@ def main():
         )
         page = context.new_page()
         failures = []
-        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.on("pageerror", lambda error: failures.append(error.stack or str(error)))
         page.on("response", lambda r: failures.append(f"{r.status} {r.url}") if r.status >= 400 else None)
         page.goto(URL)
         page.bring_to_front()
@@ -64,6 +65,7 @@ def main():
         first = send("black backpacks in stock under $80 excluding Adidas, not a handbag", "/chat")
         assert first.headers["x-request-id"] and "app;dur=" in first.headers["server-timing"]
         session = first.request.headers["x-session-id"]
+        assert "x-memory-key" not in first.request.headers
         assert session and {p["id"] for p in first.json()["products"]} == {"9490", "18162"}
         expect(page.get_by_text("Exclude handbags", exact=True)).to_be_visible()
         expect(similar).to_have_count(2)
@@ -209,6 +211,78 @@ def main():
         clear.press("Enter")
         expect(similar).to_have_count(0)
 
+        # Turn on browser memory without carrying the anonymous conversation over.
+        def settings(target):
+            target.get_by_role("button", name="Preferences", exact=True).click()
+            return target.get_by_role("dialog", name="Preferences")
+
+        def control(target, button, *, value=None):
+            panel = settings(target)
+            if value:
+                panel.get_by_role("textbox").fill(value)
+            with target.expect_response(
+                lambda r: r.url.endswith("/chat") and r.request.method == "POST"
+            ) as received:
+                panel.get_by_role("button", name=button, exact=True).click()
+            assert received.value.ok
+            expect(panel).to_have_count(0)
+            return received.value
+
+        panel = settings(page)
+        expect(panel).to_contain_text("128 events")
+        panel.get_by_role("button", name="Remember on this browser").click()
+        expect(panel).to_have_count(0)
+        saved = control(page, "Save preference", value="Red backpacks")
+        assert saved.json()["agent"]["memory"] == "device"
+        assert saved.request.headers["x-session-id"] != session
+        session = saved.request.headers["x-session-id"]
+        key = saved.request.headers["x-memory-key"]
+        assert len(key) == 64 and key not in saved.text()
+        ranked = send("backpacks", "/chat").json()
+        assert ranked["products"][0]["color"] == "Red"
+        if expected_policy := os.environ.get("SMOKE_PERSONALIZATION_POLICY"):
+            assert ranked["products"][0]["match_debug"]["preference_policy"] == expected_policy
+        expect(page.get_by_text("saved color Red", exact=True).first).to_be_visible()
+        pair = follow_up("Compare styles")
+        choices = page.get_by_role("group", name="Style choices").last
+        expect(choices.get_by_role("img")).to_have_count(2)
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        preferred = pair["agent"]["selected"][0]
+        assert follow_up(f"Prefer #{preferred}")["agent"]["selected"] == [preferred]
+        follow_up("Compare styles")
+        assert follow_up("No preference")["agent"]["steps"][0]["name"] == "skip_preference"
+        assert control(page, "Gift mode").json()["agent"]["memory"] == "gift"
+        gift = send("backpacks", "/chat").json()
+        assert not gift["agent"]["can_compare_styles"]
+        assert all("preference_policy" not in p["match_debug"] for p in gift["products"])
+        control(page, "Shopping for myself")
+
+        other = context.new_page()
+        other.on("pageerror", lambda error: failures.append(error.stack or str(error)))
+        other.goto(URL)
+        other.set_viewport_size({"width": 1280, "height": 900})
+        viewed = control(other, "Show my preferences")
+        assert viewed.request.headers["x-memory-key"] == key
+        assert viewed.request.headers["x-session-id"] != session
+        assert viewed.json()["agent"]["turn"] == 1
+        assert "red" in viewed.json()["response"]
+        assert control(other, "Pause memory").json()["agent"]["memory"] == "paused"
+        other.reload()
+        expect(other.get_by_role("button", name="Preferences", exact=True)).to_contain_text("Memory paused")
+        assert control(other, "Resume memory").json()["agent"]["memory"] == "device"
+        assert (
+            control(other, "Clear preferences and chat").json()["agent"]["steps"][0]["name"]
+            == "forget_preferences"
+        )
+        expect(page.get_by_role("heading", name="What are you looking for?")).to_be_visible()
+        assert "red" not in control(other, "Show my preferences").json()["response"]
+        settings(other).get_by_role("button", name="Clear and disconnect").click()
+        page.wait_for_function("!localStorage.getItem('commerce-memory-key')")
+        other.close()
+        assert "x-memory-key" not in send("watches", "/chat").request.headers
+        clear.press("Enter")
+        expect(similar).to_have_count(0)
+
         # Delay the response locally to make the Stop button test deterministic.
         pending = []
         page.route("**/chat", lambda route: pending.append(route))
@@ -224,7 +298,8 @@ def main():
         assert not failures, failures
         browser.close()
         print(
-            "Passed search, comparison, references, recovery, mobile photo clarification, feedback and cancellation."
+            "Passed search, comparison, references, recovery, mobile photo clarification, feedback, "
+            "cross-tab memory, style votes, gift mode, pause, deletion and cancellation."
         )
 
 

@@ -6,10 +6,11 @@ import { motion as Motion } from 'framer-motion'
 
 import productImage from '../productImage'
 
-export default function ProductCard({ product, position, onSearchSimilar, onFeedback, disabled }) {
+export default function ProductCard({ product, position, onSearchSimilar, onFeedback, disabled, personalized }) {
   const { name, description, price, rating, image_path, inventory_status, category, color, material,
     tags = [], use_cases = [], features = [] } = product
   const src = productImage(image_path)
+  const reasons = personalized && product.match_debug?.preference_reasons
   const details = [
     ['Category', category], ['Material', material], ['Use cases', use_cases.slice(0, 3).join(', ')],
     ['Features', features.slice(0, 3).join(', ')], ['Tags', tags.slice(0, 5).join(', ')],
@@ -45,6 +46,11 @@ export default function ProductCard({ product, position, onSearchSimilar, onFeed
             </Stack>
           </Stack>
         </Box>
+        {reasons?.length > 0 && (
+          <Typography variant="caption" color="primary" display="block" mt={1}>
+            {reasons.join(' · ')}
+          </Typography>
+        )}
         <Box component="details" sx={{ mt: 1, mb: 1.5, fontSize: 13, color: 'text.secondary',
           '& summary': { cursor: 'pointer', color: 'text.primary' } }}>
           <summary>More details</summary>
@@ -52,6 +58,18 @@ export default function ProductCard({ product, position, onSearchSimilar, onFeed
           {details.map(([label, value]) => value && (
             <div key={label}><b>{label}</b> {value}</div>
           ))}
+          {personalized && onFeedback && (
+            <Stack direction="row" gap={0.5} mt={1} flexWrap="wrap">
+              <Button size="small" disabled={disabled} onClick={() => onFeedback('Select #' + position)}>
+                Select #{position}
+              </Button>
+              <Button size="small" disabled={disabled} onClick={() => onFeedback('Why #' + position)}>
+                Why #{position}?
+              </Button>
+              <Button size="small" color="inherit" disabled={disabled} onClick={() => onFeedback('Dislike #' + position)}
+                aria-label={'Show fewer like option ' + position}>Less like this</Button>
+            </Stack>
+          )}
         </Box>
         <Stack direction="row" spacing={0.5} alignItems="center">
           <Button fullWidth size="small" variant="outlined" disabled={disabled}

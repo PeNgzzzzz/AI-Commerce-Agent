@@ -14,6 +14,10 @@ const labels = {
   reject_results: 'Items hidden', refine_visual_reference: 'New style reference',
   skip_clarification: 'Original matches',
   restore_context: 'Conversation refreshed',
+  show_preferences: 'Your preferences', save_preference: 'Preference saved', forget_preferences: 'Preferences cleared',
+  pause_memory: 'Memory paused', resume_memory: 'Memory on', memory_status: 'Preference settings',
+  ask_preference: 'Style preference', skip_preference: 'Choice skipped', select_product: 'Your selection',
+  gift_mode: 'Shopping for a gift', personal_mode: 'Shopping for yourself', explain_preference: 'Why this item',
   general_chat: 'Conversation',
   ask_clarification: 'More information needed', start_over: 'New search', decline: 'Filters kept',
   read_only: 'Catalog only', help: 'Shopping help',
@@ -108,6 +112,25 @@ function Comparison({ rows }) {
   )
 }
 
+function StyleChoice({ options, suggestions, loading, latest, onFollowUp }) {
+  return (
+    <Box role="group" aria-label="Style choices" sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.25 }}>
+      {options.map(({ product, position }, i) => (
+        <Stack key={product.id} spacing={1} borderRadius={3} p={1.25} bgcolor="background.paper">
+          <Box component="img" src={productImage(product.image_path)} alt={product.name}
+            sx={{ width: '100%', height: { xs: 125, sm: 200 }, objectFit: 'contain', bgcolor: '#fff', borderRadius: 2 }} />
+          <Typography variant="body2" flexGrow={1} sx={{ overflowWrap: 'anywhere' }}>
+            <b>#{position}</b> {product.name}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">{product.color} · {'$' + product.price.toFixed(2)}</Typography>
+          {latest && <Button variant="contained" disableElevation disabled={loading}
+            onClick={() => onFollowUp(suggestions[i])}>{suggestions[i]}</Button>}
+        </Stack>
+      ))}
+    </Box>
+  )
+}
+
 function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
   const { agent, products, type, content } = message
   const options = products.map((product, i) => ({
@@ -117,17 +140,23 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
   const rows = compared.map(n => options.find(o => o.position === n)).filter(Boolean)
   const cards = options.filter(o => !compared.includes(o.position))
   const choosingType = agent?.pending === 'category'
+  const choosingStyle = agent?.pending === 'preference'
+  const choices = choosingStyle ? agent.suggestions.slice(2) : agent?.suggestions
+  const personalized = ['device', 'session'].includes(agent?.memory)
   return (
     <Box component="section" aria-label={agent ? 'Shopping turn ' + agent.turn : 'Reply'}>
       <MessageBubble role="assistant" content={content} />
       {agent && <ToolSummary agent={agent} />}
       {rows.length >= 2 && <Comparison rows={rows} />}
-      {cards.length > 0 && (
+      {choosingStyle && <StyleChoice options={options} suggestions={agent.suggestions}
+        latest={latest} loading={loading} onFollowUp={onFollowUp} />}
+      {!choosingStyle && cards.length > 0 && (
         <Box sx={{ display: 'grid', gap: 1.5, mt: 1.5, gridTemplateColumns: {
           xs: 'minmax(0, 1fr)', sm: 'repeat(auto-fit, minmax(min(215px, 100%), 1fr))',
         } }}>
           {cards.map(({ position, product }) => (
             <ProductCard key={product.id} product={product} position={position}
+              personalized={personalized}
               onFeedback={latest && agent && !agent.pending && position > 0 ? onFollowUp : undefined}
               disabled={loading} onSearchSimilar={onSearchSimilar} />
           ))}
@@ -136,7 +165,11 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
       {latest && agent && (
         <Stack direction="row" gap={1} flexWrap="wrap" mt={1.5} role="group"
           aria-label={choosingType ? 'Choose a product type' : 'Suggested follow-ups'}>
-          {agent.suggestions.map((text, i) => {
+          {agent.can_compare_styles && <Button onClick={() => onFollowUp('Compare styles')}
+            variant="outlined" disabled={loading} size="small" sx={{ borderRadius: 5, px: 1.5 }}>
+            Compare styles
+          </Button>}
+          {choices.map((text, i) => {
             const choice = choosingType && i < agent.category_options.length
             return (
               <Button key={text} onClick={() => onFollowUp(choice ? `#${i + 1} ${text}` : text)}

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 605" width="1050" height="605" role="img" aria-labelledby="title detail">
+<title id="title">How feedback changes the shortlist</title>
+<desc id="detail">Test nDCG at five and the share of unwanted products in the first three results on simulated avoidance cases. Both scales run from zero to one.</desc>
+<rect width="1050" height="605" rx="16" fill="#f7faf8"/>
+<g font-family="Inter, Segoe UI, Arial, sans-serif" style="font-variant-numeric:tabular-nums">
+<text x="32" y="46" fill="#153331" font-weight="700" text-anchor="start" font-size="29">How feedback changes the shortlist</text>
+<text x="32" y="76" fill="#506562" font-weight="500" text-anchor="start" font-size="18">Simulated fashion preferences   ·   1,008 shoppers   ·   21 held-out article types</text>
+<text x="32" y="122" fill="#506562" font-weight="650" text-anchor="start" font-size="18">Ranking strategy</text>
+<text x="305" y="122" fill="#0b7668" font-weight="700" text-anchor="start" font-size="18">nDCG@5  ↑</text>
+<text x="686" y="122" fill="#b3542d" font-weight="700" text-anchor="start" font-size="18">Unwanted items in top 3  ↓</text>
+<path d="M32 138 H1018 M32 490 H1018" stroke="#c5d5ce"/>
+<text x="32" y="166" fill="#506562" font-weight="700" text-anchor="start" font-size="16">A</text>
+<text x="70" y="166" fill="#153331" font-weight="500" text-anchor="start" font-size="18">Base ranker</text>
+<rect x="305" y="153" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="153" width="161.13" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="166" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.5694</text>
+<rect x="686" y="153" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="153" width="107.76" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="166" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">42.6%</text>
+<text x="32" y="209" fill="#506562" font-weight="700" text-anchor="start" font-size="16">B</text>
+<text x="70" y="209" fill="#153331" font-weight="500" text-anchor="start" font-size="18">Legacy bonus</text>
+<rect x="305" y="196" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="196" width="160.93" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="209" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.5687</text>
+<rect x="686" y="196" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="196" width="107.76" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="209" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">42.6%</text>
+<text x="32" y="252" fill="#506562" font-weight="700" text-anchor="start" font-size="16">C</text>
+<text x="70" y="252" fill="#153331" font-weight="500" text-anchor="start" font-size="18">Preference rules</text>
+<rect x="305" y="239" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="239" width="212.48" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="252" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.7508</text>
+<rect x="686" y="239" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="239" width="77.31" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="252" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">30.6%</text>
+<text x="32" y="295" fill="#506562" font-weight="700" text-anchor="start" font-size="16">D</text>
+<text x="70" y="295" fill="#153331" font-weight="500" text-anchor="start" font-size="18">Learned history</text>
+<rect x="305" y="282" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="282" width="211.57" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="295" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.7476</text>
+<rect x="686" y="282" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="282" width="107.76" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="295" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">42.6%</text>
+<text x="32" y="338" fill="#506562" font-weight="700" text-anchor="start" font-size="16">E</text>
+<text x="70" y="338" fill="#153331" font-weight="500" text-anchor="start" font-size="18">+ Session feedback</text>
+<rect x="305" y="325" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="325" width="224.13" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="338" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.7920</text>
+<rect x="686" y="325" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="325" width="107.76" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="338" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">42.6%</text>
+<text x="32" y="381" fill="#506562" font-weight="700" text-anchor="start" font-size="16">F</text>
+<text x="70" y="381" fill="#153331" font-weight="500" text-anchor="start" font-size="18">+ Time decay</text>
+<rect x="305" y="368" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="368" width="243.16" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="381" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.8592</text>
+<rect x="686" y="368" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="368" width="107.76" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="381" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">42.6%</text>
+<rect x="22" y="398" width="1006" height="42" rx="6" fill="#e3f2ea"/>
+<text x="32" y="424" fill="#506562" font-weight="700" text-anchor="start" font-size="16">G</text>
+<text x="70" y="424" fill="#153331" font-weight="600" text-anchor="start" font-size="18">+ Dislikes</text>
+<rect x="305" y="411" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="411" width="258.01" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="424" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.9117</text>
+<rect x="686" y="411" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="411" width="49.19" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="424" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">19.4%</text>
+<rect x="22" y="441" width="1006" height="42" rx="6" fill="#e3f2ea"/>
+<text x="32" y="467" fill="#506562" font-weight="700" text-anchor="start" font-size="16">H</text>
+<text x="70" y="467" fill="#153331" font-weight="600" text-anchor="start" font-size="18">+ CLIP image profile</text>
+<rect x="305" y="454" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="454" width="257.62" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="467" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.9103</text>
+<rect x="686" y="454" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="454" width="48.53" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="467" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">19.2%</text>
+<text x="32" y="524" fill="#506562" font-weight="700" text-anchor="start" font-size="16">↔</text>
+<text x="70" y="524" fill="#153331" font-weight="500" text-anchor="start" font-size="18">Swapped histories</text>
+<rect x="305" y="511" width="283.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="305" y="511" width="172.76" height="14" rx="4" fill="#0b7668"/>
+<text x="662" y="524" fill="#0b7668" font-weight="650" text-anchor="end" font-size="17">0.6105</text>
+<rect x="686" y="511" width="253.00" height="14" rx="4" fill="#dce6e2"/>
+<rect x="686" y="511" width="92.37" height="14" rx="4" fill="#b3542d"/>
+<text x="1014" y="524" fill="#b3542d" font-weight="650" text-anchor="end" font-size="17">36.5%</text>
+<text x="32" y="566" fill="#506562" font-weight="500" text-anchor="start" font-size="16">D–H add features in sequence. Swapped histories use the validation winner and a different shopper.</text>
+<text x="32" y="588" fill="#506562" font-weight="500" text-anchor="start" font-size="16">The right column covers avoidance cases only. Both scales start at zero and end at one.</text>
+</g></svg>

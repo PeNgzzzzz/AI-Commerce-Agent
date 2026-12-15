@@ -10,6 +10,9 @@ const labels = {
   find_similar: 'Visual alternatives', get_product_details: 'Product details', compare_products: 'Comparison',
   show_more: 'Next page', search_image: 'Photo search', search_multimodal: 'Photo and text',
   choose_product: 'Selected option',
+  confirm_category: 'Product type confirmed', correct_attribute: 'Correction applied',
+  reject_results: 'Items hidden', refine_visual_reference: 'New style reference',
+  skip_clarification: 'Original matches',
   restore_context: 'Conversation refreshed',
   general_chat: 'Conversation',
   ask_clarification: 'More information needed', start_over: 'New search', decline: 'Filters kept',
@@ -19,7 +22,7 @@ const labels = {
 function activeFilters(agent) {
   const f = agent.filters
   const labels = []
-  if (agent.visual) labels.push('Photo reference')
+  if (agent.visual) labels.push(agent.reference_id ? 'Selected product photo' : 'Uploaded photo')
   if (f.subcategories) labels.push(f.subcategories.join(' / ').replaceAll('_', ' '))
   if (f.excluded_subcategories) labels.push('Exclude ' + f.excluded_subcategories.join(', ').replaceAll('_', ' '))
   if (f.colors) labels.push(f.colors.join(' / '))
@@ -39,7 +42,7 @@ function ToolSummary({ agent }) {
       <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" aria-label="Agent actions">
         {agent.steps.map((step, index) => (
           <Typography key={step.name} variant="caption" color="text.secondary" title={step.name}>
-            {index > 0 && '→ '}{labels[step.name] ?? step.name}
+            {index > 0 && '→ '}{step.field === 'category' ? 'Confirm product type' : labels[step.name] ?? step.name}
             {step.count != null && ` · ${step.count}`}
           </Typography>
         ))}
@@ -113,6 +116,7 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
   const compared = type === 'comparison' ? agent.selected : []
   const rows = compared.map(n => options.find(o => o.position === n)).filter(Boolean)
   const cards = options.filter(o => !compared.includes(o.position))
+  const choosingType = agent?.pending === 'category'
   return (
     <Box component="section" aria-label={agent ? 'Shopping turn ' + agent.turn : 'Reply'}>
       <MessageBubble role="assistant" content={content} />
@@ -124,16 +128,25 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
         } }}>
           {cards.map(({ position, product }) => (
             <ProductCard key={product.id} product={product} position={position}
+              onFeedback={latest && agent && !agent.pending && position > 0 ? onFollowUp : undefined}
               disabled={loading} onSearchSimilar={onSearchSimilar} />
           ))}
         </Box>
       )}
       {latest && agent && (
-        <Stack direction="row" gap={1} flexWrap="wrap" mt={1.5} aria-label="Suggested follow-ups">
-          {agent.suggestions.map(text => (
-            <Button key={text} onClick={() => onFollowUp(text)} variant="outlined" disabled={loading}
-              size="small" sx={{ borderRadius: 5, px: 1.5 }}>{text}</Button>
-          ))}
+        <Stack direction="row" gap={1} flexWrap="wrap" mt={1.5} role="group"
+          aria-label={choosingType ? 'Choose a product type' : 'Suggested follow-ups'}>
+          {agent.suggestions.map((text, i) => {
+            const choice = choosingType && i < agent.category_options.length
+            return (
+              <Button key={text} onClick={() => onFollowUp(choice ? `#${i + 1} ${text}` : text)}
+                variant={choice ? 'contained' : 'outlined'} disabled={loading} disableElevation
+                size={choosingType ? 'medium' : 'small'} sx={{ borderRadius: 5, px: 1.5 }}>
+                {choice && <Box component="span" mr={0.75} sx={{ opacity: 0.7 }}>#{i + 1}</Box>}
+                {text}
+              </Button>
+            )
+          })}
         </Stack>
       )}
     </Box>

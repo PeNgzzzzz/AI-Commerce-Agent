@@ -1,10 +1,12 @@
-import { Box, Button, Card, Stack, Typography } from '@mui/material'
+import { Box, Button, Card, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import ImageSearchIcon from '@mui/icons-material/ImageSearch'
+import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined'
+import ThumbDownOutlinedIcon from '@mui/icons-material/ThumbDownOutlined'
 import { motion as Motion } from 'framer-motion'
 
 import productImage from '../productImage'
 
-export default function ProductCard({ product, position, onSearchSimilar, disabled }) {
+export default function ProductCard({ product, position, onSearchSimilar, onFeedback, disabled }) {
   const { name, description, price, rating, image_path, inventory_status, category, color, material,
     tags = [], use_cases = [], features = [] } = product
   const src = productImage(image_path)
@@ -51,10 +53,26 @@ export default function ProductCard({ product, position, onSearchSimilar, disabl
             <div key={label}><b>{label}</b> {value}</div>
           ))}
         </Box>
-        <Button fullWidth size="small" variant="outlined" disabled={disabled}
-          startIcon={<ImageSearchIcon fontSize="small" />} onClick={() => onSearchSimilar(product)}>
-          Search Similar
-        </Button>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Button fullWidth size="small" variant="outlined" disabled={disabled}
+            startIcon={<ImageSearchIcon fontSize="small" />} onClick={() => onSearchSimilar(product)}>
+            Search Similar
+          </Button>
+          {onFeedback && <>
+            <Tooltip title="I like this style. Use it as the new photo reference.">
+              <IconButton aria-label={`Use option ${position} as my preferred style`} disabled={disabled}
+                onClick={() => onFeedback(`I like #${position}`)}>
+                <ThumbUpOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Hide this item for this search">
+              <IconButton aria-label={`Hide option ${position}`} disabled={disabled}
+                onClick={() => onFeedback(`Hide #${position}`)}>
+                <ThumbDownOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </>}
+        </Stack>
       </Card>
     </Motion.div>
   )

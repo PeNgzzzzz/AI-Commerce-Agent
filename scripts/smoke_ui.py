@@ -162,6 +162,40 @@ def main():
         expect(current.get_by_role("article")).to_have_count(3)
         for product in grey["products"]:
             expect(current.get_by_role("img", name=product["name"], exact=True)).to_be_visible()
+
+        # A high-support mistake must remain correctable without re-uploading the photo.
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/22679.jpg")
+        bag = send("Can you find this style in blue?", "/chat-multimodal").json()
+        assert bag["agent"]["visual"]
+        corrected = send("I meant a messenger bag, not a backpack.", "/chat").json()
+        assert corrected["agent"]["visual"] and corrected["agent"]["filters"]["colors"] == ["blue"]
+        assert corrected["products"] and all(
+            p["subcategory"] == "messenger_bag" and p["color"] == "Blue" for p in corrected["products"]
+        )
+        expect(page.get_by_role("button", name="Hide option 1", exact=True)).to_have_count(1)
+        hidden = follow_up("Hide option 1")
+        assert corrected["products"][0]["id"] not in hidden["agent"]["visible_ids"]
+        other_type = follow_up("Wrong category")
+        assert other_type["agent"]["pending"] == "category" and not other_type["products"]
+        typed = send("backpacks", "/chat").json()
+        assert typed["agent"]["filters"] == {"subcategories": ["backpacks"], "colors": ["blue"]}
+
+        # Use a fresh ambiguous photo. While the question is pending #2 means a type.
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/48566.jpg")
+        prompt = send("Try Cream instead.", "/chat-multimodal").json()
+        assert prompt["agent"]["pending"] == "category" and prompt["agent"]["visible_ids"] == []
+        expect(page.get_by_role("group", name="Choose a product type")).to_be_visible()
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        selected = follow_up("#2 Bracelet")
+        assert selected["agent"]["filters"] == {"colors": ["cream"], "subcategories": ["bracelet"]}
+        assert selected["agent"]["visual"] and selected["products"]
+        reference = follow_up("Use option 1 as my preferred style")
+        assert reference["agent"]["reference_id"] == selected["products"][0]["id"]
+        page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/48566.jpg")
+        send("Try Cream instead.", "/chat-multimodal")
+        skipped = follow_up("Show results anyway")
+        assert skipped["agent"]["filters"] == {"colors": ["cream"]} and skipped["products"]
+        assert skipped["agent"]["pending"] is None
         # Simulate a request that completed after the UI stopped listening.
         finished = context.request.post(
             first.url, headers={"X-Session-Id": session}, data={"message": "watches"}
@@ -190,7 +224,7 @@ def main():
         assert not failures, failures
         browser.close()
         print(
-            "Passed search, comparison, references, budget recovery, alternatives, reset, mobile photo edits and cancellation."
+            "Passed search, comparison, references, recovery, mobile photo clarification, feedback and cancellation."
         )
 
 

@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps
 
-from . import clarification, memory
+from . import bundle_agent, clarification, memory
 from . import shopping_responses as replies
 from .config import get_settings
 from .constraints import Constraints, is_generic_visual_query
@@ -50,6 +50,7 @@ from .planning import (
     observation,
     openai_call,
     openai_completion,
+    read_only,
     validate_plan,
 )
 from .retrieval import get_lexical_index, retrieve_products
@@ -197,7 +198,7 @@ def _relaxation(search: Search) -> str | None:
 
 
 class ShoppingTurn:
-    """One immutable session snapshot, at most one retrieval and one follow-up tool."""
+    """One session snapshot. Bundle tools can fan out to at most four catalog queries."""
 
     def __init__(self, user_id: str, message: str):
         self.user_id = user_id
@@ -244,7 +245,8 @@ class ShoppingTurn:
             state,
             self.request.raw or "[image attachment]",
             result["response"],
-            private=result["type"] in {"memory", "preference"},
+            private=bool(state.bundle)
+            or result["type"] in {"memory", "preference", "bundle-clarification"},
         )
 
     def record_actions(self):
@@ -281,7 +283,9 @@ class ShoppingTurn:
             self.write_profile = True
         if state.visible and any(
             s["name"]
-            in SEARCH_TOOLS | FEEDBACK_TOOLS | {"search_image", "search_multimodal", "accept_relaxation"}
+            in SEARCH_TOOLS
+            | FEEDBACK_TOOLS
+            | {"search_image", "search_multimodal", "accept_relaxation", "optimize_bundle"}
             and s.get("count")
             for s in self.steps
         ):
@@ -327,6 +331,8 @@ class ShoppingTurn:
 
     def reply(self, kind: str, answer: str, products=(), *, selected=(), commit=True) -> dict:
         state = self.state
+        if state.bundle:
+            products = state.visible
         if state.pending == "preference":
             products = [state.visible[i - 1] for i in state.pair]
             selected = state.pair
@@ -357,6 +363,8 @@ class ShoppingTurn:
                 ),
             },
         }
+        if state.bundle:
+            result["agent"]["bundle"] = bundle_agent.public(state.bundle, get_lexical_index().by_id)
         # Finish the answer before changing either local store. Redis stages
         # these writes until the outermost shopping call completes.
         if commit and not self.defer_commit:
@@ -466,6 +474,17 @@ class ShoppingTurn:
             self.state = Conversation(turn=self.state.turn, gift=True)
         if self.request.text.startswith("new search") and not self.request.carry:
             self.state = Conversation(turn=self.state.turn, gift=self.state.gift)
+        if not read_only(self.request.text) and self.request.text not in {
+            "start over",
+            "reset",
+            "clear search",
+            "new search",
+        }:
+            result = bundle_agent.handle(self, retrieve_products, get_lexical_index().by_id)
+            if result is not None:
+                return result
+            if self.state.bundle:
+                self.state = Conversation(turn=self.state.turn, gift=self.state.gift)
         action = self.plan()
         say = self.request.say
         if action.name in {"start_over", "help", "decline", "read_only", "general_chat"}:
@@ -629,7 +648,7 @@ class ShoppingTurn:
         req = self.request
         if memory.in_gift_request(req.raw) and not self.state.gift:
             self.state = Conversation(turn=self.state.turn, gift=True)
-        self.state = replace(self.state, pair=(), pending=None)
+        self.state = replace(self.state, pair=(), pending=None, bundle=None)
         if not action:
             self.planner = "direct"
             action = Action(

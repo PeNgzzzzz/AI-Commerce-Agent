@@ -177,6 +177,15 @@ def decision(request: Request, state: Conversation) -> Action | None:
     return Action.checked("choose_product", priority="price" if price else "rating")
 
 
+def read_only(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:checkout|check out|place (?:an |the )?order|add .{0,40}to (?:my |the )?cart|buy (?:it|this|that|the|#\d+))\b",
+            text,
+        )
+    )
+
+
 def local_action(request: Request, state: Conversation, *, after_search: bool = False) -> Action:
     """Resolve explicit edits and references against the latest observation."""
     text, changes = request.text, request.changes
@@ -189,10 +198,7 @@ def local_action(request: Request, state: Conversation, *, after_search: bool = 
             return selection("details", request, state)
         return Action.checked("finish")
 
-    if re.search(
-        r"\b(?:checkout|check out|place (?:an |the )?order|add .{0,40}to (?:my |the )?cart|buy (?:it|this|that|the|#\d+))\b",
-        text,
-    ):
+    if read_only(text):
         return Action("read_only", {})
     if text in {"reset", "start over", "new search", "clear search"}:
         return Action("start_over", {})

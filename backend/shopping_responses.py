@@ -6,6 +6,7 @@ from .dialogue import Conversation
 from .shopping_language import Request
 
 _QUESTIONS = {
+    "bundle": ("Which budget or item should I change?", "要调整预算还是商品条件？"),
     "photo": ("Please upload the photo you want to use.", "请先上传要参考的原图。"),
     "product": (
         "What are you shopping for? Try backpacks or running shoes.",
@@ -140,6 +141,8 @@ def matches(request: Request, products: list[dict]) -> str:
 
 
 def suggestions(request: Request, state: Conversation, kind: str) -> list[str]:
+    if state.bundle:
+        return []
     if state.pending == "preference":
         return [
             *(request.say(f"Prefer #{i}", f"我喜欢第{i}个") for i in state.pair),

@@ -189,7 +189,7 @@ def preference(profile, article):
     }
 
 
-def _explicit(p, saved):
+def explicit_matches(p, saved):
     reasons = []
     for name in ("brand", "color"):
         if saved.get(name) and _words(p[name]) == saved[name]:
@@ -225,7 +225,7 @@ def rerank(products, profile, catalog, *, policy, mode, guarded=False, use_clip=
         if not events and not saved and not band:
             continue
         group = [products[i] for i in slots]
-        reasons = [_explicit(p, saved) for p in group]
+        reasons = [explicit_matches(p, saved) for p in group]
         vectors = None
         if policy == "visual" and events and use_clip:
             from .ltr_features import feature_index

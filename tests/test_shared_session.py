@@ -91,6 +91,25 @@ class RedisTurnTests(unittest.TestCase):
     def reset(self):
         self.client.post("/reset-memory", headers=self.headers).raise_for_status()
 
+    def test_bundle_locks_and_pending_edit_survive_redis_round_trip(self):
+        result = self.chat("Black backpack and brown wallet, total budget $150").json()
+        ids = result["agent"]["visible_ids"]
+        self.assertEqual(result["agent"]["bundle"]["total"], 149)
+        self.chat("Lock #1", expected_turn=1).raise_for_status()
+        conflict = self.chat("Budget $135", expected_turn=2).json()
+        self.assertEqual(conflict["agent"]["bundle"]["shortfall"], 14)
+        original = self.redis.get(self.key)
+        stale = self.chat("Unlock #1", expected_turn=2).json()
+        self.assertEqual(stale["type"], "context-sync")
+        self.assertEqual(self.redis.get(self.key), original)
+        self.assertNotIn(b"Fossil Women", original)
+        restored = self.chat("Undo", expected_turn=3).json()["agent"]
+        self.assertTrue(restored["bundle"]["slots"][0]["locked"])
+        self.assertEqual(restored["visible_ids"], ids)
+        self.assertFalse(dialogue.CONVERSATION_MEMORY)
+        self.reset()
+        self.assertNotIn("bundle", self.chat("Replace #2").json()["agent"])
+
     def test_profile_is_shared_across_tabs_with_independent_ttl_and_atomic_rollback(self):
         key = uuid4().hex + uuid4().hex
         self.headers["X-Memory-Key"] = key

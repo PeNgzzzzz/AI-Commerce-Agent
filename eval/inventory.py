@@ -29,7 +29,6 @@ from eval.generalization import sha
 from eval.generalization_report import fraction, table
 from eval.planner_benchmark import planner_digest
 from eval.pointers import mistakes, paired, switches, verify_original
-from scripts.inspect_navigation import inspect
 
 TASKS = evidence.TASKS.with_name("inventory_tasks.jsonl")
 MATCHED = TASKS.with_name("inventory_pairs.jsonl")
@@ -580,68 +579,17 @@ def main():
     args = parser.parse_args()
     if args.run and (args.run.exists() or args.run.resolve().is_relative_to(ARCHIVE.parent)):
         parser.error("Choose an unused path outside eval/results")
-    meta = release(args)
-    if not meta:
-        return
-    folder = args.run or ARCHIVE
+    if args.freeze or args.seal:
+        parser.error("This study was already sealed")
+    from eval.transfer_snapshot import replay_module
 
-    def evaluate(name, tasks, versions, manifest):
-        directory = folder / name
-        if args.run:
-            print("Sample", name or "main", flush=True)
-            chat.record(
-                directory,
-                versions,
-                tasks,
-                service,
-                capture_categories=name in {"purpose", "context", "priced"},
-            )
-        return chat.grade(directory, manifest, versions=versions, tasks=tasks)
-
-    runs = evaluate("", TASKS, VERSIONS, meta)
-    groups = {
-        k: evaluate(
-            k, path, CONTROLS if k in {"matched", "source"} else DESCRIPTION_CONTROLS, {**meta, **meta[k]}
-        )
-        for k, path in PROBES.items()
-    }
-    if args.inspect:
-        for sample, run in {"": runs, **groups}.items():
-            for e in run.get(args.version, ()):
-                if e.case["id"] == args.inspect:
-                    if sample in {"purpose", "context", "priced"}:
-                        for step, row in zip(e.case["turns"], e.rows, strict=True):
-                            print(step["say"], "proposed", row["article"], "passed", row["passed"])
-                            print("Expected", step.get("require", {}), step["filters"])
-                            print("Active", row["response"]["agent"]["filters"])
-                    else:
-                        inspect(e)
-                    return
-        parser.error("Unknown conversation for this service")
-    prior = chat.protocol(PREVIOUS)
-    development = chat.grade(evidence.ARCHIVE, prior, versions=(PREVIOUS,), tasks=evidence.TASKS)
-    development.update(
-        evaluate("development", evidence.TASKS, UPDATES, {**meta, "task_sha256": prior["task_sha256"]})
-    )
-    text = report(meta, runs, development, **groups)
-    dest = folder / "README.md"
-    chart = folder / "completion.svg"
-    svg = completion_chart(meta, runs)
     if args.run:
-        dest.write_text(text)
-        chart.write_text(svg)
-    elif dest.read_text() != text or chart.read_text() != svg:
-        raise ValueError("Report differs from the saved responses")
-    if args.replicas:
-        for name, source in (
-            ("", TASKS),
-            ("matched", MATCHED),
-            ("context", PROBES["context"]),
-            ("source", PROBES["source"]),
-        ):
-            chat.replicas(folder / name, source, LATEST)
+        action = ["--run", str(args.run.resolve())]
+    elif args.inspect:
+        action = ["--inspect", args.inspect, "--version", args.version]
     else:
-        print(text)
+        action = ["--verify" if args.verify else "--replicas"]
+    replay_module(LATEST, "eval.inventory", *action)
 
 
 if __name__ == "__main__":

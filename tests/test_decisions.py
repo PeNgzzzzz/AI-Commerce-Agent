@@ -46,6 +46,11 @@ class PriceTests(unittest.TestCase):
             ("I don't want anything over 74 dollars", None, 74, True, True),
             ("不要推荐价格超过74美元的", None, 74, True, True),
             ("不能比75美元贵", None, 75, True, True),
+            ("别比62.50美金高", None, 62.5, True, True),
+            ("不可以比40美元低", 40, None, True, True),
+            ("不要比50美元便宜，也不能比80美元贵", 50, 80, True, True),
+            ("能不能比75美元低？", None, 75, True, False),
+            ("可不可以比50美金高？", 50, None, False, True),
             ("最多是80美元", None, 80, True, True),
         ):
             with self.subTest(phrase=phrase):

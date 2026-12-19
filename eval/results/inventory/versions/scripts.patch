@@ -1,0 +1,14 @@
+--- a/scripts/check_inventory_decisions.py
++++ b/scripts/check_inventory_decisions.py
+@@ -12 +12 @@
+-from scripts.check_pointer_decisions import record
++from scripts.check_pointer_decisions import evaluate, record
+@@ -141,6 +141,2 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(inventory.ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(inventory.LATEST, "scripts.check_inventory_decisions", *action)
++    evaluate(args, parser, inventory, ARMS, intervene, NOTE)
++    check_histories(args)

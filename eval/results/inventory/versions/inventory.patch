@@ -1,0 +1,105 @@
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -754,15 +754,4 @@
+-
+-    # Consume the negation with the comparison. Otherwise "不能比…贵"
+-    # becomes "不能 over …" and the price is both inverted and rejected.
+-    # The negative syllable in a question like "能不能比…低" is not a veto.
+-    def comparison(match: re.Match) -> str:
+-        lower = match["direction"] in {"低", "少", "便宜"}
+-        if match["negation"]:
+-            op = "at least" if lower else "at most"
+-        else:
+-            op = "under" if lower else "over"
+-        return f" {op} {match['amount']} "
+-
+-    text = re.sub(
+-        rf"(?:(?:能不能够?|可不可以)|(?P<negation>{_NEGATION}))?\s*比\s*"
+-        r"(?P<amount>\d+(?:\.\d+)?)\s*(?:美元|美金)\s*(?P<direction>便宜|低|少|贵|高|多)"
++    # Chinese comparatives can put the direction after the dollar amount.
++    # Do not consume a difference, an approximate amount or a second price.
++    text = re.sub(
++        r"(?<!不)比\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)\s*(便宜|低|少|贵|高|多)"
+@@ -770 +759 @@
+-        comparison,
++        lambda m: (" under " if m[2] in {"低", "少", "便宜"} else " over ") + m[1] + " ",
+--- a/eval/inventory.py
++++ b/eval/inventory.py
+@@ -31,0 +32 @@
++from scripts.inspect_navigation import inspect
+@@ -582,4 +583,47 @@
+-    if args.freeze or args.seal:
+-        parser.error("This study was already sealed")
+-    from eval.transfer_snapshot import replay_module
+-
++    meta = release(args)
++    if not meta:
++        return
++    folder = args.run or ARCHIVE
++
++    def evaluate(name, tasks, versions, manifest):
++        directory = folder / name
++        if args.run:
++            print("Sample", name or "main", flush=True)
++            chat.record(
++                directory,
++                versions,
++                tasks,
++                service,
++                capture_categories=name in {"purpose", "context", "priced"},
++            )
++        return chat.grade(directory, manifest, versions=versions, tasks=tasks)
++
++    runs = evaluate("", TASKS, VERSIONS, meta)
++    groups = {
++        k: evaluate(
++            k, path, CONTROLS if k in {"matched", "source"} else DESCRIPTION_CONTROLS, {**meta, **meta[k]}
++        )
++        for k, path in PROBES.items()
++    }
++    if args.inspect:
++        for sample, run in {"": runs, **groups}.items():
++            for e in run.get(args.version, ()):
++                if e.case["id"] == args.inspect:
++                    if sample in {"purpose", "context", "priced"}:
++                        for step, row in zip(e.case["turns"], e.rows, strict=True):
++                            print(step["say"], "proposed", row["article"], "passed", row["passed"])
++                            print("Expected", step.get("require", {}), step["filters"])
++                            print("Active", row["response"]["agent"]["filters"])
++                    else:
++                        inspect(e)
++                    return
++        parser.error("Unknown conversation for this service")
++    prior = chat.protocol(PREVIOUS)
++    development = chat.grade(evidence.ARCHIVE, prior, versions=(PREVIOUS,), tasks=evidence.TASKS)
++    development.update(
++        evaluate("development", evidence.TASKS, UPDATES, {**meta, "task_sha256": prior["task_sha256"]})
++    )
++    text = report(meta, runs, development, **groups)
++    dest = folder / "README.md"
++    chart = folder / "completion.svg"
++    svg = completion_chart(meta, runs)
+@@ -587,3 +631,12 @@
+-        action = ["--run", str(args.run.resolve())]
+-    elif args.inspect:
+-        action = ["--inspect", args.inspect, "--version", args.version]
++        dest.write_text(text)
++        chart.write_text(svg)
++    elif dest.read_text() != text or chart.read_text() != svg:
++        raise ValueError("Report differs from the saved responses")
++    if args.replicas:
++        for name, source in (
++            ("", TASKS),
++            ("matched", MATCHED),
++            ("context", PROBES["context"]),
++            ("source", PROBES["source"]),
++        ):
++            chat.replicas(folder / name, source, LATEST)
+@@ -591,2 +644 @@
+-        action = ["--verify" if args.verify else "--replicas"]
+-    replay_module(LATEST, "eval.inventory", *action)
++        print(text)
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -44 +43,0 @@
+-    "inventory": "evidence",

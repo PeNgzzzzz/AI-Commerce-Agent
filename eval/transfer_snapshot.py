@@ -41,6 +41,7 @@ SESSION_PARENTS = {
     "conditions": "discourse",
     "clauses": "conditions",
     "evidence": "clauses",
+    "inventory": "evidence",
 }
 for study in SESSION_PARENTS:
     CONTEXTS[study] = ROOT / "eval/results" / study

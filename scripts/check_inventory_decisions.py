@@ -9,7 +9,7 @@ from eval import chat_sessions as chat
 from eval import inventory
 from eval.generalization import sha
 from eval.generalization_report import table
-from scripts.check_pointer_decisions import evaluate, record
+from scripts.check_pointer_decisions import record
 
 ARMS = ("repeat", inventory.CONTROL, "hide-topics", "hide-message", "rules")
 NOTE = (
@@ -138,8 +138,12 @@ def main():
     actions.add_argument("--record", type=Path)
     actions.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    evaluate(args, parser, inventory, ARMS, intervene, NOTE)
-    check_histories(args)
+    from eval.transfer_snapshot import replay_module
+
+    if args.record and args.record.resolve().is_relative_to(inventory.ARCHIVE.parent):
+        parser.error("Choose an output path outside the archive")
+    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+    replay_module(inventory.LATEST, "scripts.check_inventory_decisions", *action)
 
 
 if __name__ == "__main__":

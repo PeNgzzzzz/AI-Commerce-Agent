@@ -41,7 +41,9 @@ The relevance model stays frozen. A separate ranker reorders candidates within e
 
 In [`ski-chalet`](eval/inventory_tasks.jsonl), a shopper wants in-stock gloves below $92. After two other searches they ask for jeggings at the same price limit and explicitly allow sold-out items. The agent applies the strict limit, leaves the glove search unchanged and compares the last two items on the next page. For lounge pants, the shopper initially chooses by rating and later switches to price. On turn 14 they ask for their first criterion again. The agent uses rating.
 
-The latest planner passed **648/734 turns**, up from **638/734** on the same scripts. It completed **11/16** short conversations, **9/16** medium ones and **3/16** lasting 23–31 turns. Every turn has to pass. One of the three gains came from correctly allowing sold-out items. The other two corrected the order of items without changing the final choice. All 20 previous successes were retained (two-sided sign test, `p = 0.25`).
+The evaluated planner passed **648/734 turns**, up from **638/734** on the same scripts. It completed **11/16** short conversations, **9/16** medium ones and **3/16** lasting 23–31 turns. Every turn has to pass. One of the three gains came from correctly allowing sold-out items. The other two corrected the order of items without changing the final choice. All 20 previous successes were retained (two-sided sign test, `p = 0.25`).
+
+These scores predate a fix for negated Chinese price comparisons such as “不能比75美元贵” (at most $75). The [price tests](tests/test_decisions.py) cover the fix. The replay commands restore the [original implementation](eval/results/inventory/versions/inventory.patch) in a temporary directory so the published scores remain reproducible.
 
 ![Complete conversations overall, after filter changes and over 23–31 turns](eval/results/inventory/completion.svg)
 

@@ -751,12 +751,23 @@ def _price_clauses(text: str) -> str:
         r"\1不含",
         text,
     )
-    # Chinese comparatives can put the direction after the dollar amount.
-    # Do not consume a difference, an approximate amount or a second price.
+
+    # Consume the negation with the comparison. Otherwise "不能比…贵"
+    # becomes "不能 over …" and the price is both inverted and rejected.
+    # The negative syllable in a question like "能不能比…低" is not a veto.
+    def comparison(match: re.Match) -> str:
+        lower = match["direction"] in {"低", "少", "便宜"}
+        if match["negation"]:
+            op = "at least" if lower else "at most"
+        else:
+            op = "under" if lower else "over"
+        return f" {op} {match['amount']} "
+
     text = re.sub(
-        r"(?<!不)比\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)\s*(便宜|低|少|贵|高|多)"
+        rf"(?:(?:能不能够?|可不可以)|(?P<negation>{_NEGATION}))?\s*比\s*"
+        r"(?P<amount>\d+(?:\.\d+)?)\s*(?:美元|美金)\s*(?P<direction>便宜|低|少|贵|高|多)"
         r"(?=[的了才，,。！!？?；;]|$)",
-        lambda m: (" under " if m[2] in {"低", "少", "便宜"} else " over ") + m[1] + " ",
+        comparison,
         text,
     )
     # The following clause can explicitly state which side of an

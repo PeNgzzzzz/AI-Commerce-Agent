@@ -45,6 +45,22 @@ BUILD_INDEXES_ON_RUN_VALUE="${BUILD_INDEXES_ON_RUN:-true}"
 FORCE_REBUILD_INDEXES_ON_RUN_VALUE="${FORCE_REBUILD_INDEXES_ON_RUN:-false}"
 BACKEND_READY_TIMEOUT_VALUE="${BACKEND_READY_TIMEOUT:-120}"
 
+# An explicit setting (including .env) wins. A clean offline install can still run
+# without downloading the optional model. Never change provider after startup.
+if bool_is_true "${USE_MOCK_OPENAI:-false}" && [[ -z "${LOCAL_PLANNER:-}" ]]; then
+  qwen_home="${HF_HOME:-backend/.artifacts/huggingface}/hub/models--Qwen--Qwen3-0.6B/snapshots"
+  if [[ -f "$qwen_home/c1899de289a04d12100db370d81485cdf75e47ca/model.safetensors" &&
+        -f backend/data/policy.npz && -f backend/data/context_policy.npz &&
+        -f backend/data/ordinal_policy.npz && -f backend/data/review_policy.npz ]]; then
+    export LOCAL_PLANNER=qwen
+  else
+    export LOCAL_PLANNER=rules
+  fi
+fi
+if bool_is_true "${USE_MOCK_OPENAI:-false}"; then
+  printf 'Local planner %s (routing %s)\n' "$LOCAL_PLANNER" "${PLANNER_ROUTING:-model}"
+fi
+
 if bool_is_true "$PREPARE_CATALOG_ON_RUN_VALUE"; then
   PREPARE_ARGS=(-m backend.prepare_kaggle_catalog)
   if [[ -n "${KAGGLE_MAX_PRODUCTS:-}" ]]; then

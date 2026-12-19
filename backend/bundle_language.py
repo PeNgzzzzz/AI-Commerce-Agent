@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from .bundle import MAX_ITEMS, Bundle, Plan, Slot, cents
 from .constraints import CatalogVocabulary, Constraints
@@ -12,8 +13,6 @@ from .shopping_language import Request, normalize, positions
 
 # Preserve words that the single-product vocabulary intentionally drops.
 _PHRASES = (
-    (r"不能超过|不要超过|别超过|不得超过|不高于", "at most"),
-    (r"少于", "under"),
     (r"价格更低|价格低一些", "cheaper"),
     (r"只换|换双|换顶|换件", "replace"),
     (
@@ -33,7 +32,7 @@ _PHRASES = (
     (r"颜色不同|不同颜色|different colou?rs?|distinct colou?rs?", "distinctcolors"),
     (r"品牌不同|不同品牌|不重复品牌|different brands|distinct brands", "distinctbrands"),
     (r"相同品牌|同品牌|品牌相同|same brands?", "samebrand"),
-    (r"总预算|总价|总计|一共|合计|加起来|合共|总额|总共|预算", "budget"),
+    (r"总预算|总价|总计|一共|合计|加起来|加(?:在)?(?:一起|一块儿?)(?!手表)|合共|总额|总共|预算", "budget"),
     (r"重新搭配|重新组合|新组合", "new bundle"),
     (r"组合|搭配|一套|采购清单", "bundle"),
     (r"每件|各自|单价", "each"),
@@ -57,10 +56,22 @@ _PRICE = re.compile(
 )
 _OPERATION = re.compile(r"\b(lock|keep|pin|unlock|unpin|replace|swap|change|switch|another|different)\b")
 _JOIN = re.compile(r"\s*(?:[,，、;；+&。]|\band\b|\bplus\b)\s*")
+# A count applies to the list. A remaining "each" can still qualify a price.
+_SINGLE_UNIT = re.compile(
+    r"\b(?:one|1)(?: (?:item|piece|product|pair|unit))? "
+    r"(?:(?:(?:of|from) )?each(?: (?:type|kind|category))?|per (?:type|kind|category))"
+    r"\b(?=$|[,.!?;:]| (?:of|for|with|in|and|at|under|below|within|up to)\b)"
+)
+_ONE_PER_TYPE = re.compile(
+    r"(?:每(?:个)?(?:种|类|款|品类)|各)(?:自)?(?:来|要|取|拿|选|买|挑)?一[件双个条顶副块款]"
+)
+_ZH_JOIN = re.compile(
+    r"(?<![再增])加(?!起来|在?(?:一起|一块儿?)(?!手表)|价|入|上)|再(?:来|配)(?:一?[个件条双顶块副])?"
+)
 _NEGATED_CHANGE = re.compile(
     r"\b(?:not|never|don't|do not)\s+(?:want (?:to |a )?)?(?:unlock|change|replace|different|swap|lock|"
     r"raise|increase|decrease|reduce|lower|cut|remove|drop|add|use|accept|go over)\b"
-    r"|(?:别|不要|不用|不想|不能)(?:再|把|将)?(?:我的|总)?(?:预算|总价)?(?:解锁|锁定|提高|调|涨|增|减|降|改|替换|移除)"
+    r"|(?:别|不要|不用|不想|不能)(?:再|把|将)?(?:我的|总)?(?:预算|总价)?(?:加|解锁|锁定|提高|调|涨|增|减|降|改|替换|移除)"
 )
 
 
@@ -98,6 +109,17 @@ def _text(raw):
     )
     raw = raw.replace("预算不变", " same budget ").replace("保留预算", " same budget ")
     raw = raw.replace("颜色不变", " same shade ")
+    # "One each under $X" can still impose a per-item limit. A syntactic
+    # quantity like "one of each" never changes the unit of a shared cap.
+    raw = re.sub(
+        r"\b(?:one|1)(?: (?:item|piece|product|pair|unit))? each"
+        r"(?= (?:under|below|at most|up to|within) \$?\d)",
+        "each",
+        raw,
+    )
+    raw = _SINGLE_UNIT.sub(" ", raw)
+    raw = _ONE_PER_TYPE.sub(" ", raw)
+    raw = _ZH_JOIN.sub(" and ", raw)
     for pattern, word in _PHRASES:
         raw = re.sub(pattern, f" {word} ", raw)
     raw = re.sub(r"(?<=\d)\s*(?:美元|美金|元)(?!以内|以下)", " usd ", raw)
@@ -109,6 +131,32 @@ def _clauses(text):
     for clause in _JOIN.split(text):
         if clause.strip():
             yield clause.strip().replace("necklace_and_chains", "necklace and chains")
+
+
+def _join_items(text, vocab):
+    """Split 'with' between named products in an explicit list, preserving modifiers."""
+    if " with " not in text:
+        return text
+    words = _articles(text, vocab)
+    if len(words) < 2 or (
+        len(words) < 3
+        and not re.search(r"\b(?:set|bundle|outfit|together|each)\b", text)
+        and not _JOIN.search(text)
+    ):
+        return text
+    pieces = text.split(" with ")
+    joined = pieces[0]
+    for left, right in pairwise(pieces):
+        before = _JOIN.split(left)[-1]
+        after = _JOIN.split(right)[0]
+        unknown = re.match(
+            r"(?:a|an|one) (?!total|price|shared|combined|budget|maximum|limit|cap|cost)", after
+        )
+        separator = (
+            " and " if _articles(before, vocab) and (_articles(after, vocab) or unknown) else " with "
+        )
+        joined += separator + right
+    return joined
 
 
 def _articles(text, vocab):
@@ -306,7 +354,13 @@ def _cap(plan, money, clause, say):
 
 def _check_types(raw, clauses, names, vocab, say):
     """Fail closed on a requested article the catalog cannot resolve."""
-    quantity = re.compile(r"(?<![#.$\d])\b(?:two|three|four|five|[2-9]) (?:pairs? of )?")
+    multiple = r"(?<![#.$\d])\b(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9]\d+)"
+    if re.search(
+        multiple + r" (?:items? |products? |pairs? )?(?:(?:of |from )?each|per (?:kind|category|type))\b",
+        raw,
+    ):
+        raise Ambiguous(say("Request one of each product type.", "每个品类只能选一件商品。"))
+    quantity = re.compile(multiple + r" (?:pairs? of )?")
     for clause, group in zip(clauses, names, strict=True):
         words = re.sub(r"[^a-z0-9]+", " ", clause)
         if len(group) > 1 or any(
@@ -333,9 +387,18 @@ def _check_types(raw, clauses, names, vocab, say):
             )
     # Normalization removes unknown Chinese nouns. Retain the original item boundaries here.
     for segment in re.split(r"[,，；;。]", raw):
-        for part in re.split(r"[、+&和与]", segment):
+        parts = re.split(
+            r"[、+&和与]|(?<!增)(?:再)?加(?:上)?(?!起来|在?(?:一起|一块儿?)(?!手表)|价|入)", segment
+        )
+        for part in parts:
+            if _ONE_PER_TYPE.fullmatch(part.strip()):
+                continue
             if (
-                ("、" in segment or re.search(r"一[个件顶双条副块]", part))
+                (
+                    "、" in segment
+                    or ("加" in segment and len(parts) > 1)
+                    or re.search(r"一[个件顶双条副块]", part)
+                )
                 and re.search(r"[\u4e00-\u9fff]", part)
                 and not _text(part)
             ):
@@ -359,6 +422,14 @@ def parse(req: Request, current: Bundle | None, vocab: CatalogVocabulary, catalo
     ):
         return None
     text = _text(raw)
+    # In a new list, 再加 between two product nouns joins two slots.
+    # Preserve the leading add command when editing an existing list.
+    if not current and "再加" in raw:
+        text = re.sub(r"(?<=\w) add (?=[a-z])", " and ", text)
+    if (not current or not _OPERATION.search(text)) and not re.search(
+        r"\b(?:to (?:go|wear) with|with (?:my|our|your|his|her))\b", text
+    ):
+        text = _join_items(text, vocab)
     clauses = list(_clauses(text))
     names = [_articles(c, vocab) for c in clauses]
     articles = [a for group in names for a in group]
@@ -368,6 +439,10 @@ def parse(req: Request, current: Bundle | None, vocab: CatalogVocabulary, catalo
         if re.search(r"\b(?:versus|vs|rather than|instead of|to (?:go|wear) with|to match my)\b", text):
             return None
         if " or " in text and sum(bool(_articles(part, vocab)) for part in text.split(" or ")) > 1:
+            return None
+        # Repeating a product type around multiple item references is not
+        # sufficient authority to create a new shopping list.
+        if not bundle_word and len(named) == 1 and len(req.refs) > 1:
             return None
         if len(articles) < 2 and not bundle_word:
             return None
@@ -429,7 +504,7 @@ def parse(req: Request, current: Bundle | None, vocab: CatalogVocabulary, catalo
         plan = old
 
     if re.search(
-        r"(?<!第)[两二三四五六七八九十]\s*[个件顶双条副](?!总|合|加|共|一共|都|商品)",
+        r"(?<!第)[两二三四五六七八九十]\s*[个件顶双条副](?!总|合|加|共|一共|都|商品|算(?:在)?一起)",
         raw,
     ):
         raise Ambiguous(

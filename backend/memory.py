@@ -16,7 +16,9 @@ from .taste import opinions, preference
 
 GIFT = re.compile(
     r"\b(?:as a gift|shopping for (?:a gift|someone else)|for a gift|a gift for|as a present)\b"
-    r"|送人|送给|帮别人买|(?:给|帮)(?:妈妈|爸爸|朋友|女友|男友|女朋友|男朋友|别人)买"
+    r"|送人|送给|帮别人买"
+    r"|(?:作为|当作|买|挑|选)(?:一份|一个|个)?礼物(?!卡|盒)"
+    r"|礼物(?=(?:我|我们)?(?:想|要|打算|准备|希望|需要)?(?:选|挑|买|找))|(?:给|帮)(?:妈妈|爸爸|朋友|女友|男友|女朋友|男朋友|别人)买"
 )
 DISLIKE = re.compile(r"\b(?:dislike|don't like|do not like)\b|不喜欢")
 INSPECT = {
@@ -86,7 +88,10 @@ class Response:
 def in_gift_request(raw):
     text = raw.lower().replace("’", "'")
     return any(
-        not re.search(r"\b(?:not|isn't|don't)\s*$|(?:不是|不想|不)$", text[: m.start()])
+        not re.search(
+            r"\b(?:not|isn't|don't)\s*$|(?:不是|不想|不需要|不用|不要|不打算|没有|别|不)$",
+            text[: m.start()],
+        )
         for m in GIFT.finditer(text)
     )
 
@@ -250,9 +255,29 @@ def handle(req, state, profile, catalog):
     if re.match(
         r"^(?:remember (?:that )?(?:i (?:like|prefer) |my )?|save my preference|记住|保存偏好)", raw
     ):
+        changes = req.changes
+        if (
+            question
+            and state.visible
+            and (req.refs or (changes.subcategories and not req.clear))
+            and not re.search(
+                r"\b(?:preferences?|profile|i (?:like|prefer)|save|forget)\b|偏好|喜欢|喜爱|保存|清除", raw
+            )
+            and re.match(r"^(?:remember\b|记住)", raw)
+            and re.search(r"[?？]\s*\S", raw)
+            and not (
+                changes.colors
+                or changes.brands
+                or changes.max_price is not None
+                or changes.min_price is not None
+            )
+        ):
+            # A question about an earlier selection followed by a new
+            # list or inspection has no preference to save. Let the planner
+            # interpret the request without writing a preference.
+            return None
         if not active or in_gift_request(raw):
             return unavailable()
-        changes = req.changes
         if (
             not (changes.colors or changes.brands or changes.max_price is not None)
             or any(len(f) > 1 for f in (changes.colors, changes.brands, changes.subcategories))

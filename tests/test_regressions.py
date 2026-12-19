@@ -48,7 +48,11 @@ class RankingRegressions(unittest.TestCase):
     def test_visual_modifier_does_not_get_generic_weights(self):
         for raw in ("", "Like this", "Could you find me something like this?", "Show me something similar"):
             self.assertTrue(is_generic_visual_query(raw))
-        for raw in ("Something like this but better for running", "like this, in black", "similar under $90"):
+        for raw in (
+            "Something like this but better for running",
+            "like this, in black",
+            "similar under $90",
+        ):
             self.assertFalse(is_generic_visual_query(raw))
 
     def test_price_boundaries_negations_and_stock(self):
@@ -223,6 +227,7 @@ class SessionRegressions(unittest.TestCase):
         product = dict(SHORTS, description="Shorts", features=[])
         with (
             patch.object(agent.settings, "use_mock_openai", False),
+            patch.object(agent.settings, "planner_routing", "always"),
             patch.object(agent, "get_openai_client") as client,
             patch.object(agent, "retrieve_products", return_value=[product]) as retrieve,
             self.assertLogs(agent.logger, "WARNING"),

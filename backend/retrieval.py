@@ -83,8 +83,10 @@ class LexicalIndex:
         self.by_id = {str(product["id"]): product for product in catalog}
         self.vocabulary = CatalogVocabulary(catalog)
         self.postings = defaultdict(list)
+        self.by_article = defaultdict(list)
         total_length = 0
         for product_id, product in self.by_id.items():
+            self.by_article[product.get("subcategory")].append(product_id)
             tokens = _tokenize(product_text(product))
             total_length += len(tokens)
             for term, tf in Counter(tokens).items():
@@ -200,18 +202,29 @@ def _merge_candidates(
     exclude_id: str | None,
     cross_scores: dict[str, float],
     reserved: tuple[str, ...] = (),
+    fill_to: int = 0,
 ) -> list[dict[str, Any]]:
     keyword_scores = _normalize_score_map(keyword_scores)
     dense_scores = _normalize_score_map(dense_scores)
     image_scores = _normalize_score_map(image_scores)
     cross_scores = _normalize_score_map(cross_scores)
     seed_scores = _normalize_score_map(seed_scores)
-    product_map = get_lexical_index().by_id
+    index = get_lexical_index()
+    product_map = index.by_id
 
     merged: list[dict[str, Any]] = []
-    for product_id in set(keyword_scores).union(
-        dense_scores, image_scores, seed_scores, cross_scores, reserved
+    candidates = set(keyword_scores).union(dense_scores, image_scores, seed_scores, cross_scores, reserved)
+    # An alias can identify an exact category without matching its spelling
+    # in any document. If retrieval fell short, admit the eligible rows of
+    # that category for normal ranking, without fabricating similarity scores.
+    if (
+        fill_to
+        and constraints.subcategories
+        and sum(pid != exclude_id and constraints.matches(product_map[pid]) for pid in candidates) < fill_to
     ):
+        for article in constraints.subcategories:
+            candidates.update(index.by_article.get(article, ()))
+    for product_id in candidates:
         if product_id == exclude_id or not constraints.matches(product_map[product_id]):
             continue
         product = dict(product_map[product_id])
@@ -381,8 +394,19 @@ def retrieve_products_debug(
     index = get_lexical_index()
     use_filters = use_rules or strategy == "filtered"
     # A conversation can carry validated filters and a visual reference across turns.
+    planned_text = constraints is not None and mode == "text" and use_filters
     if constraints is None:
         constraints = index.vocabulary.parse(raw) if use_filters else Constraints()
+        # A standalone text search and the first chat turn share the same interpretation.
+        # Never reinterpret an already planned search, image edit or raw lexical baseline.
+        if use_rules and mode == "text" and original_query is None:
+            hints = index.vocabulary.suggestions(raw, constraints)
+            if len(hints) == 1:
+                constraints = replace(
+                    index.vocabulary.parse(raw, include_brands=True),
+                    subcategories=frozenset({index.vocabulary.articles[hints[0]]}),
+                )
+                raw = query = hints[0]
     intents = detect_query_intents(raw, constraints) if use_rules else set()
     lexical_only = strategy in LEXICAL_STRATEGIES
     if category_policy is None:
@@ -479,6 +503,7 @@ def retrieve_products_debug(
         exclude_id=exclude_id,
         cross_scores=cross_scores,
         reserved=reserved,
+        fill_to=top_k if planned_text else 0,
     )
     ranked = candidates
     policy = settings.personalization_policy if settings.enable_personalization else "off"

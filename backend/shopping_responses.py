@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from .dialogue import Conversation
-from .shopping_language import Request
+from .shopping_language import Request, display_term
 
 _QUESTIONS = {
+    "topic": (
+        "I can't link that search to a saved filter. Which product and filters should I use?",
+        "我没能确认要沿用哪次搜索的条件。请告诉我想找的品类和要保留的条件。",
+    ),
     "bundle": ("Which budget or item should I change?", "要调整预算还是商品条件？"),
     "photo": ("Please upload the photo you want to use.", "请先上传要参考的原图。"),
     "product": (
@@ -13,8 +17,8 @@ _QUESTIONS = {
         "想找什么商品？比如双肩包或跑鞋。",
     ),
     "budget": (
-        "What price range should I use? The current limits conflict.",
-        "价格条件有冲突，想要什么价位？",
+        "What price range in USD should I use? Please use at most two decimal places.",
+        "请确认美元价格范围，金额最多保留两位小数。",
     ),
     "color": ("Which color should I keep?", "想保留哪种颜色？"),
     "brand": ("Which brand should I keep?", "想保留哪个品牌？"),
@@ -57,6 +61,14 @@ def question(request: Request, state: Conversation, field: str) -> str:
     if field.startswith("relax_"):
         return no_results(request, field.removeprefix("relax_"))
     question = request.say(*_QUESTIONS[field])
+    if field == "priority" and state.compared:
+        group = ", ".join(f"#{pos}" for pos in state.compared)
+        return request.say(
+            f"Among {group}, should I prioritize price or rating?",
+            f"在 {group} 中选，你更看重价格还是评分？",
+        )
+    if field == "compare" and state.pending_choice and len(state.visible) > 1:
+        question = request.say("Which items should I choose between?", "希望我从哪几款中选？")
     if field in {"details", "compare", "cheaper", "similar", "reject"}:
         n = len(state.visible)
         if not n:
@@ -83,15 +95,22 @@ def no_results(request: Request, slot: str | None) -> str:
     )
 
 
+def specifications(request: Request, product: dict, *, include_price: bool) -> str:
+    stock = {
+        "in_stock": ("It’s in stock.", "目前有货。"),
+        "low_stock": ("Stock is low.", "库存较少。"),
+        "preorder": ("It’s available for preorder.", "目前可以预订。"),
+    }.get(product.get("inventory_status"), ("Stock is unknown.", "库存未知。"))
+    amount = f"${product['price']:.2f}"
+    price = request.say(f"It costs {amount}. ", f"售价 {amount}。") if include_price else ""
+    material = product.get("material")
+    detail = request.say(f" The listed material is {material}.", f"材质为 {material}。") if material else ""
+    return price + request.say(*stock) + detail
+
+
 def describe(request: Request, position: int, product: dict) -> str:
     label = f"#{position} {product['name']}"
-    price = f"${product['price']:.2f}"
-    stock = product.get("inventory_status", "unknown").replace("_", " ")
-    material = product.get("material") or "—"
-    return request.say(
-        f"{label} costs {price}. Catalog availability is {stock}. Material is {material}.",
-        f"{label} 售价 {price}，库存状态为 {stock}，材质为 {material}。",
-    )
+    return label + request.say(". ", "。") + specifications(request, product, include_price=True)
 
 
 def compare(request: Request, positions: list[int], products: list[dict]) -> str:
@@ -115,17 +134,39 @@ def compare(request: Request, positions: list[int], products: list[dict]) -> str
     )
 
 
-def choice(request: Request, winner: int, product: dict, priority: str, positions) -> str:
+def choice(request: Request, ranked: list[tuple[int, dict]], priority: str, positions) -> str:
+    winner, product = ranked[0]
     group = ", ".join(f"#{i}" for i in positions)
     label = f"#{winner} {product['name']}"
+    if len(ranked) == 1:
+        return request.say(f"{label} is the only match.", f"目前只有 {label} 符合条件。")
+    other, runner_up = ranked[1]
+    gap = abs(product[priority] - runner_up[priority])
+    if gap == 0:
+        value = f"${product['price']:.2f}" if priority == "price" else f"{product['rating']:.1f}/5"
+        ties = ", ".join(f"#{i}" for i, p in ranked if p[priority] == product[priority])
+        return request.say(
+            f"Among {group}, {ties} tie at {value}. I'd pick {label}, the first of the tied options in your list.",
+            f"在 {group} 中，{ties} 并列第一（{value}）。按你列出的顺序，我选 {label}。",
+        )
+    if len(ranked) == 2:
+        if priority == "price":
+            return request.say(
+                f"I’d choose {label} at ${product['price']:.2f}. You save ${gap:.2f} compared with #{other}.",
+                f"我推荐 {label}，售价 ${product['price']:.2f}，比 #{other} 便宜 ${gap:.2f}。",
+            )
+        return request.say(
+            f"I’d choose {label}. It scores {product['rating']:.1f}/5, {gap:.1f} points above #{other}.",
+            f"我推荐 {label}，评分为 {product['rating']:.1f}/5，比 #{other} 高 {gap:.1f} 分。",
+        )
     if priority == "price":
         return request.say(
-            f"Among {group}, I'd pick {label} at ${product['price']:.2f}, the lowest price.",
-            f"在 {group} 中，推荐 {label}，价格最低，为 ${product['price']:.2f}。",
+            f"Among {group}, I'd pick {label} at ${product['price']:.2f}. It costs ${gap:.2f} less than #{other}, the next lowest.",
+            f"在 {group} 中，{label} 价格最低，为 ${product['price']:.2f}，比排在第二的 #{other} 省 ${gap:.2f}。",
         )
     return request.say(
-        f"Among {group}, I'd pick {label}. Its catalog rating of {product['rating']:.1f}/5 is the highest.",
-        f"在 {group} 中，推荐 {label}，评分最高，为 {product['rating']:.1f}/5。",
+        f"Among {group}, I'd pick {label}. Its rating is {product['rating']:.1f}/5, {gap:.1f} above #{other}.",
+        f"在 {group} 中，{label} 评分最高，为 {product['rating']:.1f}/5，比 #{other} 高 {gap:.1f} 分。",
     )
 
 
@@ -155,6 +196,16 @@ def suggestions(request: Request, state: Conversation, kind: str) -> list[str]:
         ]
     if state.pending == "priority":
         return [request.say("Lowest price", "价格优先"), request.say("Highest rating", "评分优先")]
+    if state.pending == "topic":
+        # An unavailable source is not permission to compare or modify the
+        # unrelated page that remains visible. Offer explicit returns only.
+        return [
+            request.say(
+                f"Reopen the {topic.article.replace('_', ' ')} search",
+                f"回到之前的{display_term(topic.article)}搜索",
+            )
+            for topic in state.topics[:2]
+        ]
     if (state.pending or "").startswith("relax_"):
         return [request.say("Yes", "可以"), request.say("No", "不用")]
     if not state.search or state.pending == "product":

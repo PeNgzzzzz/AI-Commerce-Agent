@@ -37,6 +37,32 @@ _NEGATIVE_CHOICE = re.compile(
 _INSPECT = re.compile(r"\b(?:details?|how much|price of|price$|material|tell me about)\b")
 
 
+def protected_feedback(req: Request, state: Conversation) -> Action | None:
+    """Only explicit controls can confirm, reject or replace a visual reference."""
+    if not state.search or req.text.startswith("new search"):
+        return None
+    if state.pending in {"category", "reject"}:
+        return feedback_action(req, state)
+    if state.search.image_embedding is not None and _CATEGORY_ERROR.fullmatch(req.raw.strip().casefold()):
+        return Action("ask_clarification", {"field": "category"})
+    if (
+        state.visible
+        and req.changes == Constraints()
+        and not req.text.startswith("show ")
+        and (
+            _REJECT.fullmatch(req.text)
+            or re.fullmatch(r"i like #\d+", req.text)
+            or re.search(
+                r"(?:都不喜欢|都不合适|^都不要)(?:了|啦|啊)?[。！!]*$"
+                r"|隐藏第|不喜欢第|不要第|第.{1,4}不太喜欢",
+                req.raw.strip(),
+            )
+        )
+    ):
+        return feedback_action(req, state)
+    return None
+
+
 def feedback_action(req: Request, state: Conversation) -> Action | None:
     search = state.search
     text, raw, changes = req.text, req.raw.strip().lower().replace("’", "'"), req.changes

@@ -11,6 +11,7 @@ const labels = {
   find_similar: 'Visual alternatives', get_product_details: 'Product details', compare_products: 'Comparison',
   show_more: 'Next page', search_image: 'Photo search', search_multimodal: 'Photo and text',
   choose_product: 'Selected option',
+  try_alternative: 'Tried your second choice',
   plan_bundle: 'Shopping list', search_candidates: 'Item searches', optimize_bundle: 'Bundle optimization',
   replan_bundle: 'Revised budget or filters', replace_item: 'Replacement', lock_item: 'Item lock',
   unlock_item: 'Unlock', add_item: 'Added item', remove_item: 'Removed item',
@@ -32,6 +33,7 @@ function activeFilters(agent) {
   const f = agent.filters
   const labels = []
   if (agent.visual) labels.push(agent.reference_id ? 'Selected product photo' : 'Uploaded photo')
+  if (agent.inferred_article) labels.push('Interpreted as ' + agent.inferred_article.replaceAll('_', ' '))
   if (f.subcategories) labels.push(f.subcategories.join(' / ').replaceAll('_', ' '))
   if (f.excluded_subcategories) labels.push('Exclude ' + f.excluded_subcategories.join(', ').replaceAll('_', ' '))
   if (f.colors) labels.push(f.colors.join(' / '))
@@ -44,19 +46,55 @@ function activeFilters(agent) {
   return labels
 }
 
+const savedOrder = {
+  previous: 'most recent', second: 'second most recent', third: 'third most recent',
+  fourth: 'fourth most recent', oldest: 'oldest saved',
+}
+
+function actionLabel(step, plan) {
+  if (step.name === 'search_products') {
+    if (plan?.source === 'saved') return 'Used saved filters'
+    if (plan?.treatment === 'recall' && savedOrder[plan.saved_rank]) {
+      return 'Reopened search · ' + savedOrder[plan.saved_rank]
+    }
+    if (plan?.treatment === 'recall') return 'Reopened search'
+  }
+  return step.field === 'category' ? 'Confirm product type' : labels[step.name] ?? step.name
+}
+
 function ToolSummary({ agent }) {
   const filters = activeFilters(agent)
+  const plan = agent.plan
+  const model = { qwen: 'Qwen', openai: 'OpenAI' }[agent.planner]
+  const choice = agent.steps.find(step => step.name === 'choose_product')
+  const criterion = { price: 'Lowest price', rating: 'Highest rating' }[choice?.priority]
   return (
     <Stack spacing={0.75} mb={1}>
       <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" aria-label="Agent actions">
+        {plan && model && (
+          <Typography variant="caption" fontWeight={600} color="text.secondary"
+            title={[
+              plan.route, plan.goal, plan.scope, plan.treatment,
+              plan.target && ('target ' + plan.target),
+              plan.source === 'saved' && 'source saved search',
+              plan.source === 'unknown' && 'filter source unclear',
+              plan.saved_rank && ('saved search ' + plan.saved_rank),
+              plan.review,
+            ].filter(Boolean).join(' · ')}>
+            {model}
+          </Typography>
+        )}
         {agent.steps.map((step, index) => (
-          <Typography key={step.name} variant="caption" color="text.secondary" title={step.name}>
-            {index > 0 && '→ '}{step.field === 'category' ? 'Confirm product type' : labels[step.name] ?? step.name}
-            {step.count != null && ` · ${step.count}`}
+          <Typography key={index + step.name} variant="caption" color="text.secondary" title={step.name}>
+            {index > 0 && '→ '}{actionLabel(step, plan)}
+            {step === choice && criterion
+              ? ` · ${criterion} among ${choice.positions.map(n => '#' + n).join(', ')}`
+              : step.count != null && ` · ${step.count}`}
           </Typography>
         ))}
         {agent.fallback && <Typography variant="caption" color="warning.main">
-          {{ retrieval: 'Lexical fallback', visual: 'Photo fallback', planner: 'Local fallback' }[agent.fallback]}
+          {{ retrieval: 'Lexical fallback', visual: 'Photo fallback', planner: 'Local fallback',
+            policy: 'Plan unavailable · please retry' }[agent.fallback]}
         </Typography>}
       </Stack>
       {filters.length > 0 && (
@@ -141,9 +179,10 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
   const options = products.map((product, i) => ({
     product, position: agent ? agent.visible_ids.indexOf(String(product.id)) + 1 : i + 1,
   }))
-  const compared = type === 'comparison' ? agent.selected : []
+  const decision = type === 'decision' && agent?.steps.find(step => step.name === 'choose_product')
+  const compared = agent?.steps?.find(step => step.name === 'compare_products')?.positions || []
   const rows = compared.map(n => options.find(o => o.position === n)).filter(Boolean)
-  const cards = options.filter(o => !compared.includes(o.position))
+  const cards = options.filter(o => !compared.includes(o.position) || (decision && agent.selected.includes(o.position)))
   const choosingType = agent?.pending === 'category'
   const choosingStyle = agent?.pending === 'preference'
   const choices = choosingStyle ? agent.suggestions.slice(2) : agent?.suggestions
@@ -163,6 +202,7 @@ function Reply({ message, latest, loading, onSearchSimilar, onFollowUp }) {
         } }}>
           {cards.map(({ position, product }) => (
             <ProductCard key={product.id} product={product} position={position}
+              selectedFor={decision && agent.selected.includes(position) ? decision.priority : undefined}
               personalized={personalized}
               onFeedback={latest && agent && !agent.pending && position > 0 ? onFollowUp : undefined}
               disabled={loading} onSearchSimilar={onSearchSimilar} />

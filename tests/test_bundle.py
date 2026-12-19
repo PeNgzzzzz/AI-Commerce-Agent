@@ -253,6 +253,40 @@ class BundleAPI(unittest.TestCase):
         info, _ = self.bundle("A backpack and a wallet each under $70, budget $150", "unavailable")
         self.assertEqual([s["max_price"] for s in info["slots"]], [70, 70])
 
+    def test_quantity_is_not_a_price_unit_or_an_unknown_product(self):
+        for msg in (
+            "Plan a set of watches with earrings and belts, one from each category, $510 total",
+            "手表加耳环再配条皮带，每个品类取一件，三样加一起不超过510美元",
+        ):
+            info, _ = self.bundle(msg)
+            self.assertEqual([s["article"] for s in info["slots"]], ["watches", "earrings", "belts"])
+            self.assertEqual(info["budget"], 510)
+            self.assertEqual([s["max_price"] for s in info["slots"]], [None] * 3)
+        info, _ = self.bundle("A wallet and a backpack, one each under $170, total $290")
+        self.assertEqual(info["budget"], 290)
+        self.assertEqual([s["max_price"] for s in info["slots"]], [170, 170])
+        for msg in (
+            "Two of each, gloves and scarves and socks under $180",
+            "Gloves and scarves, two each, total $185",
+            "A wallet with a laptop and a backpack, one of each, for $340",
+            "手表加水杯加皮带，各一件，合计不超过311美元",
+            "手表、耳环和皮带，每种两件，总共600美元",
+        ):
+            with self.subTest(msg=msg):
+                result = self.send(msg)["agent"]
+                self.assertEqual(result["steps"][0]["name"], "ask_clarification")
+                self.assertEqual(result["bundle"]["budget"], 290)
+
+    def test_joining_an_initial_list_is_distinct_from_adding_to_an_existing_one(self):
+        info, first = self.bundle("要手表和耳环再加条皮带，总预算420美元")
+        self.assertEqual([s["article"] for s in info["slots"]], ["watches", "earrings", "belts"])
+        self.assertEqual(info["budget"], 420)
+        refused = self.send("不要再加一顶帽子")
+        self.assertEqual(refused["agent"]["steps"][0]["name"], "ask_clarification")
+        added, ids = self.bundle("再加一顶帽子")
+        self.assertEqual(ids[:3], first)
+        self.assertEqual(added["slots"][-1]["article"], "caps")
+
     def test_changes_keep_unaffected_ids_and_retrieve_only_new_types(self):
         _, first = self.bundle("a backpack and a wallet for $500")
         added = self.send("Add a cap")

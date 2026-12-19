@@ -227,13 +227,15 @@ def handle(turn, retrieve, catalog):
     try:
         edit = parse(req, current, turn.vocabulary, catalog)
     except Ambiguous as exc:
-        turn.planner = "local"
+        if not turn.proposal:
+            turn.planner = "local"
         turn.steps.append({"name": "ask_clarification", "status": "needs_input", "field": "bundle"})
         return turn.reply("bundle-clarification", str(exc), state.visible if current else ())
     if edit is None:
         return None
 
-    turn.planner = "local"
+    if not turn.proposal:
+        turn.planner = "local"
     prior = None if edit.fresh else current.previous or current.current
     previous_ids = dict(zip((s.article for s in prior.plan.slots), prior.ids)) if prior else {}
     ids = tuple(previous_ids.get(slot.article) for slot in edit.plan.slots) if previous_ids else ()
@@ -280,6 +282,9 @@ def handle(turn, retrieve, catalog):
         search=None,
         focus=None,
         compared=(),
+        winner=None,
+        last_priority=None,
+        continuation=None,
         pair=(),
         pending=None if chosen else "bundle",
         seen=frozenset(),

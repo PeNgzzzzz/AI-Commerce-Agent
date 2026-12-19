@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     openai_api_key: str | None = None
     use_mock_openai: bool = False
+    local_planner: Literal["rules", "qwen"] = "rules"
+    planner_routing: Literal["model", "selective", "always"] = "model"
     use_local_text_embeddings: bool = False
     hf_token: str | None = None
     chat_model: str = "gpt-4o-mini"

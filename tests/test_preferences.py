@@ -6,6 +6,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -184,7 +185,7 @@ class MemoryTurns(unittest.TestCase):
 
     def test_reset_forgets_device_without_leaking_header_or_raw_query(self):
         self.chat("Show me backpacks")
-        with sqlite3.connect(main.settings.profile_db_path) as db:
+        with closing(sqlite3.connect(main.settings.profile_db_path)) as db:
             user, content = db.execute("SELECT user_id,profile_json FROM session_profiles").fetchone()
         self.assertEqual(user, "commerce:profile/" + DIGEST)
         self.assertNotIn(KEY, content)
@@ -201,8 +202,9 @@ class MemoryTurns(unittest.TestCase):
 
     def test_expiry_and_disabled_mode(self):
         self.chat("Remember I prefer green")
-        with sqlite3.connect(main.settings.profile_db_path) as db:
+        with closing(sqlite3.connect(main.settings.profile_db_path)) as db:
             db.execute("UPDATE session_profiles SET updated_at=datetime('now','-91 days')")
+            db.commit()
         self.assertEqual(self.profile(), personalization.default_profile())
         with patch.object(main.settings, "enable_personalization", False):
             reply = self.chat("Remember I prefer red")

@@ -252,7 +252,11 @@ class DialogueTests(AgentCase):
         photo = io.BytesIO()
         Image.new("RGB", (9, 9)).save(photo, format="JPEG")
         vector = np.array([0.2, 0.4], dtype=np.float32)
-        sample = list(retrieval.get_lexical_index().by_id.values())[:3]
+        sample = [
+            p
+            for p in retrieval.get_lexical_index().by_id.values()
+            if p["price"] <= 80 and p["color"] == "Blue"
+        ][:3]
         self.retrieve.side_effect = lambda **params: sample
         with patch.object(agent, "get_image_embedding", return_value=vector) as encode:
             self.client.post(
@@ -821,6 +825,7 @@ class PlannerTests(AgentCase):
 
     def remote(self, *responses):
         self.enterContext(patch.object(main.settings, "use_mock_openai", False))
+        self.enterContext(patch.object(main.settings, "planner_routing", "always"))
         client = self.enterContext(patch.object(agent, "get_openai_client")).return_value
         create = client.with_options.return_value.chat.completions.create
         create.side_effect = responses
@@ -1014,6 +1019,7 @@ class PlannerTests(AgentCase):
         with (
             patch.object(agent, "get_openai_client", return_value=sdk),
             patch.object(main.settings, "use_mock_openai", False),
+            patch.object(main.settings, "planner_routing", "always"),
         ):
             data = self.chat("something that tells time on my wrist")
         self.assertEqual(len(requests), 2)

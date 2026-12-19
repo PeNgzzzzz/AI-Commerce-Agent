@@ -1,5 +1,6 @@
 """Browser checks against a local development or Compose server and the bundled catalog."""
 
+import argparse
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -10,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1:3000/"
 
 
-def main():
+def main(*, decisions_only=False):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context(viewport={"width": 1280, "height": 900})
@@ -90,6 +91,17 @@ def main():
         assert follow_up("Help me choose")["agent"]["pending"] == "priority"
         choice = follow_up("Lowest price")
         assert choice["products"][0]["price"] == 74 and choice["type"] == "decision"
+        expect(page.get_by_text("Selected for price", exact=True)).to_be_visible()
+        actions = page.get_by_label("Agent actions").last
+        expect(actions).to_contain_text("Lowest price among #1, #2")
+        if os.environ.get("SMOKE_PLANNER") == "qwen":
+            assert choice["agent"]["planner"] == "qwen" and not choice["agent"]["fallback"]
+            plan = choice["agent"]["plan"]
+            assert plan["goal"] == "price"
+            label = actions.get_by_text("Qwen", exact=True)
+            expect(label).to_have_attribute(
+                "title", " · ".join(plan[k] for k in ("route", "goal", "scope", "treatment"))
+            )
         expect(similar).to_have_count(3)
         with page.expect_response(
             lambda r: r.url.endswith("/search-similar-product") and r.request.method == "POST"
@@ -131,6 +143,143 @@ def main():
         clear.press("Enter")
         expect(table).to_have_count(0)
         expect(similar).to_have_count(0)
+        selected = send("Find watches and pick the highest rated of the first and last", "/chat").json()
+        assert selected["type"] == "decision" and len(selected["products"]) == 3
+        assert selected["agent"]["compared"] == [1, 3]
+        winner = max((1, 3), key=lambda pos: selected["products"][pos - 1]["rating"])
+        pick = page.get_by_role("article").filter(has_text="Selected for rating")
+        expect(pick).to_have_count(1)
+        expect(pick).to_contain_text(selected["products"][winner - 1]["name"])
+        retry = send("现货蓝色背包，别超过80美元，没有就试黑色", "/chat").json()
+        attempts = retry["agent"]["steps"]
+        # The policy may edit the previous unfiltered watch search or start
+        # fresh. The UI must show the same exact filters and empty-first retry.
+        if retry["agent"]["planner"] == "qwen":
+            assert attempts[0]["name"] in {"search_products", "refine_search"}
+        else:
+            assert attempts[0]["name"] == "search_products"
+        assert [s["name"] for s in attempts[1:]] == ["try_alternative"]
+        assert [s["status"] for s in attempts] == ["empty", "ok"]
+        assert retry["agent"]["filters"] == {
+            "subcategories": ["backpacks"],
+            "colors": ["black"],
+            "max_price": 80,
+            "max_inclusive": True,
+            "in_stock": True,
+        }
+        assert retry["products"] and all(
+            p["color"] == "Black" and p["price"] <= 80 and p["inventory_status"] == "in_stock"
+            for p in retry["products"]
+        )
+        expect(page.get_by_label("Agent actions").last).to_contain_text("Tried your second choice")
+        expect(page.get_by_label("Search filters").last).to_contain_text("≤ $80")
+        assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+        if os.environ.get("SMOKE_PLANNER") == "qwen":
+            clear.press("Enter")
+            expect(similar).to_have_count(0)
+            program = send(
+                "Show me belts, compare the first two and recommend the cheaper one. Then give me details of your pick.",
+                "/chat",
+            ).json()
+            steps = program["agent"]["steps"]
+            assert [step["name"] for step in steps] == [
+                "search_products",
+                "compare_products",
+                "choose_product",
+                "get_product_details",
+            ]
+            cards = program["products"]
+            best = min((1, 2), key=lambda i: cards[i - 1]["price"])
+            assert [step["positions"] for step in steps[1:]] == [[1, 2], [1, 2], [best]]
+            assert program["agent"]["selected"] == [best]
+            expect(table).to_have_count(1)
+            for card in cards[:2]:
+                expect(table).to_contain_text(card["name"])
+            picked = page.get_by_role("article").filter(has_text="Selected for price")
+            expect(picked).to_have_count(1)
+            expect(picked).to_contain_text(cards[best - 1]["name"])
+            assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+            clear.press("Enter")
+            expect(similar).to_have_count(0)
+            original = send("Find black backpacks in stock below $134", "/chat").json()["agent"]
+            switch = send("Find wallets in the same color as the backpacks", "/chat").json()["agent"]
+            assert switch["plan"]["target"] == "first"
+            assert switch["filters"] == {"subcategories": ["wallets"], "colors": ["black"]}
+            send("Show watches with a $158 limit", "/chat")
+            back = send("Return to backpacks with the filters I had", "/chat").json()["agent"]
+            assert back["filters"] == original["filters"] and back["visible_ids"]
+            expect(page.get_by_label("Agent actions").last).to_contain_text("Reopened search")
+            expect(page.get_by_label("Search filters").last).to_contain_text("< $134")
+            middle = send(
+                "Set aside the backpacks. Go back to our wallets search before we look at gloves.",
+                "/chat",
+            ).json()["agent"]
+            assert middle["plan"]["target"] == "middle"
+            assert middle["filters"] == switch["filters"] and middle["visible_ids"]
+            actions = page.get_by_label("Agent actions").last
+            expect(actions).to_contain_text("Reopened search")
+            expect(actions.locator('[title*="target middle"]')).to_have_text("Qwen")
+            filters = page.get_by_label("Search filters").last
+            expect(filters).to_contain_text("wallets")
+            expect(filters).to_contain_text("black")
+            expect(filters).not_to_contain_text("$134")
+            # Wallets are active. Backpacks and watches are the first and
+            # second inactive searches. The product index applies after retrieval.
+            rank_query = "Restore my second most recent saved search and open the third result."
+            revisit = send(rank_query, "/chat").json()
+            current = revisit["agent"]
+            assert current["plan"]["saved_rank"] == "second"
+            assert current["filters"]["subcategories"] == ["watches"]
+            assert current["filters"]["max_price"] == 158
+            assert current["focus"] == 3 and current["selected"] == [3]
+            assert current["visible_ids"][2] == str(revisit["products"][2]["id"])
+            expect(actions.locator('[title*="saved search second"]')).to_have_text("Qwen")
+            expect(actions).to_contain_text("Reopened search · second most recent")
+            expect(filters).to_contain_text("watches")
+            expect(filters).to_contain_text("$158")
+            assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+            clear.press("Enter")
+            expect(similar).to_have_count(0)
+            send("Could we browse in-stock jeans below $88?", "/chat")
+            send("Please get the details on the second pair of jeans here.", "/chat")
+            send("For a different outfit look for black jackets below $100.", "/chat")
+            send("What does it say for jacket 2 in the description?", "/chat")
+            restored = send(
+                "Bring my jeans back with just that earlier budget, no stock restriction. "
+                "Which costs less between the second and the first? Compare them and make the pick.",
+                "/chat",
+            ).json()
+            saved = restored["agent"]
+            assert saved["plan"]["source"] == "saved"
+            assert saved["filters"] == {"subcategories": ["jeans"], "max_price": 88, "max_inclusive": False}
+            choices = restored["products"][:2]
+            assert len(choices) == 2 and all(item["price"] < 88 for item in choices)
+            assert choices[saved["selected"][0] - 1]["price"] == min(item["price"] for item in choices)
+            expect(actions).to_contain_text("Used saved filters")
+            expect(actions.locator('[title*="source saved search"]')).to_have_text("Qwen")
+            expect(filters).to_contain_text("< $88")
+            expect(filters).not_to_contain_text("In stock")
+            expect(filters).not_to_contain_text("$100")
+            expect(table).to_have_count(1)
+            for item in choices:
+                expect(table).to_contain_text(item["name"])
+            assert conversation.evaluate("node => node.scrollWidth <= node.clientWidth")
+
+            clear.press("Enter")
+            expect(similar).to_have_count(0)
+            only = send("Find wallets below $91", "/chat").json()["agent"]
+            missing = send(rank_query, "/chat").json()["agent"]
+            assert missing["pending"] == "topic"
+            assert missing["visible_ids"] == only["visible_ids"] and missing["filters"] == only["filters"]
+            expect(actions).to_contain_text("More information needed")
+            expect(actions).not_to_contain_text("Reopened search")
+        if decisions_only:
+            assert not failures, failures
+            browser.close()
+            print("Passed desktop and mobile shopping decisions, comparison, consent and ordered retry.")
+            return
+        clear.press("Enter")
+        expect(similar).to_have_count(0)
         page.locator("input[type=file]").set_input_files(ROOT / "dataset/images/6536.jpg")
         uploaded = send("black shorts for running", "/chat-multimodal")
         products = uploaded.json()["products"]
@@ -170,7 +319,11 @@ def main():
         bag = send("Can you find this style in blue?", "/chat-multimodal").json()
         assert bag["agent"]["visual"]
         corrected = send("I meant a messenger bag, not a backpack.", "/chat").json()
-        assert corrected["agent"]["visual"] and corrected["agent"]["filters"]["colors"] == ["blue"]
+        assert corrected["agent"]["visual"] and corrected["agent"]["filters"]["colors"] == ["blue"], (
+            corrected["agent"]["visual"],
+            corrected["agent"]["filters"],
+            corrected["agent"].get("plan"),
+        )
         assert corrected["products"] and all(
             p["subcategory"] == "messenger_bag" and p["color"] == "Blue" for p in corrected["products"]
         )
@@ -203,11 +356,16 @@ def main():
             first.url, headers={"X-Session-Id": session}, data={"message": "watches"}
         )
         assert finished.ok
+        after = finished.json()
+        assert len(after["products"]) >= 2, (after["agent"]["filters"], after["agent"].get("plan"))
         synced = send("second one", "/chat").json()
         assert synced["type"] == "context-sync"
         assert synced["agent"]["turn"] == finished.json()["agent"]["turn"]
         second = send("second one", "/chat").json()
-        assert second["products"][0]["id"] == finished.json()["products"][1]["id"]
+        assert second["products"] and second["products"][0]["id"] == after["products"][1]["id"], (
+            second["agent"]["steps"],
+            second["agent"].get("plan"),
+        )
         clear.press("Enter")
         expect(similar).to_have_count(0)
 
@@ -349,4 +507,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--decisions-only", action="store_true", help="Run only the shopping decision checks"
+    )
+    main(decisions_only=parser.parse_args().decisions_only)

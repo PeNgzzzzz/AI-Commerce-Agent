@@ -6,7 +6,7 @@ import { motion as Motion } from 'framer-motion'
 
 import productImage from '../productImage'
 
-export default function ProductCard({ product, position, onSearchSimilar, onFeedback, disabled, personalized }) {
+export default function ProductCard({ product, position, onSearchSimilar, onFeedback, disabled, personalized, selectedFor }) {
   const { name, description, price, rating, image_path, inventory_status, category, color, material,
     tags = [], use_cases = [], features = [] } = product
   const src = productImage(image_path)
@@ -19,7 +19,7 @@ export default function ProductCard({ product, position, onSearchSimilar, onFeed
   return (
     <Motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
       <Card variant="outlined" component="article" aria-label={`Option ${position}, ${name}`}
-        sx={{ p: 1.5, borderRadius: 3, overflowWrap: 'anywhere' }}>
+        sx={{ p: 1.5, borderRadius: 3, overflowWrap: 'anywhere', borderColor: selectedFor ? 'primary.main' : undefined }}>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'row', sm: 'column' }, gap: 1.5 }}>
           <Box sx={{ position: 'relative', flexShrink: 0, width: { xs: 96, sm: '100%' }, height: { xs: 112, sm: 154 },
             borderRadius: 2, overflow: 'hidden', bgcolor: '#fff' }}>
@@ -30,6 +30,11 @@ export default function ProductCard({ product, position, onSearchSimilar, onFeed
             </Box>
           </Box>
           <Stack spacing={0.5} flex={1} minWidth={0}>
+            {selectedFor && (
+              <Typography variant="caption" color="primary" fontWeight={700}>
+                Selected for {selectedFor}
+              </Typography>
+            )}
             <Typography variant="subtitle2" fontWeight={650} lineHeight={1.35} minHeight={{ sm: '2.7em' }}>
               {name}
             </Typography>

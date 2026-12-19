@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from backend import agent, dialogue, main, personalization, retrieval, shared_session
+from backend.policy import Plan, Policy
 from eval.eval_agent import agent_client
 
 
@@ -90,6 +91,122 @@ class RedisTurnTests(unittest.TestCase):
 
     def reset(self):
         self.client.post("/reset-memory", headers=self.headers).raise_for_status()
+
+    def test_old_search_survives_history_truncation_but_not_stale_updates_or_reset(self):
+        def decide(state, message):
+            return Plan(
+                route="new",
+                goal="rating" if not state.turn else "list",
+                scope="outer" if not state.turn else "none",
+                positions=[],
+                article="",
+                bound="none",
+                ask_if_empty=[],
+                treatment="recall" if message.startswith("Reopen") else "literal",
+            )
+
+        self.enterContext(patch.object(agent, "get_planner", return_value=Policy("fixture", decide)))
+        self.enterContext(patch.object(main.settings, "memory_turn_limit", 1))
+        start = self.chat("Black wallets under $101").json()["agent"]
+        self.chat("Brown belts")
+        self.chat("Jackets in stock")
+        blob = self.redis.get(self.key)
+        state = dialogue.recall(self.user)
+        self.assertEqual([t.article for t in state.topics], ["belts", "wallets"])
+        self.assertEqual(len(state.history), 2)
+        self.assertNotIn("Black wallets", str(state.history))
+        self.assertEqual(self.chat("Reopen wallets", expected_turn=1).json()["type"], "context-sync")
+        self.assertEqual(self.redis.get(self.key), blob)
+        restored = self.chat("Reopen wallets", expected_turn=3).json()["agent"]
+        self.assertEqual(restored["filters"], start["filters"])
+        self.assertEqual((restored["first_priority"], restored["last_priority"]), ("rating", "rating"))
+        self.assertEqual((restored["selection"], restored["winner"]), ([], None))
+        self.assertFalse(dialogue.CONVERSATION_MEMORY)
+        self.reset()
+        self.assertFalse(dialogue.recall(self.user).topics)
+
+    def test_late_budget_answer_cannot_update_another_search(self):
+        def decide(state, message):
+            return Plan(
+                route="edit" if state.turn in (1, 4) else "new",
+                goal="list",
+                scope="none",
+                positions=[],
+                article="",
+                bound="none",
+                ask_if_empty=[],
+                treatment="recall" if state.turn == 3 else "literal",
+                saved_rank="previous" if state.turn == 3 else "",
+            )
+
+        self.enterContext(patch.object(agent, "get_planner", return_value=Policy("fixture", decide)))
+        self.enterContext(patch.object(main.settings, "memory_turn_limit", 1))
+        initial = self.chat("Black wallets below $113 in stock", expected_turn=0).json()["agent"]
+        price = self.chat("Update the limit to €65", expected_turn=1).json()["agent"]
+        self.assertEqual(price["pending"], "budget")
+        other = self.chat("Watches up to $190", expected_turn=2).json()["agent"]
+        saved = dialogue.recall(self.user)
+        self.assertEqual(len(saved.history), 2)
+        self.assertFalse(saved.budget_pending)
+        self.assertTrue(saved.topics[0].budget_pending)
+        self.assertIsNone(saved.topics[0].filters.max_price)
+        before = self.redis.get(self.key)
+        stale = self.chat("Below $105 please", expected_turn=2).json()
+        self.assertEqual(stale["type"], "context-sync")
+        self.assertEqual(self.redis.get(self.key), before)
+
+        back = self.chat("Reopen the previous category", expected_turn=3).json()["agent"]
+        self.assertEqual((back["pending"], back["visible_ids"]), ("budget", []))
+        self.assertNotIn("max_price", back["filters"])
+        self.assertTrue(dialogue.recall(self.user).budget_pending)
+        repaired = self.chat("Below $105 please", expected_turn=4).json()["agent"]
+        self.assertEqual(repaired["filters"], {**initial["filters"], "max_price": 105})
+        final = dialogue.recall(self.user)
+        self.assertFalse(final.budget_pending)
+        self.assertEqual(final.topics[0].article, "watches")
+        self.assertEqual(final.topics[0].filters.max_price, other["filters"]["max_price"])
+        self.assertFalse(dialogue.CONVERSATION_MEMORY)
+
+    def test_stale_requests_cannot_consume_or_repeat_a_suspended_selection(self):
+        def decide(state, message):
+            first = state.turn == 0
+            return Plan(
+                route="new" if first else "edit",
+                goal="price" if first else "resume",
+                review="both" if first else "none",
+                scope="mentioned" if first else "none",
+                positions=[],
+                article="",
+                treatment="literal",
+                bound="none",
+                ask_if_empty=["budget"],
+            )
+
+        self.enterContext(patch.object(agent, "get_planner", return_value=Policy("fixture", decide)))
+        start = self.chat(
+            "Find jeans under £35, compare the last with the first, pick the cheapest and show its details.",
+            expected_turn=0,
+        ).json()["agent"]
+        self.assertEqual((start["pending"], start["waiting"]), ("budget", "price"))
+        pending = self.chat("Actually under $9", expected_turn=1).json()["agent"]
+        self.assertEqual((pending["pending"], pending["waiting"]), ("relax_budget", "price"))
+        before = self.redis.get(self.key)
+        self.assertEqual(self.chat("yes", expected_turn=1).json()["type"], "context-sync")
+        self.assertEqual(self.redis.get(self.key), before)
+
+        result = self.chat("Under $96", expected_turn=2).json()
+        meta = result["agent"]
+        self.assertEqual(
+            [step["name"] for step in meta["steps"]],
+            ["refine_search", "compare_products", "choose_product", "get_product_details"],
+        )
+        best = min((3, 1), key=lambda i: result["products"][i - 1]["price"])
+        self.assertEqual([s["positions"] for s in meta["steps"][1:]], [[3, 1], [3, 1], [best]])
+        self.assertEqual((meta["turn"], meta["waiting"], meta["winner"]), (3, None, best))
+        done = self.redis.get(self.key)
+        self.assertEqual(self.chat("Under $96", expected_turn=2).json()["type"], "context-sync")
+        self.assertEqual(self.redis.get(self.key), done)
+        self.assertFalse(dialogue.CONVERSATION_MEMORY)
 
     def test_bundle_locks_and_pending_edit_survive_redis_round_trip(self):
         result = self.chat("Black backpack and brown wallet, total budget $150").json()

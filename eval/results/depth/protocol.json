@@ -1,0 +1,15 @@
+{
+  "versions": {
+    "references": "501dcde245824c0a284a257bc7d09f22c7272d0c445dced3659760e804da8782",
+    "itineraries": "3e746ca4818de0d88c99386bad9a38a4fb0fcc3d06ce7e2b06767a29faab5732"
+  },
+  "memory_turn_limit": 1,
+  "protocol_sha256": "15b3091b3f7b13031fd10f5c9851fdadfe12a3d5ea60a93606b8c37606815d10",
+  "generator_sha256": "d0a2de8a276faf3fbc49ce84dad553ab2906cea1d4ac3d5ec0ae8074a6f88064",
+  "inputs_sha256": "f6c660f32014b74e10fad1aa781c398dea81679dc7a56b9842066c185489e778",
+  "task_sha256": "6b324f7283272b8c22b668250f79a46c5742da727bd898c0245b09176893c9f3",
+  "sessions": 48,
+  "pairs": 12,
+  "requests": 1776,
+  "sealed": "2026-12-18T15:17:11.562922+00:00"
+}

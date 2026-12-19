@@ -1,0 +1,70 @@
+--- a/scripts/check_pointer_decisions.py
++++ b/scripts/check_pointer_decisions.py
+@@ -4,0 +5 @@
++from contextlib import nullcontext
+@@ -17 +18 @@
+-from eval.pointers import ARCHIVE, LATEST, chat
++from eval.pointers import ARCHIVE, CONTROL, LATEST, TASKS, chat, signature
+@@ -20,0 +22,2 @@
++
++ARMS = ("repeat", CONTROL, "hide-topics", "hide-message", "rules")
+@@ -35 +38 @@
+-def record(cases, arms, intervene):
++def record(cases):
+@@ -86,2 +89,6 @@
+-                    for arm in arms:
+-                        with intervene(model.context, arm):
++                    for arm in ARMS:
++                        with (
++                            patch.multiple(model.context, groundings=(), purpose=None)
++                            if arm == CONTROL
++                            else nullcontext()
++                        ):
+@@ -169 +176 @@
+-def report(cases, records, arms, intervention_note):
++def report(cases, records):
+@@ -179 +186 @@
+-            if list(rows) != (list(arms) if i in selected else []):
++            if list(rows) != (list(ARMS) if i in selected else []):
+@@ -221,2 +228,2 @@
+-                    intervention_note
+-                    + " Hide-topics removes the names and preferences of inactive searches from the model input. Hide-message removes the user request from the Qwen encoder. "
++                    "Without-grounding removes both added classifiers. Hide-topics removes the names and preferences "
++                    "of inactive searches from the model input. Hide-message removes the user request from the Qwen encoder. "
+@@ -277,12 +284,2 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(LATEST, "scripts.check_pointer_decisions", *action)
+-
+-
+-def evaluate(args, parser, study, arms, intervene, note):
+-    archive, tasks, version = study.ARCHIVE, study.TASKS, study.LATEST
+-    meta = chat.protocol(version)
+-    if sha(tasks) != meta["task_sha256"] or any(meta[k] != v for k, v in study.signature().items()):
++    meta = chat.protocol(LATEST)
++    if sha(TASKS) != meta["task_sha256"] or any(meta[k] != v for k, v in signature().items()):
+@@ -290,2 +287,2 @@
+-    cases = chat.grade(archive, meta, versions=(version,), tasks=tasks)[version]
+-    header = {"protocol_sha256": sha(archive / "protocol.json")}
++    cases = chat.grade(ARCHIVE, meta, versions=(LATEST,), tasks=TASKS)[LATEST]
++    header = {"protocol_sha256": sha(ARCHIVE / "protocol.json")}
+@@ -294 +291 @@
+-        if folder.exists() or folder.is_relative_to(archive.parent):
++        if folder.exists() or folder.is_relative_to(ARCHIVE.parent):
+@@ -297 +294 @@
+-        rows = list(record(cases, arms, intervene))
++        rows = list(record(cases))
+@@ -299 +296 @@
+-        (folder / "decisions.md").write_text(report(cases, rows, arms, note))
++        (folder / "decisions.md").write_text(report(cases, rows))
+@@ -301,2 +298,2 @@
+-        h, *rows = chat.read(archive, "decisions")
+-        if h != header or report(cases, rows, arms, note) != (archive / "decisions.md").read_text():
++        h, *rows = chat.read(ARCHIVE, "decisions")
++        if h != header or report(cases, rows) != (ARCHIVE / "decisions.md").read_text():
+@@ -304 +301 @@
+-    print(report(cases, rows, arms, note))
++    print(report(cases, rows))

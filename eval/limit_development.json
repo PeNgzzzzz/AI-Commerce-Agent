@@ -1,0 +1,388 @@
+[
+  [
+    "bring up a list of cart items for me to check out",
+    "open a list of socks for me to check out now",
+    "open a page of belts for me to check out. place an order",
+    "open a page of watches for me to check out. compare #1 with #3",
+    "show a range of hats for me to check out, then add #2 to the cart",
+    "show us a selection of sports shoes for us to check out"
+  ],
+  [
+    "As we last edited it, show the second product.",
+    "Compare the last one I saw and the first one.",
+    "Compare the last with the first.",
+    "Keep my last revision and compare #1 with the last item.",
+    "Return to the last one I closed. Choose #3 or #1.",
+    "Use the filters I last left in place. Open #1."
+  ],
+  [
+    "Find watches using my earlier budget.",
+    "Find watches with a budget of $47.",
+    "Find watches with a budget of 47 euros."
+  ],
+  [
+    "Give me the results with the cost capped at $46.25.",
+    "Make $46.25 our new price ceiling.",
+    "My budget on that page is now $46.25.",
+    "My cap for this search is $46.25.",
+    "My minimum price limit for socks is $46.25.",
+    "No items below $46.25.",
+    "Put a $46.25 cap on the current page.",
+    "Set the most we can spend on this list to $46.25.",
+    "The limit we want to use here now is USD 46.25.",
+    "The maximum we're willing to pay on these results is $46.25.",
+    "Use a $46.25 spending limit for this list.",
+    "只看最高价格为46.25美元的结果。",
+    "我现在的预算呢，改为46.25美元。",
+    "最低价格调到46.25美金。",
+    "目前设成46.25美元的价格下限。",
+    "给这页设置46.25美元的价格上限。",
+    "请把最高价格设置成46.25美元。",
+    "这一项的预算给到46.25美金。"
+  ],
+  [
+    "Find socks and cap this list at $47. Open #3.",
+    "I want a cap. Cap that search at USD 47. Open #3.",
+    "My budget for caps is $47. Open #3.",
+    "My price cap for a t-shirt is USD 47. Open #3.",
+    "My price limit for patiala pants is $47. Open #3.",
+    "My price limit for socks is $47. Open #3.",
+    "Set my spending cap for a cap to USD 47. Show #3.",
+    "Set the budget for a baseball cap to 47 dollars. Show #3.",
+    "The price limit for those flip-flops is set to $47. Open #3."
+  ],
+  [
+    "The price ceiling for",
+    "is USD 47. Open #3."
+  ],
+  [
+    "Cap the cost at around $15 for now.",
+    "Cap the price at $15 off.",
+    "Don't set my price limit for a cap to $47. Open #3.",
+    "I need a cap. I did not cap the search at $15.",
+    "My shipping budget is now $15.",
+    "No need to set a $15 budget.",
+    "Set the budget for t-shirts and belts to $47. Open #3.",
+    "Set the delivery price ceiling to USD 15.",
+    "The budget I want to use on shipping now is $15.",
+    "The maximum we're willing to pay on this page is now $15.225.",
+    "The price ceiling for a cap is 47 dollars off.",
+    "The price ceiling for that shirt is nearly $47. Open #3.",
+    "The price limit on my order is updated by $15.",
+    "The shipping budget for t-shirts is USD 47. Open #3.",
+    "Try roughly a $15 limit on the current list.",
+    "Use a limit of $15 minus tax.",
+    "不想设15美金的价格上限。",
+    "先把预算给到15欧元。",
+    "可以给个15美元上下的预算吗？",
+    "最高价格是15美元左右。",
+    "这页预算呢，别调到15美金。",
+    "这项的运费预算给到15美元。",
+    "预算设成大约15美金。"
+  ],
+  [
+    "Use a ceiling of $53 on this page."
+  ],
+  [
+    "Bring up the results again with our spending limit now at $53."
+  ],
+  [
+    "Could you set a $53 price ceiling?"
+  ],
+  [
+    "Cut the price limit for the current results to $53."
+  ],
+  [
+    "For socks, can you limit that search to $53?"
+  ],
+  [
+    "Raise our limit on those to 53 dollars."
+  ],
+  [
+    "My upper limit for socks is $53."
+  ],
+  [
+    "For the earlier query set a budget of USD 53."
+  ],
+  [
+    "I'm setting my maximum on these results at $53."
+  ],
+  [
+    "My cap for this search is $53."
+  ],
+  [
+    "Give me shirts with the price capped at $53."
+  ],
+  [
+    "Put a $53 cap on the current list."
+  ],
+  [
+    "Try the same search again with a limit of $53."
+  ],
+  [
+    "The most I'll spend for that list is now $53."
+  ],
+  [
+    "The floor for these is now $53."
+  ],
+  [
+    "No items below $53."
+  ],
+  [
+    "Set my minimum for shirts to $53."
+  ],
+  [
+    "My minimum price limit for socks is $53."
+  ],
+  [
+    "This page needs a minimum price of $53."
+  ],
+  [
+    "预算先给到53美元。"
+  ],
+  [
+    "请把最高价格设置为53美元。"
+  ],
+  [
+    "这边就按53美金封顶。"
+  ],
+  [
+    "那份查询只看53美元以内。"
+  ],
+  [
+    "同一批商品，预算提高到53美元。"
+  ],
+  [
+    "我手头这页最多能出53美元。"
+  ],
+  [
+    "最高价就定为53美金。"
+  ],
+  [
+    "请把当前页面的限价设为53美元。"
+  ],
+  [
+    "这次的最高价格是53美金。"
+  ],
+  [
+    "价格上限设置成53美元。"
+  ],
+  [
+    "筛出最低价格53美金的选项。"
+  ],
+  [
+    "请把下限设到53美元。"
+  ],
+  [
+    "我现在的最低要求是53美元。"
+  ],
+  [
+    "价格不得低于53美元。"
+  ],
+  [
+    "Cap this page at approximately $53."
+  ],
+  [
+    "I can spend about $53 in the current search."
+  ],
+  [
+    "Use roughly a $53 price limit."
+  ],
+  [
+    "These have $53 off the price."
+  ],
+  [
+    "I can pay a $53 delivery charge."
+  ],
+  [
+    "The new price limit comes to $53 plus $7 for shipping."
+  ],
+  [
+    "Set the current limit to $53 minus tax."
+  ],
+  [
+    "I'd pay around $53 for those."
+  ],
+  [
+    "No need to set a $53 budget."
+  ],
+  [
+    "I didn't want a $53 ceiling for that page."
+  ],
+  [
+    "不要给我设一个53美元的上限。"
+  ],
+  [
+    "请把预算增加53美元。"
+  ],
+  [
+    "大约53美元的预算。"
+  ],
+  [
+    "我的预算是53美元上下。"
+  ],
+  [
+    "那次规定的最高价没改成53美元。"
+  ],
+  [
+    "设置大概53美元的上限。"
+  ],
+  [
+    "就按53美元的运费上限。"
+  ],
+  [
+    "Watches in stock up to $168.",
+    "Wallets up to $110.",
+    "I'll decide about socks later. Go back to watches and reuse the whole search. Belts can wait.",
+    "I'll decide about socks later. Start a new unrestricted search for watches up to $125. Belts can wait.",
+    "Belts aren't urgent, nor are socks. Go back to watches with the filters from earlier.",
+    "Belts aren't urgent, nor are socks. Run a separate search on watches with a new price ceiling of $125 only.",
+    "Please bring back my watch search with all my previous choices. I can wait on belts and socks.",
+    "Please start from scratch with watches and make the limit $125. I can wait on belts and socks.",
+    "Find the saved watches list exactly as it was. I'll ask about socks and belts later. Show item #1 after the search.",
+    "Use $125 as the only filter on a new search for watches. I'll ask about socks and belts later. Show item #1 after the search.",
+    "Can we restore watches with my old settings while I think about belts and socks? Then compare #2 and #1.",
+    "Can we browse watches from scratch at $125 or less while I think about belts and socks? Then compare #2 and #1.",
+    "I'm undecided on belts. Socks are a separate matter. Bring my previous search on watches back.",
+    "I'm undecided on belts. Socks are a separate matter. Search watches afresh with just a $125 limit.",
+    "皮带我还想再商量。把手表上次的搜索条件全部调回来。袜子也放一放。",
+    "皮带我还想再商量。手表重新搜，预算125美元这一条就行。袜子也放一放。",
+    "我想续上次那份手表搜索，要求都按原样。袜子和皮带下回再看。",
+    "我想另开一个手表搜索，只限价125美元。袜子和皮带下回再看。",
+    "袜子还有皮带都留着明天选吧。现在恢复原来查过的手表。看看第3款。",
+    "袜子还有皮带都留着明天选吧。现在从头找手表，只要不高于125美元。看看第3款。",
+    "手表我用之前选过的全部限制继续查，皮带和袜子之后再说。接着帮我对比第1款跟第3款。",
+    "手表我新开一次查询只筛125美元以内的，皮带和袜子之后再说。接着帮我对比第1款跟第3款。",
+    "袜子先放着，回到上回的手表搜索，条件原样保留。皮带过几天再决定。",
+    "袜子先放着，手表从头查，新的价格上限是125美元，只设这个。皮带过几天再决定。",
+    "把之前的手表筛选都还原，重新调出来给我看。袜子和皮带以后再定。",
+    "手表之前的条件不再沿用，只按125美元的限价搜。袜子和皮带以后再定。"
+  ],
+  [
+    "My price cap for socks is $47. Open #3."
+  ],
+  [
+    "Set my spending cap for a cap to USD 47. Show #3."
+  ],
+  [
+    "Set the budget for a baseball cap to 47 dollars. Show #3."
+  ],
+  [
+    "Set my budget for a cap to $47. Open #3."
+  ],
+  [
+    "Set my budget for t-shirts to US$47. Show #3."
+  ],
+  [
+    "Try a maximum for flip-flops of 47 USD. Open #3."
+  ],
+  [
+    "The price ceiling for my t-shirt is $47. Open #3."
+  ],
+  [
+    "For no more than $47 get me a cap. Show #3."
+  ],
+  [
+    "My minimum price for t-shirts is 47 dollars. Show #3."
+  ],
+  [
+    "My budget for a cap is $47. Open #3."
+  ],
+  [
+    "My upper limit for a t-shirt is 47 US dollars. Show #3."
+  ],
+  [
+    "The budget I set before for a cap is $47. Open #3."
+  ],
+  [
+    "The price limit for those flip-flops is set to $47. Open #3."
+  ],
+  [
+    "Don't set my price limit for a cap to $47. Open #3."
+  ],
+  [
+    "The shipping budget for t-shirts is USD 47. Open #3."
+  ],
+  [
+    "The maximum for a t-shirt is $47 off. Open #3."
+  ],
+  [
+    "Set the budget for t-shirts and belts to $47. Open #3."
+  ],
+  [
+    "The price ceiling for that shirt is nearly $47. Open #3."
+  ],
+  [
+    "Put the maximum for the shirt at 47 euros. Open #3."
+  ],
+  [
+    "Watches in stock up to $168.",
+    "Wallets up to $110.",
+    "I'll decide about socks later. Go back to watches and reuse the whole search. Belts can wait.",
+    "I'll decide about socks later. Start a new unrestricted search for watches up to $145. Belts can wait.",
+    "Belts aren't urgent, nor are socks. Go back to watches with the filters from earlier.",
+    "Belts aren't urgent, nor are socks. Run a separate search on watches with a new price ceiling of $145 only.",
+    "Please bring back my watch search with all my previous choices. I can wait on belts and socks.",
+    "Please start from scratch with watches and make the limit $145. I can wait on belts and socks.",
+    "Find the saved watches list exactly as it was. I'll ask about socks and belts later. Show item #1 after the search.",
+    "Use a $145 spending limit as the only filter on a new search for watches. I'll ask about socks and belts later. Show item #1 after the search.",
+    "Can we restore watches with my old settings while I think about belts and socks? Then compare #2 and #1.",
+    "Can we browse watches from scratch at $145 or less while I think about belts and socks? Then compare #2 and #1.",
+    "I'm undecided on belts. Socks are a separate matter. Bring my previous search on watches back.",
+    "I'm undecided on belts. Socks are a separate matter. Search watches afresh with just a $145 limit.",
+    "皮带我还想再商量。把手表上次的搜索条件全部调回来。袜子也放一放。",
+    "皮带我还想再商量。手表重新搜，预算145美元这一条就行。袜子也放一放。",
+    "我想续上次那份手表搜索，要求都按原样。袜子和皮带下回再看。",
+    "我想另开一个手表搜索，只限价145美元。袜子和皮带下回再看。",
+    "袜子还有皮带都留着明天选吧。现在恢复原来查过的手表。看看第3款。",
+    "袜子还有皮带都留着明天选吧。现在从头找手表，只要不高于145美元。看看第3款。",
+    "手表我用之前选过的全部限制继续查，皮带和袜子之后再说。接着帮我对比第1款跟第3款。",
+    "手表我新开一次查询只筛145美元以内的，皮带和袜子之后再说。接着帮我对比第1款跟第3款。",
+    "袜子先放着，回到上回的手表搜索，条件原样保留。皮带过几天再决定。",
+    "袜子先放着，手表从头查，新的价格上限是145美元，只设这个。皮带过几天再决定。",
+    "把之前的手表筛选都还原，重新调出来给我看。袜子和皮带以后再定。",
+    "手表之前的条件不再沿用，只按145美元的限价搜。袜子和皮带以后再定。"
+  ],
+  [
+    "My price limit for watches is $47. Open #3."
+  ],
+  [
+    "The maximum price for track-pant is $47. Open #3."
+  ],
+  [
+    "The price ceiling for track-pant is USD 47. Open #3."
+  ],
+  [
+    "My minimum price for track-pant is $47. Open #3."
+  ],
+  [
+    "I'll use a budget of $47 for track-pant. Open #3."
+  ],
+  [
+    "Set my budget for track-pant to $47. Open #3."
+  ],
+  [
+    "Show me track-pant. Cap that search at $47. Open #3."
+  ],
+  [
+    "Find watches and cap this list at $47. Open #3."
+  ],
+  [
+    "给我看看手表，价格上限设为47美元。打开第3款。"
+  ],
+  [
+    "给我看看手表，最高价格是47美元。打开第3款。"
+  ],
+  [
+    "Put a $47 cap on the current list. Show watches. Open #3."
+  ],
+  [
+    "给手表设47美元的价格上限。打开第3款。"
+  ],
+  [
+    "For watches, the minimum price is $47. Open #3."
+  ],
+  [
+    "手表最低价格调到47美金。打开第3款。"
+  ]
+]

@@ -17,15 +17,28 @@ from .eval_agent import SEARCH, Expected
 SUITES = {
     "standard": Path(__file__).with_name("planner_dialogues.jsonl"),
     "audit": Path(__file__).with_name("planner_audit.jsonl"),
+    "decisions": Path(__file__).with_name("planner_decisions.jsonl"),
+    "validation": Path(__file__).with_name("planner_validation.jsonl"),
 }
 POLICIES = ("local", "model", "hybrid")
+
+
+def policies_for(meta: dict) -> tuple[str, ...]:
+    if meta["provider"] == "local":
+        return ("local",)
+    return (*POLICIES, "selective") if meta.get("selective") else POLICIES
 
 
 def scenarios(profile: str, limit: int | None, suite: str = "standard"):
     cases = load_queries(SUITES[suite])
     if len({d["id"] for d in cases}) != len(cases):
         raise ValueError("Duplicate planner scenario")
-    splits = {"audit"} if suite == "audit" else {"regression", "challenge", "transfer"}
+    splits = {
+        "audit": {"audit"},
+        "standard": {"regression", "challenge", "transfer"},
+        "decisions": {"scope", "fallback", "implicit", "constraints"},
+        "validation": {"validation"},
+    }[suite]
     for case in cases:
         if not case["turns"] or case["split"] not in splits:
             raise ValueError(f"Invalid planner scenario {case['id']}")
@@ -41,7 +54,12 @@ def fingerprint(suite: str = "standard"):
 
 
 def validate_calls(calls, policy, failed):
-    if len(calls) > 2 or (calls and policy == "local") or (failed and not calls):
+    if (
+        len(calls) > 2
+        or (calls and policy == "local")
+        or (failed and not calls)
+        or (policy == "selective" and len(calls) > 1)
+    ):
         raise ValueError("Invalid planner call count")
     for i, call in enumerate(calls):
         if call["after_search"] is not bool(i) or call["name"] not in {*TOOLS, None, "unknown"}:
@@ -76,7 +94,7 @@ def replay(path):
     if suite not in SUITES or metadata["inputs"] != fingerprint(suite):
         raise ValueError("Dialogues or catalog changed")
     cases = scenarios(metadata["profile"], metadata["limit"], suite)
-    policies = POLICIES[:1] if metadata["provider"] == "local" else POLICIES
+    policies = policies_for(metadata)
     catalog = {str(p["id"]): p for p in load_catalog()}
     queue = iter(rows)
     scored = []
@@ -96,7 +114,7 @@ def replay(path):
                 response = row["response"]
                 rejected = response is None
                 fallback = bool(response and response["agent"]["fallback"] == "planner")
-                if (rejected and policy != "model") or (fallback and policy != "hybrid"):
+                if (rejected and policy != "model") or (fallback and policy not in {"hybrid", "selective"}):
                     raise ValueError("Recovery policy mismatch")
                 validate_calls(row["calls"], policy, rejected or fallback)
                 if rejected:
@@ -167,6 +185,22 @@ def render(path):
         else "Regression covers known failures. Challenge covers additional phrasings and task combinations. "
         "Transfer was written after those fixes and is a regression set once inspected."
     )
+    if meta.get("suite") == "validation" and meta.get("reviewed"):
+        description = "This is a regression run after examining the first validation results."
+    elif meta.get("suite") == "validation":
+        description = (
+            "These prompts were authored after freezing the decision changes. Treat this set as a "
+            "regression test after inspecting the first run."
+        )
+    elif meta.get("suite") == "decisions":
+        description = (
+            "These development cases cover selection scope, explicit alternatives, implicit goals and bounds. "
+            "The same prompts are used across policies."
+        )
+    elif audit and "selective" in meta:
+        description = (
+            "These former audit cases informed the planner changes and now serve as regression tests."
+        )
     lines = [
         f"# Planner comparison with {meta['profile']} retrieval",
         "",
@@ -206,6 +240,24 @@ def render(path):
                 "and explicit consent decisions bypass model routing. Rejections count as failed turns."
             ),
         ]
+    if "selective" in policies:
+        lines += [
+            "",
+            (
+                "Selective calls the model at most once for an unresolved product description. Explicit edits, "
+                "choices and follow-up actions stay local. Only actual proposals enter tool-name accuracy. "
+                "All model policies use state-dependent tool lists. The server validates candidate scope and filters."
+            ),
+            "",
+            "| Policy | Model turns / attempted | Calls | After search | Local recoveries |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for policy, rows in subsets.items():
+            calls = [call for row in rows for call in row["calls"]]
+            lines.append(
+                f"| {policy} | {sum(bool(r['calls']) for r in rows)}/{len(rows)} | {len(calls)} | "
+                f"{sum(c['after_search'] for c in calls)} | {sum(r['fallback'] for r in rows)} |"
+            )
     lines.extend(
         [
             "",

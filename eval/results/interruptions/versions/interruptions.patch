@@ -1,0 +1,1352 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -627,12 +626,0 @@
+-        if field == "budget" and self.state.search:
+-            # Asking which price to use on a different category does not
+-            # invalidate a confirmed limit on the page we are still showing.
+-            changes = self.request.changes
+-            attempted = (
+-                self.request.invalid_budget
+-                or changes.min_price is not None
+-                or changes.max_price is not None
+-            )
+-            other = self.initial.search is self.state.search and different_topic(self.state, self.request)
+-            if attempted and not other:
+-                self.state = replace(self.state, search=replace(self.state.search, budget_pending=True))
+@@ -879 +867 @@
+-        if state.budget_pending and (changes.max_price is not None or changes.min_price is not None):
++        if state.pending == "budget" and (changes.max_price is not None or changes.min_price is not None):
+@@ -941 +928,0 @@
+-            budget_pending=base.budget_pending and "budget" not in clear,
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -16 +16 @@
+-from .policy import saved_index, scene
++from .policy import scene
+@@ -33,11 +32,0 @@
+-    "binding": sorted(
+-        f"{key}_{action}" for key in ROLE_OUTPUTS["target"] for action in ROLE_OUTPUTS["action"]
+-    ),
+-    "anchor": ["card", "other", "task"],
+-    "extent": ["all", "fields"],
+-    "history": ["fourth", "oldest", "page", "previous", "second", "third", "unknown"],
+-    "reference": ["page", "search"],
+-    "operation": ["compare", "details", "list", "price", "rating", "unsure"],
+-    "compare_next": ["no", "yes"],
+-    "open_next": ["no", "yes"],
+-    **{"keep_" + slot: ["no", "yes"] for slot in TRANSFER_SLOTS},
+@@ -113,3 +101,0 @@
+-        return self.evidence(req, vocabulary)
+-
+-    def evidence(self, req: Request, vocabulary):
+@@ -205 +191 @@
+-def role_evidence(context, req, vocabulary, treatment, *, order=None, anchor=False):
++def role_evidence(context, req, vocabulary, treatment, *, order=None):
+@@ -208 +194 @@
+-    transfer = len(names) == 1 and (anchor or treatment == "recall" or treatment.startswith("carry_"))
++    transfer = len(names) == 1 and (treatment == "recall" or treatment.startswith("carry_"))
+@@ -356,4 +342 @@
+-        req = Request.parse(
+-            message, vocabulary, context.size, context.mode, context.compared, interpret=False
+-        )
+-        predictions = self.predict(vectors, context.evidence(req, vocabulary)[None], tokens, lengths)
++        predictions = self.predict(vectors, context.vector(message, vocabulary)[None], tokens, lengths)
+@@ -370,12 +353,9 @@
+-        anchor = (
+-            context.mode == "start" or max(result["route"], key=result["route"].get) == "new"
+-        ) and max(result["goal"], key=result["goal"].get) in {"list", "details"}
+-        reuse = treatment == "recall" or treatment.startswith("carry_")
+-        # A shopper can refer to a saved search and request a comparison or
+-        # choice on its results in one sentence. Score that reference even
+-        # when the general model proposes inspecting the current page.
+-        unnamed = not req.changes.subcategories and not req.changes.excluded_subcategories
+-        # On a first page the requested older search can be unavailable.
+-        # Detect that reference before executing an inspection on the wrong page.
+-        addressable = unnamed and (treatment == "recall" or bool(context.topics) or bool(context.size))
+-        if addressable or anchor or reuse or treatment == "redirect":
++        if treatment in {"redirect", "recall"} or treatment.startswith("carry_"):
++            req = Request.parse(
++                message,
++                vocabulary,
++                context.size,
++                context.mode,
++                context.compared,
++                interpret=False,
++            )
+@@ -383,5 +363 @@
+-            facts = (
+-                history_evidence(context)
+-                if addressable
+-                else role_evidence(context, req, vocabulary, treatment, order=order, anchor=anchor)
+-            )
++            facts = role_evidence(context, req, vocabulary, treatment, order=order)
+@@ -399,17 +375,8 @@
+-                # Numbered errands are trained on new, literal lookups. A rank
+-                # in a returning query can instead date the original search.
+-                if len(order) == 1 and anchor and treatment == "literal":
+-                    resolve_anchor(result["goal"], intent["anchor"], has_reference=bool(req.refs))
+-                if addressable:
+-                    treatment = resolve_history(result, intent, treatment)
+-                elif len(order) == 3 or reuse:
+-                    if len(order) == 1:
+-                        roles = self._scores(self.roles, ROLE_OUTPUTS, inputs)
+-                        treatment = resolve_named_search(
+-                            result, treatment, roles, intent, saved=bool(facts[3])
+-                        )
+-                    else:
+-                        resolve_operation(result, intent)
+-                        action, result["target"] = category_pair(intent, order, valid)
+-                        result["treatment"][action] = result["treatment"].pop(treatment)
+-                        treatment = action
++                if len(order) == 1:
++                    roles = self._scores(self.roles, ROLE_OUTPUTS, inputs)
++                    treatment = resolve_named_search(result, treatment, roles, intent, saved=bool(facts[3]))
++                else:
++                    result["target"] = project_target(intent["target"], order, valid)
++                    action = max(intent["action"], key=intent["action"].get)
++                    result["treatment"][action] = result["treatment"].pop(treatment)
++                    treatment = action
+@@ -419,5 +386,2 @@
+-            if not target and "history" in result:
+-                rank = max(result["history"], key=result["history"].get)
+-                position = saved_index(rank, len(context.topics))
+-                if position is not None:
+-                    target = context.topics[position][0]
++            if not target and not req.changes.subcategories and context.topics:
++                target = context.topics[0][0]
+@@ -430,91 +393,0 @@
+-def history_evidence(context):
+-    """Predict the requested distance independently of retention capacity."""
+-    # Padding keeps the shared role input width. A request for the third
+-    # search still means third with only two saved. Validate availability
+-    # after decoding, so dropping a slot cannot renumber the request.
+-    return np.asarray(
+-        [False] * 4
+-        + [bool(context.size), bool(context.compared), context.focus is not None, context.waiting],
+-        dtype=np.float32,
+-    )
+-
+-
+-def resolve_history(result, intent, treatment):
+-    """Let the model separate page references from a ranked request for a saved search."""
+-    history = intent["history"]
+-    rank = max(history, key=history.get)
+-    reference = intent["reference"]
+-    if rank == "page" or reference["page"] >= reference["search"]:
+-        if treatment == "recall":
+-            # Neither guess a category nor silently take the latest search
+-            # when the two learned decisions disagree about an unnamed return.
+-            result["history"] = {"unknown": 0}
+-        return treatment
+-    routes, actions = result["route"], result["treatment"]
+-    route = max(routes, key=routes.get)
+-    # The specialist has to overcome the contrary evidence from both
+-    # the general route and action predictions before changing a page action.
+-    margin = (history[rank] - history["page"] + reference["search"] - reference["page"]) / 2
+-    disagreement = (routes[route] - routes["new"] + actions[treatment] - actions["recall"]) / 2
+-    if treatment != "recall" and margin <= disagreement:
+-        return treatment
+-    result["history"] = history
+-    routes["new"], routes[route] = routes[route], routes["new"]
+-    actions["recall"], actions[treatment] = actions[treatment], actions["recall"]
+-    if rank == "unknown":
+-        result["goal"] = {"list": 0}
+-    else:
+-        resolve_operation(result, intent, ranked=True)
+-    return "recall"
+-
+-
+-def resolve_anchor(goals, estimates, *, has_reference):
+-    """Disambiguate the two page actions with the learned ordinal role."""
+-    primary = max(goals, key=goals.get)
+-    if primary not in {"list", "details"}:
+-        return
+-    choice = max(estimates, key=estimates.get)
+-    # The ordinal classifier can only add an inspection with a card to
+-    # inspect. An unrelated filter mention must not invent a position.
+-    if choice == "card" and not has_reference:
+-        return
+-    selected = {"task": "list", "card": "details"}.get(choice, primary)
+-    if primary != selected:
+-        goals[selected], goals[primary] = goals[primary], goals[selected]
+-
+-
+-def resolve_operation(result, intent, *, ranked=False):
+-    """Combine the general and context-specific predictions within the chosen search."""
+-    goals = result["goal"]
+-    primary = max(goals, key=goals.get)
+-    if not ranked and primary not in intent["operation"]:
+-        return
+-    # Reorder only compatible goals. Do not change the search route score.
+-    prior = 0.5 if ranked else 1.0
+-    scores = {k: prior * goals[k] + v for k, v in intent["operation"].items()}
+-    chosen = max(scores, key=scores.get)
+-    goals[chosen], goals[primary] = goals[primary], goals[chosen]
+-    if chosen in {"price", "rating"}:
+-        # The operation examples include many simple choices. Give the
+-        # general model more weight on optional steps so these examples
+-        # do not routinely suppress a separately requested comparison.
+-        for general, specific in (("comparison", "compare_next"), ("description", "open_next")):
+-            for k, v in intent[specific].items():
+-                result[general][k] += 0.5 * v
+-
+-
+-def category_pair(intent, order, valid):
+-    """Decode one admissible target/action pair from the same transformer pass."""
+-    candidates = {}
+-    for action in ("recall", "redirect"):
+-        # The six-way estimate preserves the link between the verb and its
+-        # object. The other predictions can share examples across positions.
+-        logits = {
+-            key: value + intent["binding"][key + "_" + action] + intent["action"][action]
+-            for key, value in intent["target"].items()
+-        }
+-        candidates[action] = project_target(logits, order, valid)
+-    selected = max(candidates, key=lambda a: max(candidates[a].values()))
+-    return selected, candidates[selected]
+-
+-
+@@ -525,3 +398,2 @@
+-        # The contrastive model has extra supervision for the owner of
+-        # individual fields, including price edits after a switch.
+-        source = {key: (value + 2 * intent["source"][key]) / 3 for key, value in roles["source"].items()}
++        # Pool the general and contrastive source estimates before choosing.
++        source = {key: (value + intent["source"][key]) / 2 for key, value in roles["source"].items()}
+@@ -529,13 +400,0 @@
+-        donor = max(source, key=source.get)
+-        if donor != "recall":
+-            # The same name can identify a previously visited target while
+-            # the filters come from the active page. Decide the subset only
+-            # after choosing the donor, with either donor allowed.
+-            extent = intent["extent"]
+-            if donor == "current" and extent["all"] > extent["fields"]:
+-                transfer = "carry_filters"
+-            else:
+-                transfer = selected_fields(dict(intent))
+-            scores["source"] = source
+-            scores["treatment"][transfer] = scores["treatment"].pop(primary)
+-            return transfer
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -14 +14 @@
+-from pydantic import PlainSerializer, PlainValidator, StrictBool, TypeAdapter
++from pydantic import PlainSerializer, PlainValidator, TypeAdapter
+@@ -62,3 +61,0 @@
+-    # An attempted price edit belongs to this search, even if the next
+-    # question or product inspection changes the dialogue's pending field.
+-    budget_pending: StrictBool = False
+@@ -90,2 +86,0 @@
+-    # Keep a slot in the history while preventing reuse of an unconfirmed price.
+-    budget_pending: StrictBool = False
+@@ -132,4 +126,0 @@
+-    @property
+-    def budget_pending(self) -> bool:
+-        return bool(self.search and self.search.budget_pending)
+-
+@@ -150,7 +141 @@
+-        unresolved = self.budget_pending
+-        return Topic(
+-            without(self.filters, "budget") if unresolved else self.filters,
+-            self.first_priority or self.last_priority,
+-            self.last_priority,
+-            budget_pending=unresolved,
+-        )
++        return Topic(self.filters, self.first_priority or self.last_priority, self.last_priority)
+@@ -234,4 +218,0 @@
+-        # Older sessions carried only the name of the clarification. Avoid
+-        # transferring a potentially superseded price until it is confirmed.
+-        if state.search and state.pending == "budget" and "budget_pending" not in payload["search"]:
+-            state = replace(state, search=replace(state.search, budget_pending=True))
+@@ -274,4 +254,0 @@
+-                or (
+-                    topic.budget_pending
+-                    and (topic.filters.min_price is not None or topic.filters.max_price is not None)
+-                )
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -10 +10 @@
+-from .dialogue import Continuation, Conversation, merge_filters, without
++from .dialogue import Continuation, Conversation, merge_filters
+@@ -12,8 +12 @@
+-from .policy import (
+-    GROUP_SCOPES,
+-    SINGLE,
+-    SINGLE_SCOPES,
+-    TOPIC_OPERATIONS,
+-    Plan,
+-    saved_index,
+-)
++from .policy import GROUP_SCOPES, SINGLE, SINGLE_SCOPES, TOPIC_OPERATIONS, Plan
+@@ -46,5 +39 @@
+-    if not (state.budget_pending or state.pending == "budget") or action.name in {
+-        "start_over",
+-        "read_only",
+-        "help",
+-    }:
++    if state.pending != "budget" or action.name in {"start_over", "read_only", "help"}:
+@@ -106 +95 @@
+-    if plan.source == "unknown" or (plan.target and not target):
++    if plan.target and not target:
+@@ -108,2 +97,2 @@
+-    saved = {t.article: t for t in state.topics}
+-    origin = None
++    saved = {t.article: t.filters for t in state.topics}
++    source = None
+@@ -112,10 +101,4 @@
+-        if not req.changes.subcategories and not req.changes.excluded_subcategories:
+-            index = saved_index(plan.saved_rank, len(state.topics))
+-            if index is None:
+-                return missing
+-            target = state.topics[index].article
+-        elif plan.saved_rank:
+-            # An ordinal address cannot override a name or an exclusion.
+-            return missing
+-        origin = saved.get(target)
+-        if origin is None:
++        if not req.changes.subcategories and not req.changes.excluded_subcategories and state.topics:
++            target = state.topics[0].article
++        source = saved.get(target)
++        if source is None:
+@@ -130,3 +113 @@
+-            origin = saved.get(target)
+-            if origin is None:
+-                return missing
++            source = saved.get(target)
+@@ -134,2 +115,4 @@
+-            origin = saved[donor]
+-        elif not state.search or (donor and not req.names_active_topic(donor, state.filters.subcategories)):
++            source = saved[donor]
++        elif not donor or req.names_active_topic(donor, state.filters.subcategories):
++            source = state.filters if state.search else None
++        if source is None:
+@@ -139,26 +122,14 @@
+-        if not carry:
+-            # A proposal whose entire transfer was explicitly ruled out
+-            # cannot authorize starting an unrestricted search.
+-            return missing
+-    source = origin.filters if origin else state.filters
+-    unresolved = origin.budget_pending if origin else state.budget_pending
+-    # A question about an attempted price change was never answered. Preserve
+-    # the topic's position and other fields but ask again before borrowing a cap.
+-    if unresolved and "budget" in carry:
+-        source = without(source, "budget")
+-        if req.changes.min_price is None and req.changes.max_price is None:
+-            req = replace(req, invalid_budget=True)
+-    if plan.treatment.startswith("carry_") and plan.treatment != "carry_filters":
+-        # Only a named constraint that exists can be borrowed. An
+-        # absent saved budget must not silently become an unlimited one.
+-        # Explicit new values can also fill slots named together with a
+-        # transfer. The executor applies those values after the copy.
+-        available = merge_filters(source, req.changes, req.clear)
+-        supplied = {
+-            "budget": unresolved or available.min_price is not None or available.max_price is not None,
+-            "color": bool(available.colors or available.excluded_colors),
+-            "brand": bool(available.brands or available.excluded_brands),
+-            "stock": available.in_stock,
+-        }
+-        if not all(supplied[s] for s in carry):
+-            return missing
++        if slots != "filters":
++            # Only a named constraint that exists can be borrowed. An
++            # absent saved budget must not silently become an unlimited one.
++            # Explicit new values can also fill slots named together with a
++            # transfer. The executor applies those values after the copy.
++            available = merge_filters(source, req.changes, req.clear)
++            supplied = {
++                "budget": available.min_price is not None or available.max_price is not None,
++                "color": bool(available.colors or available.excluded_colors),
++                "brand": bool(available.brands or available.excluded_brands),
++                "stock": available.in_stock,
++            }
++            if not all(supplied[s] for s in carry):
++                return missing
+@@ -177 +148 @@
+-        source_filters=source if carry else None,
++        source_filters=source,
+@@ -280,3 +251 @@
+-    r"\b(?:price|pricing|budget|cost|spending|ceiling|(?:previous|revised|old|current) (?:limit|maximum))\b"
+-    r"|价格|价位|价钱|预算|花费|限价|金额上限",
+-    re.IGNORECASE,
++    r"\b(?:price|pricing|budget|cost|spending)\b|价格|价位|价钱|预算|花费", re.IGNORECASE
+--- a/backend/planning.py
++++ b/backend/planning.py
+@@ -166,7 +165,0 @@
+-    # Only a browsing complement disambiguates the phrasal verb. Keep
+-    # checkout itself, carts, orders and any second transaction verb.
+-    text = re.sub(
+-        r"\bcheck out (?=(?:(?:your|the|our|a) )?(?:selection|range|assortment|collection|variety|catalog|list) of\b)",
+-        "browse ",
+-        text,
+-    )
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -14,12 +13,0 @@
+-
+-SavedRank = Literal["", "previous", "second", "third", "fourth", "oldest", "unknown"]
+-
+-
+-def saved_index(rank: SavedRank, count: int) -> int | None:
+-    """Resolve a model-selected inactive topic. Never clamp to an available neighbor."""
+-    if not count or rank == "unknown":
+-        return None
+-    if rank == "oldest":
+-        return count - 1
+-    index = {"": 0, "previous": 0, "second": 1, "third": 2, "fourth": 3}.get(rank)
+-    return index if index is not None and index < count else None
+@@ -115,3 +103 @@
+-    source: Literal["", "saved", "unknown"] = ""
+-    # Rank among inactive searches, independent of product-card positions.
+-    saved_rank: SavedRank = ""
++    source: Literal["", "saved"] = ""
+@@ -150,2 +135,0 @@
+-        if self.saved_rank and (self.treatment != "recall" or self.target or self.article):
+-            raise ValueError("A saved rank requires an unnamed recall")
+@@ -153 +137 @@
+-            raise ValueError("Filter source requires a transfer to one named category")
++            raise ValueError("Saved source requires a transfer to one named category")
+@@ -176,2 +159,0 @@
+-        if self.saved_rank:
+-            data["saved_rank"] = self.saved_rank
+@@ -275 +256,0 @@
+-    schema["properties"]["saved_rank"].pop("default")
+@@ -320,6 +301 @@
+-                "source saved means to use its own earlier constraints. Use source unknown when it is "
+-                "unclear whether to copy this page's filters or that earlier search's. Otherwise leave it empty. "
+-                "For an unnamed recall use saved_rank to count distinct saved searches from newest "
+-                "to oldest excluding the active one. Use previous, second, third, fourth or oldest. "
+-                "Use unknown for an ambiguous or unsupported rank. Never substitute a nearer search. "
+-                "Otherwise leave saved_rank empty. Product positions use scope instead. "
++                "source saved means to use its own earlier constraints. Otherwise leave source empty. "
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -22 +22 @@
+-    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|(?:准备|打算|想|计划)(?:出|花|付)|出|花|就?给到|调到|调成|调低到|调高到|降到|改到|改为|改成|设为|提高到|上调到|下调到)?"
++    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花|就?给到|调到|调成|降到|改到|改为|改成|设为|提高到|上调到|下调到)?"
+@@ -25 +25 @@
+-    r"|预算(?:放宽到|调低到|调高到|提高到|降到|调整为|改为|改到|改成|是|为)?"
++    r"|预算(?:放宽到|提高到|降到|调整为|改为|改到|改成|是|为)?"
+@@ -34,2 +33,0 @@
+-    r"|(?:the )?(?:most|maximum) (?:i|we)(?:'d|'ll| would| can| will| could| (?:am|are) willing to) "
+-    r"(?:pay|spend|offer|budget)(?: (?:on|for) (?:them|it|this|that|those|these|each))? (?:is|would be)"
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -83,12 +82,0 @@
+-
+-
+-def transfer_source(scores, treatment, target):
+-    """Abstain when the learned scores cannot clearly separate two filter sources."""
+-    if target or not treatment.startswith("carry_") or "source" not in scores:
+-        return ""
+-    logits = scores["source"]
+-    # A small margin can turn an unclear reference into a higher price limit.
+-    # This is a logit gap selected on development data, not a probability.
+-    if abs(logits["current"] - logits["saved"]) < 3.0:
+-        return "unknown"
+-    return "saved" if logits["saved"] > logits["current"] else ""
+@@ -194,4 +181,0 @@
+-    saved_rank = ""
+-    if treatment == "recall" and "history" in scores:
+-        saved_rank = best("history")
+-        article = ""
+@@ -214,2 +198,6 @@
+-        saved_rank=saved_rank,
+-        source=transfer_source(scores, treatment, target),
++        source="saved"
++        if treatment.startswith("carry_")
++        and not target
++        and "source" in scores
++        and best("source") == "saved"
++        else "",
+--- a/backend/retrieval.py
++++ b/backend/retrieval.py
+@@ -86 +85,0 @@
+-        self.by_article = defaultdict(list)
+@@ -89 +87,0 @@
+-            self.by_article[product.get("subcategory")].append(product_id)
+@@ -205 +202,0 @@
+-    fill_to: int = 0,
+@@ -212,2 +209 @@
+-    index = get_lexical_index()
+-    product_map = index.by_id
++    product_map = get_lexical_index().by_id
+@@ -216,8 +212,2 @@
+-    candidates = set(keyword_scores).union(dense_scores, image_scores, seed_scores, cross_scores, reserved)
+-    # An alias can identify an exact category without matching its spelling
+-    # in any document. If retrieval fell short, admit the eligible rows of
+-    # that category for normal ranking, without fabricating similarity scores.
+-    if (
+-        fill_to
+-        and constraints.subcategories
+-        and sum(pid != exclude_id and constraints.matches(product_map[pid]) for pid in candidates) < fill_to
++    for product_id in set(keyword_scores).union(
++        dense_scores, image_scores, seed_scores, cross_scores, reserved
+@@ -225,3 +214,0 @@
+-        for article in constraints.subcategories:
+-            candidates.update(index.by_article.get(article, ()))
+-    for product_id in candidates:
+@@ -397 +383,0 @@
+-    planned_text = constraints is not None and mode == "text" and use_filters
+@@ -506 +491,0 @@
+-        fill_to=top_k if planned_text else 0,
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -25 +24,0 @@
+-    "包类": "bags",
+@@ -299,5 +298 @@
+-    "stock": r"\b(?:any availability|include (?:all stock|preorders?|out of stock|sold out)|(?:remove|drop) (?:the )?stock(?: filter)?|"
+-    r"no (?:in[ -])?stock (?:filter|requirement|restriction)|any stock status|all stock statuses|"
+-    r"(?:stock(?: status)?|availability) (?:is unrestricted|unrestricted|can be anything|"
+-    r"(?:doesn't|won't) matter)|"
+-    r"(?:ignore|regardless of) (?:the )?(?:availability|stock status|stock)|"
++    "stock": r"\b(?:any availability|include (?:all stock|preorders?|out of stock|sold out)|remove (?:the )?stock(?: filter)?|"
+@@ -374,3 +369 @@
+-    r"(?<!别)(?<!不)(?:(?:不用|不必|无需)(?:再)?(?:管|考虑|在乎|要求)(?:有没有货|有无(?:库存|现货)|是否有货|库存|现货)"
+-    r"|(?:对)?(?:库存|现货)(?:状态|情况)?(?:没(?:有)?要求|不做要求|不作要求|不限|随意|不管|无所谓)|不限(?:库存|现货)"
+-    r"|(?:有无库存|有没有货|有货没货)(?:均可|都行|都可以|都不限制))"
++    r"(?<!别)(?<!不)(?:不用|不必|无需)(?:再)?(?:管|考虑|在乎|要求)(?:有没有货|有无(?:库存|现货)|是否有货|库存|现货)"
+@@ -378,24 +370,0 @@
+-
+-
+-def _separate_stock_question(raw: str) -> str:
+-    """A question about two products does not qualify an earlier stock instruction."""
+-    if raw.count("?") + raw.count("？") != 1:
+-        return raw
+-    parts = re.split(r"(?<=[.!。！?？])\s*", raw.strip())
+-    for i, sentence in enumerate(parts):
+-        if not i or not sentence.endswith(("?", "？")):
+-            continue
+-        before = normalize(" ".join(parts[:i]))
+-        if not re.search(_CLEAR["stock"], before):
+-            continue
+-        if re.search(
+-            r"\b(?:stock|availability|restriction|filter|limit|budget)\b|库存|现货|限制|预算",
+-            sentence,
+-            re.IGNORECASE,
+-        ):
+-            continue
+-        # Keep the words intact so a refusal or any uncertainty still
+-        # prevents the edit. This cannot convert the message into assent.
+-        if len(set(positions(normalize(sentence), 3))) >= 2:
+-            parts[i] = sentence[:-1]
+-    return " ".join(parts)
+@@ -406,11 +374,0 @@
+-    if "stock" in clear:
+-        if clear == {"stock"}:
+-            raw = _separate_stock_question(raw)
+-        raw = _STOCK_RELEASE.sub("库存不限", raw)
+-        # A bare “no stock filter” names the slot. Keep separate refusals intact.
+-        raw = re.sub(
+-            r"^\s*no (?:in[ -])?stock (?:filter|requirement|restriction)\b",
+-            "any availability",
+-            raw,
+-            flags=re.IGNORECASE,
+-        )
+@@ -417,0 +376,2 @@
++        if "stock" in clear:
++            raw = _STOCK_RELEASE.sub("库存不限", raw)
+@@ -428,48 +387,0 @@
+-def _mask_en_search_numbers(text: str) -> str:
+-    """Mask an index into a time-ordered list before converting product numbers to #n."""
+-    if not re.search(r"\b(?:search(?:es)?|quer(?:y|ies)|categor(?:y|ies))\b", text):
+-        return text
+-    # The order can come before or after the collection noun. Do not
+-    # consume labels like 'item 2' or an ordinal qualifying a product.
+-    noun = r"(?:search(?:es)?|quer(?:y|ies)|categor(?:y|ies))"
+-    order = (
+-        r"(?:newest to oldest|latest first|most recent first|by recency|work(?:ing)? back(?:wards)?|"
+-        r"(?:counting|going back|starting) from (?:the )?(?:most recent|latest)|"
+-        r"(?:in )?reverse (?:chronological )?order|as (?:number |#)?(?:one|1))"
+-    )
+-    numbered = r"(?:#|number )?(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth)"
+-    return re.sub(
+-        rf"\b((?:{noun}(?: [a-z]+){{0,4}}[, ]+{order}|{order}(?: [a-z]+){{0,6}}? {noun})"
+-        r"(?: on hold)?[,. ]+(?:(?:please|can|could|you|i|we|would|like|want|to|let's|now) )*"
+-        r"(?:reopen |open |restore |resume |revisit |bring up |pull up |pull |show me )?(?:the )?)"
+-        rf"{numbered}(?= (?:one|back|again|please|then|and|with)\b|[.,!?]|$)",
+-        lambda m: re.sub(r"\bfirst\b|(?:number |#)?(?:one|1)\b", " ", m[1]),
+-        text,
+-    )
+-
+-
+-def _mask_zh_search_numbers(text: str) -> str:
+-    """Keep units of time and search order distinct from units of merchandise."""
+-    number = r"[一二三四五六七八九十两\d]+"
+-    text = re.sub(r"(搜索|查询|品类|类别)算第[1一](?:条|项|类|个|份|位)", r"\1按倒序", text)
+-    # These forms have explicit units. Mask them before 前两 and similar
+-    # quantities expand to sets of product positions.
+-    text = re.sub(rf"(?:往前|前|后|最后|上){number}(?:次|回|轮|个?(?:品类|类别|搜索|查询))", " ", text)
+-    text = re.sub(
+-        rf"(?:倒数)?第{number}(?:个|项|次|份|条)?(?:最近|保存|存下|搁下|暂停|保留|离开|先前|之前|的|来|我|已){{0,7}}"
+-        r"(?:品类|搜索|查询|类别|筛选|类)",
+-        " ",
+-        text,
+-    )
+-    # A bare position can follow an explicitly time-ordered collection.
+-    # Keep it if attached to a product noun, as in the second result.
+-    return re.sub(
+-        r"((?:搜索|查询|品类|类别|几类|保存的|暂存的|存下来的)(?:里|面|中|的|从|开始|目前|历史)*"
+-        r"(?:按)?(?:时间)?(?:最近|最新|从新到旧|从新数|从近到远|从晚到早|往[前回]数|倒数|倒序)"
+-        r"(?:的|算|起|数|排|开始|，|,|重开|打开|恢复|调出|看|我想回到)*)"
+-        rf"第{number}(?:条|项|类|个|份|位)(?!{_ZH_LABEL}|产品|卡片|选项|物品)",
+-        r"\1 ",
+-        text,
+-    )
+-
+-
+@@ -487 +399 @@
+-    text = _mask_en_search_numbers(normalize_prices(text))
++    text = normalize_prices(text)
+@@ -538,7 +449,0 @@
+-        # Bare 包 is also part of longer product names and non-product
+-        # words. Keep the short form only in noun position.
+-        text = re.sub(
+-            r"(?:^|(?<=[看找搜挑选买个些款]))包(?=$|[，。！？、,.!?\s]|的|有没有|还有)",
+-            " bags ",
+-            text,
+-        )
+@@ -548,21 +453 @@
+-        text = _mask_zh_search_numbers(text)
+-        # A priority or a place in a ranking is not a product position.
+-        text = re.sub(
+-            r"((?:评分|评价|价格|价钱)(?:排在|排|优先级)?)第[一二三123](?![个件款项条双副位\d])",
+-            r"\1 ",
+-            text,
+-        )
+-        text = re.sub(r"(?:排|选)(?:个|个?第)?一名", " ", text)
+-        # A page, errand or numbered shopping-list entry is not a product.
+-        # Leave an ordinal attached to a result/card untouched.
+-        text = re.sub(
+-            r"(?:第[一二三四五六七八九十\d]+|最[后末]一?)(?:页|回合|个?任务|次采购|笔采购|次搜索|个?品类)",
+-            " ",
+-            text,
+-        )
+-        text = re.sub(
+-            r"(?:采购单|购物清单|采购清单|待办清单|购物单)(?:[上里中来的，,：: ])*"
+-            r"第[一二三四五六七八九十\d]+(?:项|样|件|类)(?=是|想|要|查|买|看|找)",
+-            " ",
+-            text,
+-        )
++        # References to earlier turns and questions do not identify products.
+@@ -570,5 +454,0 @@
+-        text = re.sub(
+-            r"第[一二三四五六七八九十\d]+(?:项|样)(?=(?:我|咱们|我们)(?:打算|计划|准备|想|需要))",
+-            " ",
+-            text,
+-        )
+@@ -597 +477 @@
+-            ("最末尾|末尾|最后面|最后|最末|最底下|最下面|最下边", "last"),
++            ("最末尾|末尾|最后|最末|最底下|最下面|最下边", "last"),
+@@ -613 +493 @@
+-            r"(?:后|末)([两二三]|\d+)(?=[个件款双副条顶只块种样把枚项]|$)",
++            r"(?:后|末)([两二三]|\d+)(?=[个件款双副条顶只块种样把枚]|$)",
+@@ -676,7 +555,0 @@
+-    # In "shirts first, gloves last" the ordinal follows the category.
+-    # A card index precedes the category or attaches to a numbered result.
+-    text = re.sub(
+-        rf"({vocabulary.article_pattern.pattern}) (?:first|last)(?=[.!?,;]|$| and (?:save|leave|put|do)\b)",
+-        r"\1",
+-        text,
+-    )
+@@ -695,5 +568 @@
+-    text = re.sub(
+-        rf"({label}) {number}(?! (?:more time|last|other|of the)\b)",
+-        lambda m: m[1] + " #" + _index(m[2]),
+-        text,
+-    )
++    text = re.sub(rf"({label}) {number}", lambda m: m[1] + " #" + _index(m[2]), text)
+@@ -748,22 +616,0 @@
+-    clean = re.sub(r"\b(?:newest|latest|earliest|oldest|most recent) first(?=[.,!?]|$)", " ", clean)
+-    # A rank in a chronological list counts searches, including when
+-    # digits have already been normalized to numbered references. Require
+-    # a search noun or an explicit time order for a plain "saved list".
+-    rank = r"(?:first|second|third|fourth|fifth|sixth|last|#?\d+(?:st|nd|rd|th)?)"
+-    clean = re.sub(
+-        rf"(?<!\w){rank} (?:one )?(?:in|on|of|among) (?:my |the )?"
+-        r"(?:(?:list of )?(?:recent |earlier |saved |previous )+(?:searches|queries|categories)"
+-        r"(?:,? (?:with (?:the )?)?(?:most recent|latest|newest|oldest) (?:one )?first)?|"
+-        r"saved list (?:in (?:reverse )?(?:time|chronological) order|sorted by (?:date|time|recency)))\b",
+-        " ",
+-        clean,
+-    )
+-    clean = re.sub(
+-        rf"(?<!\w){rank} "
+-        r"(?:(?:most |least )?(?:recent|recently|newest|latest|previous|last|earlier|stored|saved|paused|inactive) ){0,4}"
+-        r"(?:product )?(?:search|query|category|topic)\b"
+-        r"|\b(?:query|search|category) before (?:the )?last(?: one)?\b"
+-        r"|\blast[ -]but[ -]one (?:saved |earlier |previous )?(?:search|query|category|topic)\b",
+-        " ",
+-        clean,
+-    )
+@@ -777 +624 @@
+-        r"(?=(?:please |can you |let's |let us )?(?:compare|show|find|look|open|pull|put|check|pick|choose|search|filter|select|line up|sort|run|bring|reopen|restore|start|take me|do)\b)",
++        r"(?=(?:please |can you |let's |let us )?(?:compare|show|find|look|open|pull|put|check|pick|choose|search|filter|select|line up|sort)\b)",
+@@ -798 +645 @@
+-        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|looked|browsed|searched|browse|search|ask)\b",
++        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|browsed|searched|browse|search|ask)\b",
+@@ -808,4 +655,2 @@
+-        r"\b(?:last|first|second|third) (?=(?:time|page|list|query|round|matchup|choice|comparison|search|batch|separate (?:list|search|page)|"
+-        r"criterion|priority|preference|decision|selection(?! on (?:this|the) page)|recommendation|rule|pick|reason|deciding factor|"
+-        r"purchase|errand|task|shopping trip|stop|order of business|limit|ceiling|budget|screen|filters|"
+-        r"part of (?:my|the|our) (?:shopping|order|purchase)|edited|revised|adjusted|up for|"
++        r"\b(?:last|first|second|third) (?=(?:time|page|list|query|round|matchup|choice|comparison|search|batch|"
++        r"criterion|priority|preference|decision|selection|recommendation|rule|pick|reason|deciding factor|"
+@@ -821,11 +665,0 @@
+-    clean = re.sub(
+-        r"\b(?:first|second|third|last) (?:item|entry|thing) on (?:my|our|the) "
+-        r"(?:shopping|to[ -]?do|grocery|purchase) list\b",
+-        " ",
+-        clean,
+-    )
+-    clean = re.sub(
+-        r"\b(?:first|second|third|last) (?:on|in) (?:the|my|our) (?:shopping )?list (?=is|are)\b",
+-        " ",
+-        clean,
+-    )
+@@ -834,6 +668 @@
+-    clean = re.sub(
+-        r"\b(?:prices?|ratings?|costs?|reviews?) (?:comes? )?(?:first|second)\b"
+-        r"(?=$|[.!?,;]| (?:and|then|please|but|over)\b)",
+-        " ",
+-        clean,
+-    )
++    clean = re.sub(r"\b(?:price|rating) (?:comes )?first\b", " ", clean)
+@@ -864,6 +692,0 @@
+-    # “First pair of shoes” still points to one product.
+-    clean = re.sub(
+-        r"\b(first|last|top|bottom) pair of (?:options|results|matches|listings|items|products|cards)\b",
+-        r"\1 two",
+-        clean,
+-    )
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -190 +189,0 @@
+-INTERRUPTIONS = Study("interruptions")
+@@ -203 +201,0 @@
+-    "eleventh-context": INTERRUPTIONS,
+--- a/eval/context_study.py
++++ b/eval/context_study.py
+@@ -72,4 +71,0 @@
+-    # The Qwen input uses relations to named searches. This extra digest
+-    # also checks the actual stored filters used by the executor on each worker.
+-    settings = [asdict(t) for t in state.topics]
+-    digest = hashlib.sha256(json.dumps(settings, default=sorted, sort_keys=True).encode()).hexdigest()
+@@ -83 +78,0 @@
+-        **({"settings_sha256": digest} if settings else {}),
+--- a/eval/intent_examples.py
++++ b/eval/intent_examples.py
+@@ -208,58 +207,0 @@
+-# Identical side trips with or without a request to reinstate the old settings.
+-# The postponed return can occur on either side of the immediate lookup.
+-BREAKS = (
+-    ("I still have a shopping list to finish, but first {x}", "购物清单我还没看完，先{x}"),
+-    ("before going on with our last search, {x}", "接着查前面的东西之前，{x}"),
+-    ("I'll come back to this list, for the moment {x}", "这份单子待会再继续，眼下{x}"),
+-    ("{x} before we go back to the previous section", "先{x}，然后再回去挑之前那些"),
+-    ("before we finish with those results, {x}", "继续看这份列表前能不能先{x}"),
+-    ("we'll resume where we left off in a minute. Meanwhile, {x}", "前面没选完的稍等接着挑，现在{x}"),
+-    ("{x} and leave the rest of this list until later", "{x}，之前的清单等下接着看"),
+-    ("can we put our last search on hold and {x}", "之前的搜索暂停一下，{x}"),
+-)
+-SIDE = (
+-    ("find a few {x} for me", "帮忙再找几种{x}"),
+-    ("look up {x} for a minute", "帮我查查{x}"),
+-    ("do a quick search for {x}", "顺手搜一搜{x}"),
+-    ("show me a selection of {x}", "让我看几件{x}"),
+-    ("take a look at {x}", "也看一下{x}吧"),
+-)
+-PRIOR = (
+-    ("{x} with the same filters as the last time we looked at them", "按当时的要求{x}"),
+-    ("{x} using the settings I had saved for them", "恢复那一类原有的设置再{x}"),
+-    ("{x} with their previous limits intact", "{x}，用原先查这一类的条件"),
+-    ("{x} just as I had them set up earlier", "把这类的筛选还原后{x}"),
+-)
+-
+-
+-def side_trips(size=288):
+-    rng = Random(111271)
+-    products = articles()
+-    for i in range(size):
+-        target, active, *past = rng.sample(products, 6)
+-        mode = rng.choice(BROWSE)
+-        lead = rng.choice(BREAKS)
+-        lookup = fill(rng.choice(SIDE), x=target[1:])
+-        resume = fill(rng.choice(PRIOR), x=lookup)
+-        for label, task in (("yes", lookup), ("no", resume)):
+-            for msg in fill(lead, x=task):
+-                row = TimedTurn(
+-                    mode,
+-                    msg,
+-                    "new",
+-                    "list",
+-                    treatment="redirect" if label == "yes" else "recall",
+-                    independent=label,
+-                )
+-                for topics in (past[: i % 5], [*past[: i % 4], target]):
+-                    yield (
+-                        row,
+-                        Context(
+-                            mode=mode,
+-                            size=3,
+-                            filters=Constraints(subcategories=frozenset({active[0]})),
+-                            topics=tuple((p[0], "", "") for p in topics),
+-                        ),
+-                    )
+-
+-
+@@ -280,29 +221,0 @@
+-
+-    from .anchor_examples import numbered_searches, paired_directions
+-
+-    yield "errands", list(numbered_searches())
+-    yield "directions", list(paired_directions())
+-
+-    from .selective_examples import field_owners, implicit_fields, selective_transfers
+-
+-    yield "selective", list(selective_transfers())
+-
+-    from .scheduled_examples import postponed_searches, scheduled_tasks
+-
+-    yield "scheduled", list(scheduled_tasks())
+-
+-    from .history_examples import (
+-        matched_distances,
+-        ordered_references,
+-        relative_actions,
+-        search_distances,
+-    )
+-
+-    yield "distances", list(search_distances())
+-    yield "positions", list(matched_distances())
+-    yield "limits", list(implicit_fields())
+-    yield "relative", list(relative_actions())
+-    yield "postponements", list(postponed_searches())
+-    yield "owners", list(field_owners())
+-    yield "ordered", list(ordered_references())
+-    yield "detours", list(side_trips())
+--- a/eval/interruption_protocol.py
++++ b/eval/interruption_protocol.py
+@@ -19 +18,0 @@
+-from . import distant_edits as distance
+@@ -22 +20,0 @@
+-from . import saved_ranks as ranks
+@@ -24 +22 @@
+-from .context_protocol import INTERRUPTIONS, RETENTION, ROLES, SOURCE, normalized
++from .context_protocol import RETENTION, ROLES, SOURCE, normalized
+@@ -33,5 +31,2 @@
+-PREVIOUS = INTERRUPTIONS.archive
+-OLDER_TASKS = SOURCE / "interruptions.jsonl"
+-OLDER_PRICES = SOURCE / "revised_budgets.jsonl"
+-TASKS = SOURCE / "return_tasks.jsonl"
+-ARCHIVE = SOURCE / "results" / "returns"
++TASKS = SOURCE / "interruptions.jsonl"
++ARCHIVE = SOURCE / "results" / "interruptions"
+@@ -39 +34 @@
+-ARMS = ("tenth-context", "eleventh-context", "eleventh-heads", "context", "without-history", "recent-only")
++ARMS = ("sixth-context", "tenth-context", "context", "without-history", "recent-only")
+@@ -41,5 +36,3 @@
+-    "interruptions": (OLDER_TASKS, PREVIOUS, ProgramExpected),
+-    "budgets": (OLDER_PRICES, PREVIOUS / "prices", ProgramExpected),
+-    "triples": (earlier.TASKS, PREVIOUS / "triples", ProgramExpected),
+-    "filters": (parent.TASKS, PREVIOUS / "filters", ProgramExpected),
+-    **{name: (src, PREVIOUS / name, cls) for name, (src, _, cls) in parent.OLDER.items()},
++    "triples": (earlier.TASKS, earlier.ARCHIVE, ProgramExpected),
++    "filters": (parent.TASKS, parent.ARCHIVE, ProgramExpected),
++    **{name: (src, parent.ARCHIVE / name, cls) for name, (src, _, cls) in parent.OLDER.items()},
+@@ -48 +41 @@
+-LENGTHS = (4, 16)
++LENGTHS = (3, 15)
+@@ -70,5 +62,0 @@
+-    before = json.loads(INTERRUPTIONS.protocol.read_text())
+-    historical = PREVIOUS / "versions" / CHECKPOINT.name
+-    if sha(historical) != before["context_sha256"]:
+-        raise ValueError("Interrupted-search checkpoint changed")
+-    reservation_checks(before)
+@@ -76,9 +63,0 @@
+-        SOURCE / "anchor_examples.py",
+-        SOURCE / "selective_examples.py",
+-        SOURCE / "scheduled_examples.py",
+-        SOURCE / "history_examples.py",
+-        SOURCE / "saved_ranks.py",
+-        SOURCE / "distant_edits.py",
+-        SOURCE / "category_development.json",
+-        PREVIOUS / "versions/interruptions.patch",
+-        historical,
+@@ -106,2 +85 @@
+-        "previous_protocol": sha(INTERRUPTIONS.protocol),
+-        "previous_filters": sha(parent.PROTOCOL),
++        "previous_protocol": sha(parent.PROTOCOL),
+@@ -111,3 +88,0 @@
+-        "rank_arms": list(ranks.ARMS),
+-        "distance_arms": list(distance.ARMS),
+-        "distance_length": distance.LENGTH,
+@@ -127,4 +102 @@
+-    # Include direct development probes and literal requests from service tests.
+-    for text in json.loads((SOURCE / "category_development.json").read_text()):
+-        yield audit.members(vocab.topics[m] for m in vocab.topic_pattern.findall(_words(normalize(text))))
+-    for row in chain(*(load_queries(path) for path in (earlier.TASKS, OLDER_TASKS, OLDER_PRICES))):
++    for row in load_queries(earlier.TASKS):
+@@ -147,2 +119 @@
+-    earlier_groups = list(prior_triples(vocab))
+-    pool = unseen - audit.combinations_seen(earlier_groups, 3)
++    pool = unseen - audit.combinations_seen(prior_triples(vocab), 3)
+@@ -160 +130,0 @@
+-        "rank_groups": ranks.reserve(chain(groups[-1], earlier_groups)),
+@@ -198 +168 @@
+-        or short != [long[0], long[1], long[-1]]
++        or short != [long[0], long[-1]]
+@@ -207,2 +177,2 @@
+-    opening, first, last = (t["filters"] for t in short)
+-    detours = [t["filters"]["subcategories"][0] for t in long[2:-1] if "filters" in t]
++    first, last = (t["filters"] for t in short)
++    detours = [t["filters"]["subcategories"][0] for t in long[1:-1] if "filters" in t]
+@@ -210,6 +180 @@
+-        opening["subcategories"] != [a]
+-        or short[0]["tools"] != "search_products"
+-        or short[1]["tools"] != "refine_search"
+-        or opening["max_price"] == first["max_price"]
+-        or {**opening, "max_price": first["max_price"]} != first
+-        or first["subcategories"] != [a]
++        first["subcategories"] != [a]
+@@ -218 +182,0 @@
+-        or opening["max_price"] == last["max_price"]
+@@ -274 +238 @@
+-    before = PREVIOUS / "reservation.json"
++    before = ARCHIVE / "reservation.json"
+@@ -278,3 +242,3 @@
+-        or sha(PREVIOUS / "wording.patch") != change["patch"]
+-        or sha(OLDER_TASKS) != change["main"]
+-        or sha(OLDER_PRICES) != change["prices"]
++        or sha(ARCHIVE / "wording.patch") != change["patch"]
++        or sha(TASKS) != change["main"]
++        or sha(budgets.TASKS) != change["prices"]
+@@ -296,0 +261 @@
++    reservation_checks(protocol)
+@@ -315 +280 @@
+-    interruptions = [[t for t in row["setup"][2:-1] if "filters" in t] for row in rows[2::4]]
++    interruptions = [[t for t in row["setup"][1:-1] if "filters" in t] for row in rows[2::4]]
+@@ -332,4 +297 @@
+-    for text in json.loads((SOURCE / "category_development.json").read_text()):
+-        past.add(normalized(text))
+-        forms.add(compressed(text))
+-    for path in (ROLES.tasks, SOURCES, parent.TASKS, earlier.TASKS, OLDER_TASKS, OLDER_PRICES):
++    for path in (ROLES.tasks, SOURCES, parent.TASKS, earlier.TASKS):
+@@ -347,7 +309,2 @@
+-    positions = ranks.validate(protocol, check_script, products, vocab)
+-    history = load_queries(ranks.TASKS)
+-    long_prices = distance.validate(protocol, check_script, products)
+-    extended = load_queries(distance.TASKS)
+-    scripts = rows + supplemental + history + extended
+-    case_ids = {r["id"] for r in scripts}
+-    if case_ids & ids or len(scripts) != len(case_ids):
++    case_ids = {r["id"] for r in rows + supplemental}
++    if case_ids & ids or len(rows + supplemental) != len(case_ids):
+@@ -357,2 +314 @@
+-    price_cases, rank_cases = expand(supplemental), expand(history)
+-    extra = price_cases + rank_cases + expand(extended)
++    extra = expand(supplemental)
+@@ -366,4 +321,0 @@
+-    price_prompts = {e["turns"][-1]["say"] for e in price_cases}
+-    rank_prompts = {e["turns"][-1]["say"] for e in rank_cases}
+-    if prompts & price_prompts or rank_prompts & (price_prompts | prompts):
+-        raise ValueError("Repeated final request across studies")
+@@ -372,6 +323,0 @@
+-        **positions,
+-        **long_prices,
+-        "distinct_rank_probes": len(rank_prompts),
+-        "masked_rank_probes": len({mask(m) for m in rank_prompts}),
+-        "masked_price_probes": len({mask(m) for m in price_prompts}),
+-        "all_messages": len(all_messages),
+@@ -384 +330 @@
+-        "compressed_price_matches": sum(compressed(t) in forms for t in price_prompts),
++        "compressed_price_matches": sum(compressed(t) in forms for t in all_prompts - prompts),
+@@ -386 +332 @@
+-        "distinct_price_probes": len(price_prompts),
++        "distinct_price_probes": len(all_prompts - prompts),
+--- a/eval/interruption_study.py
++++ b/eval/interruption_study.py
+@@ -6 +5,0 @@
+-from itertools import pairwise
+@@ -12 +11 @@
+-from . import distant_edits as distance
++from . import filter_study as parent
+@@ -14 +12,0 @@
+-from . import saved_ranks as ranks
+@@ -16 +14 @@
+-from .context_protocol import FILTERS, INTERRUPTIONS
++from .context_protocol import CONTINUITY, FILTERS
+@@ -40 +38 @@
+-        previous = INTERRUPTIONS if arm in {"eleventh-context", "eleventh-heads"} else FILTERS
++        previous = CONTINUITY if arm == "sixth-context" else FILTERS
+@@ -130 +128 @@
+-                "# Returning to a revised search after three interruptions",
++                "# Switching categories after interruptions",
+@@ -133 +131 @@
+-                    f"The [previous policy](../interruptions/README.md) completed **{fraction(scores['eleventh-context'])}** on the same inputs. "
++                    f"The [previous policy](../filters/README.md) completed **{fraction(scores['tenth-context'])}** on the same inputs. "
+@@ -139 +137 @@
+-                    ["Policy", "Completed", "Restore A", "Switch to C", "Both", "4 turns", "16 turns"],
++                    ["Policy", "Completed", "Restore A", "Switch to C", "Both", "3 turns", "15 turns"],
+@@ -143,2 +141,2 @@
+-                    "The shopper looks for A in stock with a price limit, revises that limit and then searches for B with a different budget. "
+-                    "The final request mentions A, B and C. It either reopens A with the updated price and original stock requirement or starts a new search for C. "
++                    "The shopper searches for A with a price limit and a stock requirement, then searches for B with another budget. "
++                    "The final request mentions A, B and C. It either reopens A with its original requirements or starts a new search for C. "
+@@ -185,3 +183 @@
+-                    "The tenth model is the service from the [earlier three-name test](../triples/README.md). The eleventh ran the [interruptions study](../interruptions/README.md). "
+-                    "Eleventh-heads keeps the previous decision layers and weights on the current parser, state handling and retrieval. "
+-                    "Comparing that row with the full service isolates the change to the learned decisions and their decoding. "
++                    "The sixth model predates saved searches. The tenth is the frozen service used in the [first unseen-triple test](../triples/README.md). "
+@@ -193 +189 @@
+-                    "We froze the model, scoring and selection before writing [these scripts](../../return_tasks.jsonl). "
++                    f"We froze the service, scoring code and selection before writing [these scripts](../../interruptions.jsonl). "
+@@ -208,11 +204,9 @@
+-                    "The wording check keeps the words around Chinese catalog terms. The retrieval tokenizer can erase these clauses. "
+-                    "We also screened against all additional training and development examples and all earlier interruption and budget requests. "
+-                    "Model pretraining is outside the scope of these checks."
+-                ),
+-                (
+-                    "After sealing the inputs, an existing unit test exposed a budget-state error in the executor. "
+-                    "We kept the [initial protocol](pre-repair.json), applied the [repair](budget.patch) and reran all configurations. "
+-                    "The [before and after check](repair.md) compares every turn of the full policy. "
+-                    "The checkpoint, questions, expected answers, scoring and category selection stayed fixed."
+-                ),
+-                "[Revised price test](prices/README.md) · [40-turn stress test](distance/README.md) · [Saved searches by position](ranks/README.md) · [Frozen protocol](protocol.json) · [First failure per session](misses.md) · [Development replays](regression.md)",
++                    "We corrected the Chinese wording check before any test runs. The retrieval tokenizer discarded surrounding clauses, "
++                    "reducing all 24 Chinese phrasings at each interruption to a single category token. "
++                    f"Under that lossy check, {protocol['compressed_probe_matches']}/{protocol['distinct_probes']} distinct final requests "
++                    f"and {protocol['compressed_price_matches']}/{protocol['distinct_price_probes']} budget requests matched earlier forms. "
++                    "The corrected check masks Chinese catalog terms and numbers while retaining other words in order. "
++                    "The [original draw](reservation.json), planner, inputs and scoring stayed fixed. "
++                    "The [audit change](wording.patch) is recorded separately."
++                ),
++                "[Revised price test](prices/README.md) · [Frozen protocol](protocol.json) · [First failure per session](misses.md) · [Development replays](regression.md)",
+@@ -225,35 +218,0 @@
+-def mismatch(case, first):
+-    """Describe the first observable discrepancy. One session contributes to just one row."""
+-    request = case["turns"][first["turn"] - 1]
+-    agent = first["response"]["agent"]
+-    expected, actual = request["tools"].split(), [s["name"] for s in agent["steps"]]
+-    if agent["fallback"] == "policy":
+-        return "Invalid or unavailable proposal"
+-    if request.get("pending") == "topic" and agent["pending"] != "topic":
+-        return "Missing clarification for an unavailable search"
+-    if agent["pending"] and agent["pending"] != request.get("pending"):
+-        return "Unexpected question about " + agent["pending"]
+-    if actual[:1] != expected[:1]:
+-        return "Different first tool"
+-    if "filters" in request:
+-        before, after = request["filters"], agent["filters"]
+-        if before.get("subcategories") != after.get("subcategories"):
+-            return "Different category"
+-        if any(
+-            before.get(k) != after.get(k)
+-            for k in ("min_price", "max_price", "min_inclusive", "max_inclusive")
+-        ):
+-            return "Different price bound"
+-        if before.get("in_stock", False) != after.get("in_stock", False):
+-            return "Different availability filter"
+-        if before != after:
+-            return "Other filter"
+-    if actual != expected:
+-        return "Different follow-up tools"
+-    if not first["checks"].get("reference", True):
+-        return "Product reference"
+-    if not first["checks"].get("decision", True):
+-        return "Choice or candidate group"
+-    return "Products or session state"
+-
+-
+@@ -261,4 +220 @@
+-    from collections import Counter
+-
+-    rows, examples = [], {}
+-    counts = Counter()
++    rows = []
+@@ -269,19 +224,0 @@
+-        stage = "Ending" if e.setup_ok else "Setup"
+-        key = (stage, mismatch(e.case, first))
+-        counts[key] += 1
+-        if key not in examples:
+-            turn = e.case["turns"][first["turn"] - 1]
+-            plan = first["plan"] or {}
+-            proposed = " ".join(
+-                f"{name}={plan[name]}"
+-                for name in ("treatment", "target", "source", "saved_rank", "goal")
+-                if name in plan
+-            )
+-            actual = " → ".join(step["name"] for step in first["response"]["agent"]["steps"])
+-            examples[key] = [
+-                e.case["id"],
+-                turn["say"].replace("|", "&#124;"),
+-                turn["tools"].replace(" ", " → "),
+-                proposed or first["origin"],
+-                actual,
+-            ]
+@@ -301,16 +237,0 @@
+-    intro = "# First missed turn in each unsuccessful session"
+-    if not rows:
+-        return intro + "\n\nAll passed.\n"
+-    summary = table(
+-        [
+-            "Stage",
+-            "Observed mismatch",
+-            "Sessions",
+-            "First example",
+-            "Request",
+-            "Expected",
+-            "Plan",
+-            "Executed",
+-        ],
+-        [[*key, count, *examples[key]] for key, count in counts.most_common()],
+-    )
+@@ -319,5 +240 @@
+-        f"{intro}\n\nEach incomplete session counts once. These labels describe the earliest observed failure. "
+-        "A missing or unexpected question takes priority over a tool mismatch. For a matching first tool "
+-        "we check the category and filters before follow-up actions. The first example in input order "
+-        "illustrates each group. The last column of the detailed table includes out-of-range products "
+-        f"from later turns too.\n\n{summary}\n\n## All incomplete sessions\n\n{block}\n"
++        "# First missed turn in each unsuccessful session\n\n" + (block if rows else "All passed.") + "\n"
+@@ -328 +245 @@
+-    before = json.loads(INTERRUPTIONS.protocol.read_text())
++    before = json.loads(parent.PROTOCOL.read_text())
+@@ -334 +251,7 @@
+-        when = before["sealed"] if name in {"interruptions", "budgets"} else last["sealed"]
++        when = (
++            last["sealed"]
++            if name == "triples"
++            else before["sealed"]
++            if name == "filters"
++            else before["frozen"]
++        )
+@@ -336 +259 @@
+-        b = grade(folder / name, "context", src, cls, protocol, before["sealed"], common)
++        b = grade(folder / name, "context", src, cls, protocol, last["sealed"], common)
+@@ -352,66 +274,0 @@
+-                ),
+-            ]
+-        )
+-        + "\n"
+-    )
+-
+-
+-def check_repair(protocol):
+-    """Reject any change to the original inputs, selection, targets, scorer or weights."""
+-    before = ARCHIVE / "pre-repair.json"
+-    original = json.loads(before.read_text())
+-    allowed = {
+-        "code_sha256": {"backend/agent.py", "backend/dialogue.py", "backend/plan_execution.py"},
+-        "study_sha256": {"interruption_study.py", "results/interruptions/versions/interruptions.patch"},
+-    }
+-    for key, names in allowed.items():
+-        a, b = original[key], protocol[key]
+-        if {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)} != names:
+-            raise ValueError(f"Unexpected change to {key} during the budget repair")
+-    times = [original["frozen"], original["sealed"], protocol["frozen"], protocol["sealed"]]
+-    if any(x >= y for x, y in pairwise(map(datetime.fromisoformat, times))):
+-        raise ValueError("Invalid repair chronology")
+-    for k, v in original.items():
+-        if k not in {*allowed, "frozen", "sealed", "planner_sha256"} and protocol.get(k) != v:
+-            raise ValueError(f"Original study changed during the budget repair: {k}")
+-    return {"initial": sha(before), "patch": sha(ARCHIVE / "budget.patch")}
+-
+-
+-def repair_report(studies):
+-    """Compare full-policy recordings, including every failed turn, across the repair."""
+-    original = json.loads((ARCHIVE / "pre-repair.json").read_text())
+-    rows, common = [], {}
+-    for name, tasks, current in studies:
+-        prior = grade(
+-            ARCHIVE / "before" / name,
+-            "context",
+-            tasks,
+-            ProgramExpected,
+-            original,
+-            original["sealed"],
+-            common,
+-        )
+-        count = changes = 0
+-        for a, b in zip(prior, current, strict=True):
+-            for x, y in zip(a.rows, b.rows, strict=True):
+-                count += 1
+-                changes += any(
+-                    x[k] != y[k] for k in ("origin", "plan", "history", "response", "checks", "outside")
+-                )
+-        rows.append([name or "main", fraction(prior), fraction(current), count, changes])
+-    return (
+-        "\n\n".join(
+-            [
+-                "# Budget clarification across searches",
+-                (
+-                    "The [original inputs](pre-repair.json) were sealed before predictions. During the first runs, "
+-                    "an existing [execution test](../../../tests/test_model_policy.py) found that asking how to transfer a limit "
+-                    "could invalidate the source search. The [repair](budget.patch) keeps a pending price edit with its own search. "
+-                    "The decision networks, category draw, four task files, oracle and metrics stayed fixed."
+-                ),
+-                table(["Sample", "Before", "After", "Turns", "Changed turns"], rows),
+-                (
+-                    "Each row compares the original full service in [before](before/) with the repaired service on the same inputs. "
+-                    "A changed turn differs in decision origin, proposal, recorded conversation state, API output or scoring checks. "
+-                    "Timing varies under concurrent load and is excluded. Matching turns can include identical errors. "
+-                    "The [main results](README.md) and control comparisons use fresh runs of the repaired build and archived baselines."
+@@ -431,12 +288,2 @@
+-    additional = {
+-        "prices": (budgets, "price"),
+-        "ranks": (ranks, "rank"),
+-        "distance": (distance, "distance"),
+-    }
+-    studies = {
+-        f"{name}-{arm}": (name, arm, study.TASKS, f"{prefix}_sha256")
+-        for name, (study, prefix) in additional.items()
+-        for arm in study.ARMS
+-    }
+-    variants = (*ARMS, *studies, *REPLAYS)
+-    actions.add_argument("--run", choices=(*variants, "all"))
++    price_arms = {f"prices-{arm}": arm for arm in budgets.ARMS}
++    actions.add_argument("--run", choices=(*ARMS, *price_arms, *REPLAYS, "all"))
+@@ -445,3 +292 @@
+-    actions.add_argument(
+-        "--inspect", metavar="[prices/|ranks/|distance/]ID", help="Display one complete recorded dialogue"
+-    )
++    actions.add_argument("--inspect", metavar="[prices/]ID", help="Display one complete recorded dialogue")
+@@ -450 +295 @@
+-        if any(p.exists() for p in (TASKS, PROTOCOL, *(m.TASKS for m, _ in additional.values()))):
++        if TASKS.exists() or budgets.TASKS.exists() or PROTOCOL.exists():
+@@ -467 +311,0 @@
+-        protocol["repair"] = check_repair(protocol)
+@@ -471,2 +315 @@
+-        protocol["repair"] != check_repair(protocol)
+-        or any(sha(m.TASKS) != protocol[f"{key}_sha256"] for m, key in additional.values())
++        sha(budgets.TASKS) != protocol["price_sha256"]
+@@ -484,5 +327,6 @@
+-        group, _, sid = args.inspect.rpartition("/")
+-        if group and group not in additional:
+-            parser.error("Unknown sample")
+-        scoring = {"": results, **{name: m.results for name, (m, _) in additional.items()}}
+-        subset = scoring[group](folder / group, protocol)
++        sid = args.inspect.removeprefix("prices/")
++        subset = (
++            budgets.results(folder / "prices", protocol)
++            if sid != args.inspect
++            else results(folder, protocol)
++        )
+@@ -493,2 +336,0 @@
+-                if rank := (episode.rows[-1].get("plan") or {}).get("saved_rank"):
+-                    print("Final saved search rank", rank)
+@@ -498,4 +340,8 @@
+-        for arm in variants if args.run == "all" else [args.run]:
+-            if arm in studies:
+-                name, variant, path, label = studies[arm]
+-                where, key = folder / name, protocol[label]
++        for arm in (*ARMS, *price_arms, *REPLAYS) if args.run == "all" else [args.run]:
++            if arm in price_arms:
++                where, variant, path, key = (
++                    folder / "prices",
++                    price_arms[arm],
++                    budgets.TASKS,
++                    protocol["price_sha256"],
++                )
+@@ -519,10 +364,0 @@
+-    history = ranks.results(folder / "ranks", protocol)
+-    extended = distance.results(folder / "distance", protocol)
+-    comparison = repair_report(
+-        [
+-            ("", TASKS, scores["context"]),
+-            ("prices", budgets.TASKS, prices["context"]),
+-            ("ranks", ranks.TASKS, history["context"]),
+-            ("distance", distance.TASKS, extended["context"]),
+-        ]
+-    )
+@@ -531 +366,0 @@
+-        ("repair.md", comparison),
+@@ -535,4 +369,0 @@
+-        ("ranks/README.md", ranks.report(history)),
+-        ("ranks/misses.md", misses(history["context"])),
+-        ("distance/README.md", distance.report(extended)),
+-        ("distance/misses.md", misses(extended["context"])),
+--- a/eval/revised_budgets.py
++++ b/eval/revised_budgets.py
+@@ -16,2 +16,2 @@
+-TASKS = FILTER_TASKS.with_name("shifted_budgets.jsonl")
+-ARMS = ("tenth-context", "eleventh-context", "eleventh-heads", "context", "recent-only")
++TASKS = FILTER_TASKS.with_name("revised_budgets.jsonl")
++ARMS = ("tenth-context", "context", "recent-only")
+@@ -19 +19 @@
+-LENGTH = 16
++LENGTH = 13
+@@ -25,6 +25 @@
+-    for path in (
+-        FILTER_TASKS,
+-        SOURCES,
+-        TASKS.with_name("revised_budgets.jsonl"),
+-        TASKS.with_name("interruptions.jsonl"),
+-    ):
++    for path in (FILTER_TASKS, SOURCES):
+@@ -78 +73 @@
+-            or history[0]["filters"] not in (filters(a, high + 15), filters(a, low - 2))
++            or history[0]["filters"] != filters(a, high + 15)
+@@ -104,3 +98,0 @@
+-        expected = pair[2] - 2 if i % 2 else pair[3] + 15
+-        if rows[i * 4]["setup"][0]["filters"]["max_price"] != expected:
+-            raise ValueError("Raise half the initial limits and lower the other half")
+@@ -118 +110 @@
+-    from .context_protocol import FILTERS, INTERRUPTIONS
++    from .context_protocol import FILTERS
+@@ -124,8 +116 @@
+-            folder,
+-            arm,
+-            TASKS,
+-            ProgramExpected,
+-            protocol,
+-            protocol["sealed"],
+-            common,
+-            previous=INTERRUPTIONS if arm in {"eleventh-context", "eleventh-heads"} else FILTERS,
++            folder, arm, TASKS, ProgramExpected, protocol, protocol["sealed"], common, previous=FILTERS
+@@ -182 +167 @@
+-                    "This separate stress test uses 12 category pairs and 16 turns. The shopper raises or lowers the limit for A, "
++                    "This separate stress test uses 12 pairs of products and 13 turns. The shopper revises the price of A, "
+@@ -194,2 +179 @@
+-                    "correct setup. Every other completion metric includes earlier failures. Eleventh-heads runs the previous decision layers "
+-                    "on the updated parser, state handling and retrieval. The other numbered rows run the complete earlier services."
++                    "correct setup. Every other completion metric includes earlier failures."
+@@ -203,2 +187,2 @@
+-                    f"We reserved the pairs and froze scoring before writing the [scripts](../../../shifted_budgets.jsonl). "
+-                    f"The pairs share no categories with one another. The pairings differ from the earlier filter-source tests. Six pairs start below both final limits and six start above both. "
++                    f"We reserved the pairs and froze scoring before writing the [scripts](../../../revised_budgets.jsonl). "
++                    f"The pairs share no categories with one another. The pairings differ from the two earlier filter-source tests. "
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -214,7 +213,0 @@
+-    if name == "reference":
+-        rank = getattr(row, "history", "")
+-        if rank:
+-            return "page" if rank == "page" else "search"
+-        return ""
+-    if name == "binding":
+-        return row.target + "_" + row.treatment if getattr(row, "target", "") else ""
+@@ -224,4 +216,0 @@
+-    if name == "extent":
+-        if row.treatment == "carry_filters":
+-            return "all"
+-        return "fields" if explicit else ""
+@@ -327 +316 @@
+-    from backend.context_policy import history_evidence, role_evidence
++    from backend.context_policy import role_evidence
+@@ -338,5 +326,0 @@
+-        if getattr(row, "history", ""):
+-            if req.changes.subcategories or req.changes.excluded_subcategories:
+-                raise ValueError("Expected an unnamed reference in " + row.message)
+-            facts.append(history_evidence(ctx))
+-            continue
+--- a/eval/transfer_report.py
++++ b/eval/transfer_report.py
+@@ -74 +74 @@
+-            if set(plan) - {"review", "target", "source", "saved_rank"} != {
++            if set(plan) - {"review", "target", "source"} != {
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -15 +15 @@
+-from .context_protocol import FILTERS, INTERRUPTIONS, ROLES, STUDIES
++from .context_protocol import FILTERS, ROLES, STUDIES
+@@ -22 +22 @@
+-CONTEXTS = {study.name: study.archive for study in (*STUDIES, ROLES, FILTERS, INTERRUPTIONS)}
++CONTEXTS = {study.name: study.archive for study in (*STUDIES, ROLES, FILTERS)}

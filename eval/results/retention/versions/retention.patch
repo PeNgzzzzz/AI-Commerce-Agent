@@ -1,0 +1,456 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -234,23 +233,0 @@
+-def before_planning(state: Conversation, request: Request, *, model_led: bool) -> Conversation:
+-    """Apply session controls before constructing the planner's observations."""
+-    if memory.in_gift_request(request.raw) and not state.gift:
+-        return Conversation(turn=state.turn, gift=True)
+-    if request.text.startswith("new search") and not request.carry:
+-        # Opening a different named category is a shopping decision. Keep
+-        # previous topics available to the policy. An actual reset, including
+-        # a bare "new search" or a request to forget, erases the whole session.
+-        has_new_category = (
+-            model_led
+-            and state.changes_category(request.changes)
+-            and request.raw.strip()
+-            .lower()
+-            .startswith(("new search", "start a new search", "重新搜索", "重新找"))
+-            and not re.search(
+-                r"\b(?:forget|reset|clear|erase)\b|清空|忘掉|忘记", request.raw, re.IGNORECASE
+-            )
+-        )
+-        if not has_new_category:
+-            return Conversation(turn=state.turn, gift=state.gift)
+-    return state
+-
+-
+@@ -752 +729,4 @@
+-        self.state = before_planning(self.state, self.request, model_led=self.policy is not None)
++        if memory.in_gift_request(self.request.raw) and not self.state.gift:
++            self.state = Conversation(turn=self.state.turn, gift=True)
++        if self.request.text.startswith("new search") and not self.request.carry:
++            self.state = Conversation(turn=self.state.turn, gift=self.state.gift)
+--- a/backend/bundle_language.py
++++ b/backend/bundle_language.py
+@@ -7 +6,0 @@
+-from itertools import pairwise
+@@ -35 +34 @@
+-    (r"总预算|总价|总计|一共|合计|加起来|加(?:在)?(?:一起|一块儿?)(?!手表)|合共|总额|总共|预算", "budget"),
++    (r"总预算|总价|总计|一共|合计|加起来|合共|总额|总共|预算", "budget"),
+@@ -59,12 +57,0 @@
+-# A count applies to the list. A remaining "each" can still qualify a price.
+-_SINGLE_UNIT = re.compile(
+-    r"\b(?:one|1)(?: (?:item|piece|product|pair|unit))? "
+-    r"(?:(?:(?:of|from) )?each(?: (?:type|kind|category))?|per (?:type|kind|category))"
+-    r"\b(?=$|[,.!?;:]| (?:of|for|with|in|and|at|under|below|within|up to)\b)"
+-)
+-_ONE_PER_TYPE = re.compile(
+-    r"(?:每(?:个)?(?:种|类|款|品类)|各)(?:自)?(?:来|要|取|拿|选|买|挑)?一[件双个条顶副块款]"
+-)
+-_ZH_JOIN = re.compile(
+-    r"(?<![再增])加(?!起来|在?(?:一起|一块儿?)(?!手表)|价|入|上)|再(?:来|配)(?:一?[个件条双顶块副])?"
+-)
+@@ -112,11 +98,0 @@
+-    # "One each under $X" can still impose a per-item limit. A syntactic
+-    # quantity like "one of each" never changes the unit of a shared cap.
+-    raw = re.sub(
+-        r"\b(?:one|1)(?: (?:item|piece|product|pair|unit))? each"
+-        r"(?= (?:under|below|at most|up to|within) \$?\d)",
+-        "each",
+-        raw,
+-    )
+-    raw = _SINGLE_UNIT.sub(" ", raw)
+-    raw = _ONE_PER_TYPE.sub(" ", raw)
+-    raw = _ZH_JOIN.sub(" and ", raw)
+@@ -134,26 +109,0 @@
+-
+-
+-def _join_items(text, vocab):
+-    """Split 'with' between named products in an explicit list, preserving modifiers."""
+-    if " with " not in text:
+-        return text
+-    words = _articles(text, vocab)
+-    if len(words) < 2 or (
+-        len(words) < 3
+-        and not re.search(r"\b(?:set|bundle|outfit|together|each)\b", text)
+-        and not _JOIN.search(text)
+-    ):
+-        return text
+-    pieces = text.split(" with ")
+-    joined = pieces[0]
+-    for left, right in pairwise(pieces):
+-        before = _JOIN.split(left)[-1]
+-        after = _JOIN.split(right)[0]
+-        unknown = re.match(
+-            r"(?:a|an|one) (?!total|price|shared|combined|budget|maximum|limit|cap|cost)", after
+-        )
+-        separator = (
+-            " and " if _articles(before, vocab) and (_articles(after, vocab) or unknown) else " with "
+-        )
+-        joined += separator + right
+-    return joined
+@@ -357,7 +307 @@
+-    multiple = r"(?<![#.$\d])\b(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9]\d+)"
+-    if re.search(
+-        multiple + r" (?:items? |products? |pairs? )?(?:(?:of |from )?each|per (?:kind|category|type))\b",
+-        raw,
+-    ):
+-        raise Ambiguous(say("Request one of each product type.", "每个品类只能选一件商品。"))
+-    quantity = re.compile(multiple + r" (?:pairs? of )?")
++    quantity = re.compile(r"(?<![#.$\d])\b(?:two|three|four|five|[2-9]) (?:pairs? of )?")
+@@ -390,6 +334 @@
+-        parts = re.split(
+-            r"[、+&和与]|(?<!增)(?:再)?加(?:上)?(?!起来|在?(?:一起|一块儿?)(?!手表)|价|入)", segment
+-        )
+-        for part in parts:
+-            if _ONE_PER_TYPE.fullmatch(part.strip()):
+-                continue
++        for part in re.split(r"[、+&和与]", segment):
+@@ -397,5 +336 @@
+-                (
+-                    "、" in segment
+-                    or ("加" in segment and len(parts) > 1)
+-                    or re.search(r"一[个件顶双条副块]", part)
+-                )
++                ("、" in segment or re.search(r"一[个件顶双条副块]", part))
+@@ -429,4 +363,0 @@
+-    if (not current or not _OPERATION.search(text)) and not re.search(
+-        r"\b(?:to (?:go|wear) with|with (?:my|our|your|his|her))\b", text
+-    ):
+-        text = _join_items(text, vocab)
+@@ -507 +438 @@
+-        r"(?<!第)[两二三四五六七八九十]\s*[个件顶双条副](?!总|合|加|共|一共|都|商品|算(?:在)?一起)",
++        r"(?<!第)[两二三四五六七八九十]\s*[个件顶双条副](?!总|合|加|共|一共|都|商品)",
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20 +20 @@
+-VERSION = "shopping-context-7"
++VERSION = "shopping-context-6"
+@@ -162,18 +161,0 @@
+-def role_evidence(context, req, vocabulary, treatment):
+-    """Relate ordered names to the active and saved searches, without catalog IDs."""
+-    names = vocabulary.topic_order(req.text, req.changes.subcategories)
+-    transfer = treatment.startswith("carry_")
+-    if len(names) != (1 if transfer else 3):
+-        return None
+-    saved = {article for article, _, _ in context.topics}
+-    pad = [False] * (3 - len(names))
+-    return np.asarray(
+-        [req.names_active_topic(name, context.filters.subcategories) for name in names]
+-        + pad
+-        + [name in saved for name in names]
+-        + pad
+-        + [transfer],
+-        dtype=np.float32,
+-    )
+-
+-
+@@ -242,30 +223,0 @@
+-            width, _, _, token_width = data["shape"].tolist()
+-            role_shape = (width, 7, 5, token_width)
+-            self.roles = network(*role_shape)
+-            keys = self.roles.state_dict()
+-            if (
+-                not {
+-                    "roles.shape",
+-                    "roles.target",
+-                    "roles.source",
+-                    "roles.version",
+-                    "roles.scale",
+-                    "roles.base",
+-                    *("roles." + k for k in keys),
+-                }.issubset(data.files)
+-                or data["roles.version"].item() != VERSION
+-                or data["roles.scale"].item() != self.scale
+-                or data["roles.base"].item() != base_digest
+-                or any(data["roles." + k].shape != v.shape for k, v in keys.items())
+-                or tuple(data["roles.shape"]) != role_shape
+-                or sorted(data["roles.target"].tolist()) != ["first", "last", "middle"]
+-                or sorted(data["roles.source"].tolist()) != ["current", "saved"]
+-            ):
+-                raise ValueError("Invalid category role checkpoint")
+-            self.positions = data["roles.target"].tolist()
+-            self.sources = data["roles.source"].tolist()
+-            self.roles.load_state_dict(
+-                {k: torch.from_numpy(data["roles." + k].astype(np.float32)) for k in keys}
+-            )
+-            self.roles.eval()
+-
+@@ -305 +257 @@
+-        if treatment in {"redirect", "recall"} or treatment.startswith("carry_"):
++        if treatment == "recall":
+@@ -309,18 +260,0 @@
+-            facts = role_evidence(context, req, vocabulary, treatment)
+-            if facts is not None:
+-                # Use the same frozen sentence and token states. No second Qwen call.
+-                import torch
+-
+-                with torch.inference_mode():
+-                    logits = self.roles(
+-                        torch.from_numpy(vectors) * self.scale,
+-                        torch.from_numpy(facts[None]),
+-                        torch.from_numpy(tokens),
+-                        torch.from_numpy(lengths),
+-                    )
+-                target, source = logits[0].split([len(self.positions), len(self.sources)])
+-                if treatment.startswith("carry_"):
+-                    result["source"] = dict(zip(self.sources, source.tolist(), strict=True))
+-                else:
+-                    result["target"] = dict(zip(self.positions, target.tolist(), strict=True))
+-        if treatment == "recall":
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -110,5 +110 @@
+-        if plan.source == "saved":
+-            # The requested slots belong to the target's own older search.
+-            # Missing or evicted data cannot be replaced by the current page.
+-            source = saved.get(target)
+-        elif donor in saved:
++        if donor in saved:
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -102,2 +101,0 @@
+-    # A transfer with one named category may refer to its own earlier filters.
+-    source: Literal["", "saved"] = ""
+@@ -136,2 +133,0 @@
+-        if self.source and (not self.treatment.startswith("carry_") or self.target):
+-            raise ValueError("Saved source requires a transfer to one named category")
+@@ -158,2 +153,0 @@
+-        if self.source:
+-            data["source"] = self.source
+@@ -256 +249,0 @@
+-    schema["properties"]["source"].pop("default")
+@@ -300,3 +293 @@
+-                "a saved category with its own filters. For carry_* with just one named category, "
+-                "source saved means to use its own earlier constraints. Otherwise leave source empty. "
+-                "For two named types in such a request set target "
++                "a saved category with its own filters. For two named types in such a request set target "
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -57 +57 @@
+-    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过|略过|忽略|避开)(?:价格|售价|单价|标价)?在?\s*)"
++    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过|略过|忽略)(?:价格|售价|单价|标价)?在?\s*)"
+@@ -84,26 +83,0 @@
+-
+-
+-# A parenthetical exclusion tightens the predicate before an outer "exclude"
+-# inverts it. A bare postfix bound remains inclusive.
+-_POSTFIX = re.compile(
+-    AMOUNT + r"\s*(?:美元|美金|元)(及?以上|及?以下|以内)"
+-    r"(?:\s*[（(]\s*(不含|不包括|不包含|含|包含|包括)\s*" + AMOUNT + r"\s*(?:美元|美金|元)?\s*[）)])?"
+-)
+-_ZH_PRICE = (
+-    r"(?:不足|不到|低于|小于|少于|高于|大于|超过|至少|不低于|不少于|至多|最多|不高于|不超过)\s*" + AMOUNT
+-)
+-_ZH_SHARED = re.compile(rf"({_EXCLUDE}{_ZH_PRICE})\s*(?:以及|和|或|、|与)\s*(?={_ZH_PRICE})")
+-
+-
+-def _postfix(match: re.Match) -> str:
+-    amount, direction, qualifier, repeated = match.groups()
+-    if repeated and (
+-        not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", repeated) or Decimal(repeated) != Decimal(amount)
+-    ):
+-        return match[0]
+-    strict = bool(qualifier and qualifier.startswith("不"))
+-    if direction.endswith("以上"):
+-        op = "高于" if strict else "至少"
+-    else:
+-        op = "低于" if strict else "至多"
+-    return op + amount + " "
+@@ -120,3 +93,0 @@
+-    if re.search(_EXCLUDE, text):
+-        text = _POSTFIX.sub(_postfix, text)
+-        text = _ZH_SHARED.sub(r"\1 排除", text)
+@@ -170 +141 @@
+-        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out|maximum|minimum|ceiling|floor|bound|limit|budget)\b",
++        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out|maximum|minimum|ceiling|limit|budget)\b",
+@@ -181 +152 @@
+-        r"\b(maximum|minimum|ceiling|floor|(?:upper|lower) (?:limit|bound)|budget)(?: price)? (?:for|on) (?:(?:the|my|these|those|our) )?$",
++        r"\b(maximum|minimum|ceiling|upper limit|lower limit|budget)(?: price)? (?:for|on) (?:the )?$",
+@@ -188,5 +159 @@
+-        limit = (
+-            "minimum"
+-            if subject[1].lower() in {"minimum", "lower limit", "lower bound", "floor"}
+-            else "maximum"
+-        )
++        limit = "minimum" if subject[1].lower() in {"minimum", "lower limit"} else "maximum"
+@@ -260 +227 @@
+-        r"(上限|下限)(?:更新|改|调整|换|设)?(?:成|至|到|为)?\s*[,，:：]?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)",
++        r"(上限|下限)(?:更新|改|调整|换)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)",
+@@ -294,2 +261 @@
+-        AMOUNT
+-        + rf"(?:{_OR_HIGHER}|\s*(?:美元|美金|元)?起步|\s*(?:美元|美金|元)起(?!码|来)|\s+min(?:imum)?\b)",
++        AMOUNT + rf"(?:{_OR_HIGHER}|\s*(?:美元|美金|元)?起步|\s+min(?:imum)?\b)",
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -198,6 +197,0 @@
+-        source="saved"
+-        if treatment.startswith("carry_")
+-        and not target
+-        and "source" in scores
+-        and best("source") == "saved"
+-        else "",
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -364,5 +363,0 @@
+-_STOCK_RELEASE = re.compile(
+-    r"(?<!别)(?<!不)(?:不用|不必|无需)(?:再)?(?:管|考虑|在乎|要求)(?:有没有货|有无(?:库存|现货)|是否有货|库存|现货)"
+-)
+-
+-
+@@ -372,2 +366,0 @@
+-        if "stock" in clear:
+-            raw = _STOCK_RELEASE.sub("库存不限", raw)
+@@ -435 +427,0 @@
+-        text = _STOCK_RELEASE.sub(" any availability ", text)
+@@ -855,14 +846,0 @@
+-        # Explicit currency and units still bind amounts. In a selection on a
+-        # visible page the two unqualified card numbers are references.
+-        if count and re.search(
+-            r"\b(?:choose|pick|select|compare|decide|cheaper|higher rated|better rated)\b",
+-            primary,
+-            re.IGNORECASE,
+-        ):
+-            primary = re.sub(
+-                r"(?<!price )(?<!prices )(?<!budget )(?<!priced )(?<!cost )(?<!costs )"
+-                r"\bbetween ([123]) and ([123])(?=$|[!?,;]|\.(?!\d)| (?:please|here|instead|on this page)\b)",
+-                r"between #\1 and #\2",
+-                primary,
+-                flags=re.IGNORECASE,
+-            )
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -195 +194,0 @@
+-    "eighth-context": RETENTION,
+@@ -355 +354 @@
+-def validate_three_types(prior, ids, *, source=THREE_TYPES, extended=False):
++def validate_three_types(prior, ids):
+@@ -361,2 +360 @@
+-    rows = load_queries(source)
+-    count = 24 if extended else 12
++    rows = load_queries(THREE_TYPES)
+@@ -364 +362 @@
+-        len(rows) != count * 2
++        len(rows) != 24
+@@ -366 +364 @@
+-        or len({t["contrast"] for t in rows}) != count
++        or len({t["contrast"] for t in rows}) != 12
+@@ -368 +366 @@
+-        raise ValueError(f"Expected {count} fresh three-category contrasts")
++        raise ValueError("Expected twelve fresh three-category contrasts")
+@@ -378,3 +375,0 @@
+-    lengths = (1, 2, 5, 12) if extended else (1, 2)
+-    if extended:
+-        triples.update(frozenset(t["probe"]["items"]) for t in load_queries(THREE_TYPES)[1::2])
+@@ -388,3 +383,3 @@
+-            or len(setup) not in lengths
+-            or any(t["tools"] != "search_products" for t in setup[:2])
+-            or (not extended and set(items) & set(setup[-1]["filters"]["subcategories"]))
++            or len(setup) not in (1, 2)
++            or any(t["tools"] != "search_products" for t in setup)
++            or set(items) & set(setup[-1]["filters"]["subcategories"])
+@@ -396 +391 @@
+-            or (len(setup) in (2, 12) and left["filters"] != setup[0]["filters"])
++            or (len(setup) == 2 and left["filters"] != setup[0]["filters"])
+@@ -403,13 +397,0 @@
+-        active = next(t["filters"]["subcategories"] for t in reversed(setup) if "filters" in t)
+-        if extended:
+-            if set(active) & set(left["filters"]["subcategories"]):
+-                raise ValueError("The target must be different from the current search")
+-            if len(setup) in (1, 5):
+-                if any(
+-                    t.get("filters", {}).get("subcategories") == left["filters"]["subcategories"]
+-                    for t in setup
+-                ):
+-                    raise ValueError("A new category must be absent from the history")
+-            elif not set(left["filters"]).difference({"subcategories"}):
+-                raise ValueError("The return must recover an observable earlier filter")
+-            counts[single["family"], len(setup), bool(set(items) & set(active))] += 1
+@@ -440,7 +422,3 @@
+-    for role in roles:
+-        for length in lengths:
+-            if counts[role, length] != 2 or (
+-                extended and any(counts[role, length, active] != 1 for active in (True, False))
+-            ):
+-                raise ValueError(f"Unbalanced category contexts for {role}, length {length}")
+-    return {"routing_sha256": sha(source), "routing_messages": len(seen)}
++    if any(counts[role, length] != 2 for role in roles for length in (1, 2)):
++        raise ValueError("Expected two switches and two returns for each target position")
++    return {"routing_sha256": sha(THREE_TYPES), "routing_messages": len(seen)}
+--- a/eval/topic_routing.py
++++ b/eval/topic_routing.py
+@@ -10 +10 @@
+-from .context_policy_report import ProgramExpected, contrasts, grouped_delta
++from .context_policy_report import contrasts, grouped_delta
+@@ -20,0 +21 @@
++from .eval_agent import Expected
+@@ -26 +27 @@
+-class RoutingExpected(ProgramExpected):
++class RoutingExpected(Expected):
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -223 +223 @@
+-def fit(rows, observations, vectors, local, offsets, lengths, epochs, seed=SEED, outputs=OUTPUTS):
++def fit(rows, observations, vectors, local, offsets, lengths, epochs, seed=SEED):
+@@ -240 +240 @@
+-    for name in outputs:
++    for name in OUTPUTS:
+@@ -249 +249 @@
+-    sizes = [len(labels[name]) for name in outputs]
++    sizes = [len(labels[name]) for name in OUTPUTS]
+@@ -255 +255 @@
+-        correct = torch.zeros(len(outputs))
++        correct = torch.zeros(len(OUTPUTS))
+@@ -272 +272 @@
+-                factor = 0.25 if outputs[i].startswith("keep_") else 1.0
++                factor = 0.25 if OUTPUTS[i].startswith("keep_") else 1.0
+@@ -283 +283 @@
+-            " ".join(f"{name}={v:.3f}" for name, v in zip(outputs, correct / count, strict=True)),
++            " ".join(f"{name}={v:.3f}" for name, v in zip(OUTPUTS, correct / count, strict=True)),
+@@ -310,27 +309,0 @@
+-
+-
+-def fit_roles(cache):
+-    from backend.context_policy import role_evidence
+-    from backend.shopping_language import Request
+-
+-    from .role_examples import relation_batches
+-
+-    vocabulary = get_lexical_index().vocabulary
+-    batches = relation_batches()
+-    pairs = [pair for _, batch in batches for pair in batch]
+-    facts = []
+-    for row, ctx in pairs:
+-        req = Request.parse(row.message, vocabulary, ctx.size, ctx.mode, ctx.compared, interpret=False)
+-        observed = role_evidence(ctx, req, vocabulary, row.treatment)
+-        if observed is None:
+-            raise ValueError("Unexpected category count for " + row.message)
+-        facts.append(observed)
+-    trained = fit(
+-        [row for row, _ in pairs],
+-        np.stack(facts),
+-        *representations(batches, cache / "tokens"),
+-        epochs=16,
+-        outputs=("target", "source"),
+-    )
+-    trained.update(training_sha256=digest(batches), examples=len(pairs))
+-    return {"roles." + key: value for key, value in trained.items()}
+@@ -361,2 +333,0 @@
+-    del batches, data
+-    params.update(fit_roles(args.cache))
+--- a/eval/transfer_report.py
++++ b/eval/transfer_report.py
+@@ -74,7 +74 @@
+-            if set(plan) - {"review", "target", "source"} != {
+-                "route",
+-                "goal",
+-                "scope",
+-                "treatment",
+-                "ask_if_empty",
+-            }:
++            if set(plan) - {"review", "target"} != {"route", "goal", "scope", "treatment", "ask_if_empty"}:
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -22 +22 @@
+-CONTEXTS = {study.name: study.archive for study in STUDIES}
++CONTEXTS = {study.name: study.archive for study in STUDIES[:-1]}

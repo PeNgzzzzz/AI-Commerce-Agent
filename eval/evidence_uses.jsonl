@@ -1,0 +1,74 @@
+{"id":"clue-01","language":"zh","turns":[{"say":"想挑几样搭配衣服的小物件，装在同一个漂亮盒子里，直接送同事。","tools":"search_products","filters":{},"require":{"subcategories":["accessory_gift_set"]}}]}
+{"id":"clue-02","language":"en","turns":[{"say":"I need to carry field guides on my back using a strap over each shoulder so both hands can hold the rails.","tools":"search_products","filters":{},"require":{"subcategories":["backpacks"]}}]}
+{"id":"clue-03","language":"zh","turns":[{"say":"有没有套进手腕的硬圈首饰，整个圆环不能弯的那种？","tools":"search_products","filters":{},"require":{"subcategories":["bangle"]}}]}
+{"id":"clue-04","language":"en","turns":[{"say":"I'd like something with sleeves and a sash to dry off in after a shower on the way back to my hotel room.","tools":"search_products","filters":{},"require":{"subcategories":["bath_robe"]}}]}
+{"id":"clue-05","language":"zh","turns":[{"say":"牛仔布的腰围有些松，想买根带扣的穿过腰间一圈小环，能按孔调紧的。","tools":"search_products","filters":{},"require":{"subcategories":["belts"]}}]}
+{"id":"clue-06","language":"en","turns":[{"say":"I'm looking for loose men's underwear with roomy legs that end high on the thighs and a fly in front.","tools":"search_products","filters":{},"require":{"subcategories":["boxers"]}}]}
+{"id":"clue-07","language":"zh","turns":[{"say":"衣服里面想穿件有罩杯和肩带的，能帮忙承托胸部，有什么选择？","tools":"search_products","filters":{},"require":{"subcategories":["bra"]}}]}
+{"id":"clue-08","language":"en","turns":[{"say":"Show me a flexible piece of jewelry made of little links that goes around my wrist with a clasp.","tools":"search_products","filters":{},"require":{"subcategories":["bracelet"]}}]}
+{"id":"clue-09","language":"zh","turns":[{"say":"男式贴身的想买两边露出大腿根的，前面是三角形，裤腿不要有长度。","tools":"search_products","filters":{},"require":{"subcategories":["briefs"]}}]}
+{"id":"clue-10","language":"en","turns":[{"say":"I want a light layer for my torso with spaghetti straps so it won't show beneath a low neckline.","tools":"search_products","filters":{},"require":{"subcategories":["camisoles"]}}]}
+{"id":"clue-11","language":"zh","turns":[{"say":"想找下装，两条裤腿都停在小腿肚那儿，露出脚踝，骑车穿。","tools":"search_products","filters":{},"require":{"subcategories":["capris"]}}]}
+{"id":"clue-12","language":"en","turns":[{"say":"What can I put on my head with a stiff peak over my forehead for watching baseball in the sun?","tools":"search_products","filters":{},"require":{"subcategories":["caps"]}}]}
+{"id":"clue-13","language":"zh","turns":[{"say":"周末逛街想穿双包住脚趾和后跟的板式系带款，日常配牛仔装用。","tools":"search_products","filters":{},"require":{"subcategories":["casual_shoes"]}}]}
+{"id":"clue-14","language":"en","turns":[{"say":"I want the Indian bottoms cut long and narrow so they gather in lots of little folds around each ankle.","tools":"search_products","filters":{},"require":{"subcategories":["churidar"]}}]}
+{"id":"clue-15","language":"zh","turns":[{"say":"参加酒会想挑个刚好放请柬和唇膏的，没有肩带，拿在掌心就能走的。","tools":"search_products","filters":{},"require":{"subcategories":["clutches"]}}]}
+{"id":"clue-16","language":"en","turns":[{"say":"Which small pieces of metal fit through both layers of a folded French cuff instead of a sewn button?","tools":"search_products","filters":{},"require":{"subcategories":["cufflinks"]}}]}
+{"id":"clue-17","language":"zh","turns":[{"say":"给我看看女士穿的那种上下连成一件，腰身下面有一圈裙摆的。","tools":"search_products","filters":{},"require":{"subcategories":["dresses"]}}]}
+{"id":"clue-18","language":"en","turns":[{"say":"I need a soft cylindrical holdall with a pair of carry handles for taking kit to an away match.","tools":"search_products","filters":{},"require":{"subcategories":["duffel_bag"]}}]}
+{"id":"clue-19","language":"zh","turns":[{"say":"想找条配南亚传统服装的长布，从一侧肩膀垂到胸前，有时还要用来遮头。","tools":"search_products","filters":{},"require":{"subcategories":["dupatta"]}}]}
+{"id":"clue-20","language":"en","turns":[{"say":"Could I see pairs of ornaments with posts that go through pierced lobes?","tools":"search_products","filters":{},"require":{"subcategories":["earrings"]}}]}
+{"id":"clue-21","language":"zh","turns":[{"say":"上班通勤想穿贴地的芭蕾款，包脚尖，一脚蹬进去，后跟没高度。","tools":"search_products","filters":{},"require":{"subcategories":["flats"]}}]}
+{"id":"clue-22","language":"en","turns":[{"say":"For the pool changing room I want a sole with a Y strap that goes between the big toe and the next one.","tools":"search_products","filters":{},"require":{"subcategories":["flip_flops"]}}]}
+{"id":"clue-23","language":"zh","turns":[{"say":"男士参加正式典礼，脚上要配西装的系带牛津款，想看看能搭的。","tools":"search_products","filters":{},"require":{"subcategories":["formal_shoes"]}}]}
+{"id":"clue-24","language":"en","turns":[{"say":"Can I get something warm to pull over my hands with a separate pocket for each finger?","tools":"search_products","filters":{},"require":{"subcategories":["gloves"]}}]}
+{"id":"clue-25","language":"zh","turns":[{"say":"想要出门装随身物品的女款，有两个短提手，平时可以挂在臂弯。","tools":"search_products","filters":{},"require":{"subcategories":["handbags"]}}]}
+{"id":"clue-26","language":"en","turns":[{"say":"I'm after dressy footwear that adds height with a tall narrow support directly under the back of each foot.","tools":"search_products","filters":{},"require":{"subcategories":["heels"]}}]}
+{"id":"clue-27","language":"zh","turns":[{"say":"给男士挑一件穿在正装里面吸汗的，贴身、没有袖子、肩膀两边宽一些。","tools":"search_products","filters":{},"require":{"subcategories":["innerwear_vests"]}}]}
+{"id":"clue-28","language":"en","turns":[{"say":"Could you show me hip-length outerwear with sleeves and a zip all the way down the front for a windy day?","tools":"search_products","filters":{},"require":{"subcategories":["jackets"]}}]}
+{"id":"clue-29","language":"zh","turns":[{"say":"想买一条厚牛仔布做的，下摆到脚面，后面有两个贴袋。","tools":"search_products","filters":{},"require":{"subcategories":["jeans"]}}]}
+{"id":"clue-30","language":"en","turns":[{"say":"I want the look of denim pockets and seams printed on very stretchy pull-on bottoms that hug my legs.","tools":"search_products","filters":{},"require":{"subcategories":["jeggings"]}}]}
+{"id":"clue-31","language":"zh","turns":[{"say":"想给婚礼买一整套款式相配的珠宝，耳朵和脖子上戴的要成套。","tools":"search_products","filters":{},"require":{"subcategories":["jewellery_set"]}}]}
+{"id":"clue-32","language":"en","turns":[{"say":"Show me a coordinated Indian outfit with a knee-length slit-sided garment and matching bottoms sold together.","tools":"search_products","filters":{},"require":{"subcategories":["kurta_sets"]}}]}
+{"id":"clue-33","language":"zh","turns":[{"say":"想找南亚传统男装，套头穿、下摆到膝盖、两侧开衩的那件，单独买上身。","tools":"search_products","filters":{},"require":{"subcategories":["kurtas"]}}]}
+{"id":"clue-34","language":"en","turns":[{"say":"I'm after a traditional Indian blouse for women that pulls over the head and ends just below the hips with side vents.","tools":"search_products","filters":{},"require":{"subcategories":["kurtis"]}}]}
+{"id":"clue-35","language":"zh","turns":[{"say":"要带笔记本电脑坐地铁，想找个带缓冲隔层的可以装下机器和电源线的。","tools":"search_products","filters":{},"require":{"subcategories":["laptop_bag"]}}]}
+{"id":"clue-36","language":"en","turns":[{"say":"What can I pull on for yoga that hugs both legs all the way down to the ankles but leaves the feet bare?","tools":"search_products","filters":{},"require":{"subcategories":["leggings"]}}]}
+{"id":"clue-37","language":"zh","turns":[{"say":"想宅在沙发上穿，松紧腰，两条裤腿宽松一直到脚踝的那种下装。","tools":"search_products","filters":{},"require":{"subcategories":["lounge_pants"]}}]}
+{"id":"clue-38","language":"en","turns":[{"say":"I'd like something for lazy days around the house with a soft waistband and loose legs ending above my knees.","tools":"search_products","filters":{},"require":{"subcategories":["lounge_shorts"]}}]}
+{"id":"clue-39","language":"zh","turns":[{"say":"快递员那种翻盖的，带子斜着越过胸前，装文件的部分挂在胯边，能帮我找找吗？","tools":"search_products","filters":{},"require":{"subcategories":["messenger_bag"]}}]}
+{"id":"clue-40","language":"en","turns":[{"say":"I'd like a slim little sleeve on a cord just large enough to hold my smartphone when I walk.","tools":"search_products","filters":{},"require":{"subcategories":["mobile_pouch"]}}]}
+{"id":"clue-41","language":"zh","turns":[{"say":"冬天骑车脖子容易灌风，能找个厚实的针织筒套住脖子保暖吗？","tools":"search_products","filters":{},"require":{"subcategories":["mufflers"]}}]}
+{"id":"clue-42","language":"en","turns":[{"say":"What jewelry can I fasten around my neck with fine links resting just above my collarbone?","tools":"search_products","filters":{},"require":{"subcategories":["necklace_and_chains"]}}]}
+{"id":"clue-43","language":"zh","turns":[{"say":"能找找睡觉穿的成套衣服吗，带袖子的上身和下身两件搭配好的。","tools":"search_products","filters":{},"require":{"subcategories":["night_suits"]}}]}
+{"id":"clue-44","language":"en","turns":[{"say":"I'd like something loose for sleeping in, all in one piece with a flowing hem around my knees.","tools":"search_products","filters":{},"require":{"subcategories":["nightdress"]}}]}
+{"id":"clue-45","language":"zh","turns":[{"say":"想要印度旁遮普那种传统下装，臀部和大腿处打了很多褶，到了脚腕突然收紧。","tools":"search_products","filters":{},"require":{"subcategories":["patiala"]}}]}
+{"id":"clue-46","language":"en","turns":[{"say":"I'm looking for just the decorative drop that hangs from a chain around my neck, with a loop to thread it through.","tools":"search_products","filters":{},"require":{"subcategories":["pendant"]}}]}
+{"id":"clue-47","language":"zh","turns":[{"say":"帮我挑首饰，求婚时要套在无名指根部的那一圈。","tools":"search_products","filters":{},"require":{"subcategories":["ring"]}}]}
+{"id":"clue-48","language":"en","turns":[{"say":"Could I see the classic South Asian bottoms with billowing legs gathered into narrow bands at the ankles?","tools":"search_products","filters":{},"require":{"subcategories":["salwar"]}}]}
+{"id":"clue-49","language":"zh","turns":[{"say":"出门散步脚趾和脚背都想透气，脚后跟要有根带子扣住，夏天穿的。","tools":"search_products","filters":{},"require":{"subcategories":["sandals"]}}]}
+{"id":"clue-50","language":"en","turns":[{"say":"What could I wear for an Indian wedding that's a single unstitched length wound around the waist and draped over one shoulder?","tools":"search_products","filters":{},"require":{"subcategories":["sarees"]}}]}
+{"id":"clue-51","language":"zh","turns":[{"say":"我想要长长一条柔软的布，在脖子上绕两圈再把两端打个结，春天用来配衣服。","tools":"search_products","filters":{},"require":{"subcategories":["scarves"]}}]}
+{"id":"clue-52","language":"en","turns":[{"say":"For the office I'd like something with a pointed collar, buttoned cuffs and buttons all down the front.","tools":"search_products","filters":{},"require":{"subcategories":["shirts"]}}]}
+{"id":"clue-53","language":"zh","turns":[{"say":"跑步那双的系绳磨断了，想买替换的穿过脚背上方那两排小孔，有没有配套的？","tools":"search_products","filters":{},"require":{"subcategories":["shoe_accessories"]}}]}
+{"id":"clue-54","language":"en","turns":[{"say":"I'm looking for everyday summer bottoms that end halfway down each thigh, with separate legs and pockets.","tools":"search_products","filters":{},"require":{"subcategories":["shorts"]}}]}
+{"id":"clue-55","language":"zh","turns":[{"say":"想单买一件女士下装，腰上一圈固定，下面的裙摆是连在一起的，走路会散开。","tools":"search_products","filters":{},"require":{"subcategories":["skirts"]}}]}
+{"id":"clue-56","language":"en","turns":[{"say":"My feet rub inside my boots. Can you show me pairs of soft knitted covers for my feet ending just above the ankle?","tools":"search_products","filters":{},"require":{"subcategories":["socks"]}}]}
+{"id":"clue-57","language":"zh","turns":[{"say":"溯溪徒步想穿那种露趾排水快、底纹防滑、几道魔术贴绑在脚上的户外款。","tools":"search_products","filters":{},"require":{"subcategories":["sports_sandals"]}}]}
+{"id":"clue-58","language":"en","turns":[{"say":"What lace-up footwear can cushion each stride when I train on pavement for a half marathon?","tools":"search_products","filters":{},"require":{"subcategories":["sports_shoes"]}}]}
+{"id":"clue-59","language":"zh","turns":[{"say":"要穿礼服，想在腿上套薄薄的半透明那种，从脚尖一直到大腿根的。","tools":"search_products","filters":{},"require":{"subcategories":["stockings"]}}]}
+{"id":"clue-60","language":"en","turns":[{"say":"For an evening gown I'd like a narrow wrap over my bare shoulders with both ends hanging down my arms.","tools":"search_products","filters":{},"require":{"subcategories":["stoles"]}}]}
+{"id":"clue-61","language":"zh","turns":[{"say":"开车迎着强光眼睛睁不开，想戴那种有深色镜片能挡紫外线的。","tools":"search_products","filters":{},"require":{"subcategories":["sunglasses"]}}]}
+{"id":"clue-62","language":"en","turns":[{"say":"My waistband keeps slipping. I'd like elastic straps that go over my shoulders and clip to it front and back.","tools":"search_products","filters":{},"require":{"subcategories":["suspenders"]}}]}
+{"id":"clue-63","language":"zh","turns":[{"say":"天气转凉，我想套一件毛线织的长袖圆领，上面有绞花纹的那种。","tools":"search_products","filters":{},"require":{"subcategories":["sweaters"]}}]}
+{"id":"clue-64","language":"en","turns":[{"say":"I need a fleece-lined cotton pullover with ribbed cuffs for warming up before practice.","tools":"search_products","filters":{},"require":{"subcategories":["sweatshirts"]}}]}
+{"id":"clue-65","language":"zh","turns":[{"say":"出席典礼想买一条穿过翻领、在喉咙下面打结、尖头垂到腰间的男士配饰。","tools":"search_products","filters":{},"require":{"subcategories":["ties"]}}]}
+{"id":"clue-66","language":"en","turns":[{"say":"Could I see some women's blouses for the upper half of an outfit to wear with a separate bottom?","tools":"search_products","filters":{},"require":{"subcategories":["tops"]}}]}
+{"id":"clue-67","language":"zh","turns":[{"say":"跑步训练想穿到脚面的下装，两边有运动条纹，腰上能抽绳，脚口能收紧。","tools":"search_products","filters":{},"require":{"subcategories":["track_pants"]}}]}
+{"id":"clue-68","language":"en","turns":[{"say":"I'd like a matching zip-front warmup and full-length bottoms sold as one outfit for the team to wear before a race.","tools":"search_products","filters":{},"require":{"subcategories":["tracksuits"]}}]}
+{"id":"clue-69","language":"zh","turns":[{"say":"上班要穿有中缝的西装下装，从腰一直到脚背，直筒的，请给我找找。","tools":"search_products","filters":{},"require":{"subcategories":["trousers"]}}]}
+{"id":"clue-70","language":"en","turns":[{"say":"Can I see snug men's underwear with a square cut and very little fabric down each thigh, fitting close to the body?","tools":"search_products","filters":{},"require":{"subcategories":["trunk"]}}]}
+{"id":"clue-71","language":"zh","turns":[{"say":"夏天想要圆领套头的棉质上装，袖子到上臂中间，没有扣子，胸前可以印图案。","tools":"search_products","filters":{},"require":{"subcategories":["tshirts"]}}]}
+{"id":"clue-72","language":"en","turns":[{"say":"I want a loose pullover garment that falls past the hips to mid-thigh, to wear over slim bottoms.","tools":"search_products","filters":{},"require":{"subcategories":["tunics"]}}]}
+{"id":"clue-73","language":"zh","turns":[{"say":"想要一个能对折塞进裤兜的，里面有放钞票的夹层和好几格卡槽。","tools":"search_products","filters":{},"require":{"subcategories":["wallets"]}}]}
+{"id":"clue-74","language":"en","turns":[{"say":"What can I strap to my wrist to tell the time from a dial with hands while I'm teaching?","tools":"search_products","filters":{},"require":{"subcategories":["watches"]}}]}

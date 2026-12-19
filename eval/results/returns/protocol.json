@@ -1,0 +1,606 @@
+{
+  "profile": "ltr-guarded",
+  "arms": [
+    "tenth-context",
+    "eleventh-context",
+    "eleventh-heads",
+    "context",
+    "without-history",
+    "recent-only"
+  ],
+  "planner_sha256": "732eacf99cc496cfba6d432552f008c3bd0be4740aa9bcfec77e11b2a2b5a276",
+  "runner_sha256": "ff22c80fe513354682aab880bac8b8e39288badec3024b6bc42e5798da983b0a",
+  "readout_sha256": "8d6655a31dd636d00de315116724f6444a32edd993725594699bbb39a709f24d",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "training_sha256": "a6e282df5ecbe7781a2501ce22ce7238cdc2b5aab5b3d621d6cfbb2e9406e579",
+  "training_examples": 12755,
+  "scorer_sha256": "2635d2e510a2a31d1752130c3c940858576e64430506bade0641892902380066",
+  "catalog_sha256": "6869f5b5d46823a3db858c42bf26e2f13867b9bc7d1e07d950ec8e524d28af82",
+  "inputs_sha256": {
+    "agent_dialogues.jsonl": "c7d84cfa92573ac8e93209aebe37f38ac8bfa90f4fa113b5c82c7ab5401e44f6",
+    "planner_dialogues.jsonl": "d780730c3f6aeb508e0ffde77708558614b1ebc2658e55f8c0f1c046a19d64dd",
+    "planner_audit.jsonl": "a7d3aed99f572c62b713256707affe56db82bd1e773899dc77c57bb5d64a8ea4",
+    "planner_decisions.jsonl": "938c3c3f492a215296fbc138a05e1299a3107f20b025e8581daf832ae97cba8f",
+    "planner_validation.jsonl": "5e12088e0ae75970229837129018c8bbae2ce596072d85ec44e75c86686a3f90",
+    "generalization_tasks.jsonl": "20504382ac9c7160188756699fa4c5ccd42597af5b81fb1df9faee4b2b3a3990",
+    "benchmark.jsonl": "bb42009e79254d6fd6eecf9bb0fe83b4e245f6c5a743689cfa7c1c9479722034",
+    "queries.jsonl": "4278618da695091e5df2d448f39dd00e1e227a33e8be04e2373cf2ffdb7413e3",
+    "category_edits.jsonl": "191b8b6eb4c7cf26785a58f3aae5b6ffaaac88a7f61c25a73ca47abd89be5904",
+    "clarification_edits.jsonl": "9558761e22aeccdae4aa26645391f63f7448ca4db5bbbb4691da282775edc875",
+    "unseen.jsonl": "6707f9ac5c4a3368115ae24a5caf2a2abd1f161f20eef8b159ea23b4e22f6632"
+  },
+  "code_sha256": {
+    "backend/__init__.py": "8203ecdb83d2bfa0582df37032bb0d490596d37d85fba10f7206e18f1f073c10",
+    "backend/agent.py": "d74105511d0495ac7050f113266aac8ab447a87533bf15edd7e8bce48e1b8c1c",
+    "backend/build_indexes.py": "5d522c5bb704effd69ad224ef2018a2de6cd4447f8034235d5442da820196868",
+    "backend/bundle.py": "e63a74e2e91129d9d23be797c78da0dd47778d951afd6069419415ef612c2faf",
+    "backend/bundle_agent.py": "77c9b077a20da04d1d580c63797656321e09629c8659e39959e33241e031087d",
+    "backend/bundle_language.py": "042c36261e62e2be6ace15a867e92393d80ed713d6f4c62bc99dee5fa31fab19",
+    "backend/clarification.py": "435c0e7587facd9bda15b5fd3f3afc8b996370524295f0cb342913f5b0ed8635",
+    "backend/config.py": "23566e36d5b7c0ff64ecc3c17441cbe75752e20f27dd80490708de40263ba519",
+    "backend/constraints.py": "89bc059f8e6319c9024a4d04a17fba030d5738ee07533aee5e63072915552818",
+    "backend/context_policy.py": "09338696acfc2792513f85bbcc6371cc829ffefd16236ca0fee3ae64aef1969c",
+    "backend/decisions.py": "b07fc096c42d6621b852739306b9a6d9d5d1ce1ca49a6e4e5c842d22b7812c43",
+    "backend/dialogue.py": "d05f925874e998967aae1a70f6df470a92e76411aea2ae152cd489efbf132942",
+    "backend/embeddings.py": "29861dbcf27644a24209ee15e8384463f4b32a051ef1fe8d4516b9eaf68b2cce",
+    "backend/feedback.py": "7d1043fd6bb1e65ae9a9d8bf617d8c38963efd4fabd8a8fb33800854596d4170",
+    "backend/http_service.py": "ee792968e3e2923d57b7f8efef71a8a97ee89805eb8e3b3b9742b9e8f552a1d8",
+    "backend/ltr.py": "a9f0bb8c215418d9e0400b1628bce92ebde0d9146bf4dd0879f8f0a95ef0fadf",
+    "backend/ltr_features.py": "f92be7746274877e7c827bf0772833bdeae1d47de4fc349166036f5230102b32",
+    "backend/main.py": "d7870e34744bdb15eaaf36196402b1fecd4e7188e1c03023e3bfbded750e186d",
+    "backend/memory.py": "f3c03731a202f553b78fd437294676c4cd0cc45bd6330ea87ee8c4c4674447da",
+    "backend/metrics.py": "86b5b51f92e9784553fffe07bd1ad1d12f68eec23b2dcf4a6df30c3d1db295d0",
+    "backend/personalization.py": "4aeb5e7aae549672dc193a2e30f6ee09ecf2d19fd708d513d6b356b8fdb0b5f0",
+    "backend/plan_execution.py": "fa001863451a8d913ef58f5745d8c5af9d0f6ecb050a994ec90ec5731b0b9ffb",
+    "backend/planning.py": "52c396f5a69ec17d8f1dc1cbe98dd6527bab79f22cc890cf025592c53637760e",
+    "backend/policy.py": "5bc1fa1eea6119b05b6f8f492009fc79089dbfce1b667e83f9b579415c623f4f",
+    "backend/prepare_kaggle_catalog.py": "c22e0cccbcf3bf7825cc1f186d45036cff2754b2c9a4dd84b9381414101cc6bd",
+    "backend/prices.py": "043496a2f129cb0cbcb6f2d7aab8542193b3b44aa6e18fd1cbf89963aed723e4",
+    "backend/qwen.py": "b74ba2011e1add4e0ebf736173111a62d155164e3153e5797118ec46a5f41805",
+    "backend/qwen_policy.py": "18e68474a0e86e9b3a944309d7afd5d1e25b6b1e672f02b16f2352645ac474d9",
+    "backend/reranking.py": "1651afb3fa7ed77ca923e5df21521957df7a3747633ae4c1883cea8ebb49e982",
+    "backend/retrieval.py": "3c96e92a5e47c549a05902f4f2aa870b028cd4f4ae87821a9d8724158ec71d17",
+    "backend/shared_session.py": "072c7e416f3a38bf5b74a4675ad980c47184ad5ce938cef6d9706e9560c909b2",
+    "backend/shopping_language.py": "69d79ab607d4dfb4d1a083a6ed52cecc02374560dacdd679f6d1955ee14deef3",
+    "backend/shopping_responses.py": "90a05d9a1cf536507c4296ce09845245879a1608c1dbeab82f67c486196c16e2",
+    "backend/taste.py": "17dcd3426892116b8d6bfe11a1b8d95b88c434615062faddac565f7e849aff96",
+    "backend/vector_cache.py": "7d3fc6a7ea352d5c1e2200da969914b88faa85abc0912e6f31f718b18a7595f8",
+    "backend/visual_category.py": "86ff385b62657c64d0ef45d6b617ab4260ed3e9a92caac9401e89311a7068cc5",
+    "eval/generalization.py": "0183f429c3ca9645dfc75cc0cac03d4b9aa377f88a6c2ca1dd6165e77323084d",
+    "eval/planner_benchmark.py": "88a9a313b79a7345e408325ae7d5fde056a6494e939ac888240594e907058f40",
+    "eval/planner_models.py": "fcff9aca67925e9d960483c6ea5ec59a48729d5a33b90d38923ece14e9699450",
+    "eval/policy_catalog.tsv": "7ef0e7a41d358c16ef379759b6dfa6f071a244ee81e72a9d8b80d374e402901e",
+    "eval/policy_examples.py": "10a7000b0f16c323812ece94e24d3d61026a7fd89d20a534fd52662fe9a0484c",
+    "eval/price_limits.py": "9167b6a75831d6898919fd7993af21c71e5e72146fcedfe7de2bba7d44891892",
+    "eval/train_policy.py": "23d45722448cbd138a83b62f79c7b7cd61b23c8728c7d819ef43107117f29a28",
+    "eval/transfer_protocol.py": "145bdb62a1f34df81cc70e36eef07c40291bac14a6738695da9616bca40314b4"
+  },
+  "context_examples": 186768,
+  "context_training_sha256": "16acbfbebbf926a39f1207cf565bb8cc7f6ec316b6ef7135655ed879f90928e2",
+  "epochs": 17,
+  "seed": 2031,
+  "readout_seeds": [
+    2031,
+    2032,
+    2033
+  ],
+  "initial_sha256": "db6ba49a4b0982ffdb010d835c25084d4110708fba7ab170f2c563f68c6e7d86",
+  "initial_protocol_sha256": "c07328c46ea377033dc51a447ffd3155c6e941d2fdbe9110f1a057bca9c62f44",
+  "followup_sha256": "2d715a265b14d4c268829c157b7aec266db41d59fe120293e6d8c3d640680581",
+  "followup_protocol_sha256": "3f6367fe461f8f995dd477f444f3daccd0fe62b644a7af4427ad8942b0a2d831",
+  "planning_sha256": "16ffe28ee5187f5dbae4a80a7a13f76e70a0c89aa9c234479bd6c751c78264c9",
+  "planning_protocol_sha256": "a63e6871cecb3548d819e251e9cdf9e64f6de3c0c13737f4a3543b08b3151df8",
+  "handoff_sha256": "be7add41eba5849159ad45908108c048da1b7ca551e0aef09a0b83b42fa836f4",
+  "handoff_protocol_sha256": "43e5e51f048274cb81160ded75167d867af08decea6380e8a4e73ddb383352ee",
+  "grounding_sha256": "113e81550993e04265445a0b321e1ec5052bf0daa77189fca49ee8c784cbd3b5",
+  "grounding_protocol_sha256": "ab516208595f073737b45096d6b3d538feb5c01a87ac64b78e86a68798a19182",
+  "continuity_sha256": "58b62fc5c88ca4babc19010f88e75874b9a0f3f038d3a4bf2dd2526774253ab3",
+  "continuity_protocol_sha256": "7f5bed0c3f9a36dd1482387c6532c9d496d466365d8d447590620463f4253afb",
+  "topics_sha256": "fa294f0710d9aa321967bbe7301e5d89babeaa023aa9945aeddb4c2cfd060fb7",
+  "topics_protocol_sha256": "5e65087844aa08f58d4f29a33e349e3629ef7f9af7dd88ecdb5f4b7ed601f9e2",
+  "minimum_goals": {
+    "Category change": 57,
+    "Return to a category": 24,
+    "5+ turns": 61,
+    "7+ turns": 35,
+    "12+ turns": 13,
+    "5+ turns and category change": 36,
+    "5+ turns within one category": 25
+  },
+  "routing_pairs": 24,
+  "previous_sha256": "8934cbbb1a38dfd8b1b93e4b5cf4f8f5b411a6ed5611bc938ed042961d3775d3",
+  "context_sha256": "72a3ac0af7f03badff3525b41ca5a546441c862e675301225b36e70d4124b38a",
+  "ranker_sha256": "aa705f2d48c02df152d1dae8b8f6c944629ccb93b70771a9b23cb7106de5d0d8",
+  "engine": "numpy",
+  "clip": "openai/clip-vit-base-patch32",
+  "study_sha256": {
+    "context_policy_report.py": "872960b2ad5c63f787c137ae03c31507c020199af42f46881ae5222466a4ea1c",
+    "context_protocol.py": "f50bacebe3e3407e7bed1eb10a68fc0b11905827e2390be14af9cffaa672140a",
+    "context_examples.py": "a9271b2652c748a72a1dace2d99ff67a4410ab71f88aea567ea11a977d596d77",
+    "context_development.json": "6f6a9e322f6b2806ec44a1111cde11711ccc1ae6416aebf28d4490a83e4dcfb5",
+    "train_context.py": "4fe46b9e358218b750db3bac0fb48f0fd2064cf9123584b1462d50a2c2dbf323",
+    "context_study.py": "45e50f5bd1d43041bf8739cdd063b6b33aa9d4047c3d2b0ed5e1fcedc99c9d75",
+    "context_regression.py": "ffc3a0423bc1234f9adb480fcf923074373bfcc99792a2d29bc371b4e37d9bdb",
+    "policy_regression.py": "5b68ad90cbc4f0a25ddd87703667959dd8068377e7524d18b2c0a4b161984307",
+    "transfer_report.py": "eb6674dfcc144044d216c619ec6ff03b2f456228691aeda3c31dbf7c29c230fb",
+    "transfer_snapshot.py": "7e035bad2ba485c94bd44e677d1e6cc6780de9dc1a6f6f7cd21a406f3ddfb116",
+    "generalization_report.py": "a1ea336e69dfbd9e7b2c7dba516e1f7aa25384efc213440d8a248be23ec89f9f",
+    "results/transfer/versions/final.patch": "a2ab26d0be4d24ed2f18b99e42adcdcc5ce4455cc1521817f71d9133b1910645",
+    "followup_examples.py": "d2b645c2afb0341c0a598ca2619a0bdbca41536703c476feffbf2d22ab6d3d70",
+    "results/context/versions/context.patch": "0166c6f280df6460e1d0cbd3bc3c8b73d344aa408edd5c6b2341cd54f76a2b22",
+    "results/context/versions/context_policy.npz": "3b765b7aa49392082202596e921ae6abf7830e2c795e864c47675dd47328737d",
+    "planning_examples.py": "e5d1314890968b2eb0977401d6f7e4096382e176195f8a622900a3f88427f94e",
+    "results/followup/versions/followup.patch": "9515470aaabc1a8989d6699285fce138ce5f2c41e6e822259df43330b1bce616",
+    "results/followup/versions/context_policy.npz": "ae2d850d929ecdbbacb7a084f60979a1e05622a6317ad8b6cca491353b627a20",
+    "handoff_examples.py": "4bab24b2299bf4dfcdce651f611d3f08022fef4728b011ceed8b54c2d2d625f5",
+    "results/planning/versions/planning.patch": "d6c5f789077fc2217b34c06fd88c986b2e76304c888cc928cc110a26f7084015",
+    "results/planning/versions/context_policy.npz": "5ced1f09612c529e34433505c70a88b42d5cccd59cd7015dca4de8271bf45c1d",
+    "grounding_examples.py": "97569406069d64b676bfd61a6b1c69034a626aed76e2c08828cfd35720a219a4",
+    "results/handoff/versions/handoff.patch": "e8520b33db63619ef7c8d1c0550685e22e5884572b7bf145ab47f76f02dc37aa",
+    "results/handoff/versions/context_policy.npz": "e05814b0e547d23d10a278c042188e2797096d71907ac643b6a1e54a1b9bbec2",
+    "continuity_examples.py": "4ccb5884a4b3ded6c03764f93f80fc3e2fb952e5f26f41697b8f6c97ccf4398b",
+    "results/grounding/versions/grounding.patch": "7535aaeb3355bddf5cf90ff86724243baea69cf3e12383f5dc05a878d0b95093",
+    "results/grounding/versions/context_policy.npz": "132d108ddd32ca54fcb96561ef683af23d64f0b677f552afd5ac0724cc9c8909",
+    "topics_examples.py": "285093823e562d9ee0367bc00ebba6760f443aaba083e71fd0db4e60894a2a66",
+    "results/continuity/versions/continuity.patch": "4a2a70dcbd988baac31bb4af2ab8e12c41cefc45803eec8a9b0aee84e08ca09c",
+    "results/continuity/versions/context_policy.npz": "4ca87b7303924638413ae5c159d639254d76af85fed7f612a410f10231f8e035",
+    "retention_examples.py": "2ec858d88c73de31801fa853509bb599f978718906a59ab531d51bc150aecec7",
+    "results/topics/versions/topics.patch": "01f0aa334a4e1125eecb98bec4a363cb811fc2874ff7641a4c1237d4e576f917",
+    "results/topics/versions/context_policy.npz": "62eb1a64bbb42e5b6793b65d58b4e77531acfb568efc467ac13301c9e77d734a",
+    "context_tokens.py": "8812980f6a231881608fa7c315332f3623405e37cadaaa4fd31abfbf00f101d3",
+    "planning_ablation.py": "0274aff5fca71841d8cda97a4e69962f9ad5e2471367f9f064d078adf559fc10",
+    "planning_combinations.py": "8b2381481777f3e2e38040a8af6d2ef5fae48c434fd9963674cecdfdeabd85d5",
+    "policy_ablation.py": "dfbbeafa9c7269ca64f783350a35bd980b038b5e0ae0a234253a225a588a344d",
+    "topics_development.json": "2e455b56214efd268869f100a7c09a21b03668c984aca6e705758645df16941b",
+    "topic_routing.py": "15f0eda0f325f0f768c941f2e0bcad30758cc583eb861e501d09f480aecd497a",
+    "topics_routing.jsonl": "89d03c07c925ed2b39a27c47f4b9aa79999d3ca1697fa0eb9352efaaeb31a384",
+    "service.py": "87a8aa89c55f5a1aa108eca4974fd075143af42ff646053161207ef8795e94bc",
+    "role_study.py": "75a5ae34cbd4273df99e1c9a81f0a8786fd62e0ff8f4365af7fac18240b859d0",
+    "role_examples.py": "5dda352ffa44f66ecc13af52d148187a49398c809f4069f085c6675bdd788021",
+    "results/retention/versions/retention.patch": "b8c692cb9e1699b0c9fc5f89bbd461b2aab7904bc83ea3800641d94920c75e34",
+    "results/retention/versions/context_policy.npz": "2d3f98c483a5c6591b7d3847c02dcb2cceb074d9da1cb26657140a47f27faea0",
+    "filter_study.py": "3761ec93eedb7697e31e8a6f060c496dbb38ef31059812d8673f1438dd4e632b",
+    "filter_examples.py": "4aad454e1dfb6179ed4986676b06b56a89d5ef6ee6f0903b3150a0701db671ae",
+    "results/roles/versions/roles.patch": "278acf11775d10ceb08711542c90664058bee4c4d29f95928765a269cc8cfa1f",
+    "results/roles/versions/context_policy.npz": "dceeae74df28a7ae8a97ad4eecb05ab642bbf7c6e3ff493a99546ac53f32f047",
+    "anchor_examples.py": "48cef1a01f407dae5f803e30d4cee5788f8d9d966b6982abd11a86e9abc80409",
+    "selective_examples.py": "388e8160900671d9563893196bb8edc32d10ede67177d83b47c55f78a9552217",
+    "scheduled_examples.py": "b3045028fd66c4dcd6f6f5729fef40ecf15d4c09828b54d48474301039ad7d7d",
+    "history_examples.py": "025a1d0038bb956b1f410c7092bdbdf403acf5adda92b09d34ed304365dac89f",
+    "saved_ranks.py": "8e80b462b3784cb94b9abfe60c32b33fefd061f68a444a2a514951b8894f8521",
+    "distant_edits.py": "9163a91585cf67cd857219da0e529920aff2b05262b89e83c91ace8ffa512f2a",
+    "category_development.json": "527828f5da4022bc4211189bd08919ebe2dfd0b4e29efe129cfc14dc8b84c4cb",
+    "results/interruptions/versions/interruptions.patch": "3f9c6a03c9b13421743c5495d5098b5e28b2340c552d03c6ffd0b173ea15aad3",
+    "results/interruptions/versions/context_policy.npz": "d9d067bd587ed6888b3f8c1fc756b483ca4367c8af20f440d4b8bd1cb0cf6efc",
+    "interruption_protocol.py": "346d0a10e89a015fb0318e967189319d25f0ed2584861ce1eaea7e7662c70e98",
+    "interruption_study.py": "219cf4fc4a5824e72d465e560c8ba3f122f7c33a4d814a571d9d60ac349e2b76",
+    "revised_budgets.py": "98c1e42d64f19814b10439721b8ce3fb0ec88889f8d0156607e067c865d73ece",
+    "intent_examples.py": "52004f51af1052e75865d0f9c3f8323d6a4be6b2a25da91817eedca00a13440c",
+    "source_alternatives.py": "e1510e47ec20084dc661ebd8816de4f93fe9b3cd223e11a1bb1d3ae71881410f",
+    "results/filters/versions/filters.patch": "18acbefcf5701256eec3d6985cf5b07036e13573eb3dc639370147cc708fb53d",
+    "results/filters/versions/context_policy.npz": "a6082357844f6c728ffad5982ba46c20f9ed619cf47b257ba64f591d59e9ba17"
+  },
+  "earlier_sha256": {
+    "transfer_tasks.jsonl": "b59fcf65eed9d699ce222ad8359772ce70a0459f52954c385e45cd708113bfd1",
+    "transfer_audit_tasks.jsonl": "8b22db58159c1882aa791542860ab97863100ea631bf2dc50cdc0db10897c6e4",
+    "transfer_release_tasks.jsonl": "6e4cdaf291e8276614821ccce277a050804c86816d9a7cd3e3bf5de209a85228",
+    "transfer_confirm_tasks.jsonl": "73539512fff619a237c7b71fcb1b5f1ba240d1be180f40a17d80b8329699ff4b",
+    "transfer_guard_tasks.jsonl": "ec519a45a5fd6126c44168a489c1eaff1bee02f3e4bc4557eb1abaa023c1351b",
+    "transfer_final_tasks.jsonl": "83d8634d9f18ef541e6039c942c35128c0fb0aee8c57d14b9349594799732bf2"
+  },
+  "planned_families": {
+    "priority": 8,
+    "dialogue": 8,
+    "reference": 8,
+    "compound": 8,
+    "revision": 8,
+    "limits": 8,
+    "recovery": 8,
+    "indirect": 8,
+    "contrast": 24,
+    "chain": 16
+  },
+  "role_examples": 35216,
+  "role_training_sha256": "82a34c31dc6708ae75f1dce6bc61eeca2cad05731f460541d4d9b63211493591",
+  "source_pairs": 12,
+  "retention_protocol": "0e91757b3d89e59b98ff409caa0e096f5166be61a5e4a1701654af7102b119d4",
+  "replays": {
+    "interruptions": "9fb7481c736f752af5ef8d4c8381306cfbf299fffb83443134b79a9b67be18ff",
+    "budgets": "d92f5f209835cf38d06fc0561dd5b908e1a28592b3b5556fd3d575950e736422",
+    "triples": "f25888b9d8a561cf7e00e112f148403e2d61584aba6f13811d43dfb8e222e8e1",
+    "filters": "55cf41fa2f5ad41c7fcfbe434b559b67ddcc3a739bf45232ddcfdf77375367c3",
+    "sources": "eb454c84dfbcd8b454a00fb205f7cb9d1f640f5f3f56d619b026429dde8fd8af",
+    "targets": "3e537869e449b57ce76bc54c03ec24dd06a04298a2bba84dd149b2a25b16e752",
+    "main": "0abe65887368974d9eb73c0cdbcff681165bcacb1eb31c880f83d6b2a559932b",
+    "pairs": "752027209544d7a2e00d1e6199f5ae314a43be43be6ca35181a608bce42b7c58",
+    "original": "83d8634d9f18ef541e6039c942c35128c0fb0aee8c57d14b9349594799732bf2",
+    "guard": "ec519a45a5fd6126c44168a489c1eaff1bee02f3e4bc4557eb1abaa023c1351b"
+  },
+  "previous_protocol": "bee5257235a02d4630ba55c7ca90d5f36d398b6d3be407857431e32804eac338",
+  "lengths": [
+    4,
+    16
+  ],
+  "families": [
+    "restore",
+    "switch"
+  ],
+  "clusters": 24,
+  "min_programs": 72,
+  "matched_order": 24,
+  "intent_examples": 119504,
+  "intent_training_sha256": "46deb242dc1bc4a9973021db448ed6a9c49606bacbfccc319e4324e1446b9d03",
+  "selection_code": {
+    "check_topic_triples.py": "0aee0a6d7d9eca9d3bba9ab7f231646ad1dc70e2eb0cd9a416ea2ecdfc0e1908",
+    "inspect_roles.py": "2eb3aca2eaa8c774a26d8b831a76c84e746ce9acfbd69b88deb42f1f501f1ab2",
+    "inspect_planner.py": "fe8c8b6e9b8ad4d8ad578baceded7b8ad6437178ac76355e01530e0b78c41437"
+  },
+  "previous_filters": "c18526e75a8c2492e4e01296eae8af77ee2a7fd879fe50380288ecda2aae8d88",
+  "previous_triples": "4fd180d46262ee0892b69d5c6dd894a0f32e8fa350245ca9e6549d95760093f5",
+  "price_arms": [
+    "tenth-context",
+    "eleventh-context",
+    "eleventh-heads",
+    "context",
+    "recent-only"
+  ],
+  "rank_arms": [
+    "eleventh-context",
+    "eleventh-heads",
+    "context",
+    "recent-only"
+  ],
+  "distance_arms": [
+    "eleventh-context",
+    "eleventh-heads",
+    "context",
+    "recent-only"
+  ],
+  "distance_length": 40,
+  "price_length": 16,
+  "intent_seeds": [
+    2031,
+    2032,
+    2033
+  ],
+  "price_pairs": [
+    [
+      "tshirts",
+      "kurta_sets",
+      61,
+      75
+    ],
+    [
+      "lounge_pants",
+      "pendant",
+      62,
+      76
+    ],
+    [
+      "salwar",
+      "patiala",
+      69,
+      83
+    ],
+    [
+      "bangle",
+      "innerwear_vests",
+      74,
+      88
+    ],
+    [
+      "laptop_bag",
+      "skirts",
+      72,
+      86
+    ],
+    [
+      "briefs",
+      "sarees",
+      53,
+      67
+    ],
+    [
+      "sandals",
+      "stockings",
+      95,
+      109
+    ],
+    [
+      "track_pants",
+      "capris",
+      59,
+      73
+    ],
+    [
+      "shoe_accessories",
+      "bracelet",
+      69,
+      83
+    ],
+    [
+      "tracksuits",
+      "necklace_and_chains",
+      74,
+      88
+    ],
+    [
+      "flip_flops",
+      "tunics",
+      96,
+      110
+    ],
+    [
+      "sweaters",
+      "accessory_gift_set",
+      66,
+      80
+    ]
+  ],
+  "rank_groups": [
+    [
+      "stoles",
+      "mufflers",
+      "flats",
+      "stockings",
+      "trunk",
+      "capris"
+    ],
+    [
+      "bangle",
+      "flip_flops",
+      "bra",
+      "sunglasses",
+      "tops",
+      "sweaters"
+    ],
+    [
+      "briefs",
+      "kurtas",
+      "sarees",
+      "accessory_gift_set",
+      "tunics",
+      "tshirts"
+    ],
+    [
+      "leggings",
+      "heels",
+      "laptop_bag",
+      "kurtis",
+      "skirts",
+      "nightdress"
+    ],
+    [
+      "tracksuits",
+      "clutches",
+      "salwar",
+      "sandals",
+      "camisoles",
+      "lounge_pants"
+    ],
+    [
+      "pendant",
+      "innerwear_vests",
+      "bracelet",
+      "jeggings",
+      "casual_shoes",
+      "lounge_shorts"
+    ],
+    [
+      "shoe_accessories",
+      "bath_robe",
+      "sweatshirts",
+      "sports_sandals",
+      "churidar",
+      "track_pants"
+    ],
+    [
+      "duffel_bag",
+      "boxers",
+      "cufflinks",
+      "ring",
+      "messenger_bag",
+      "mobile_pouch"
+    ],
+    [
+      "patiala",
+      "shorts",
+      "night_suits",
+      "suspenders",
+      "jewellery_set",
+      "dupatta"
+    ],
+    [
+      "necklace_and_chains",
+      "kurta_sets",
+      "bath_robe",
+      "sweaters",
+      "casual_shoes",
+      "innerwear_vests"
+    ],
+    [
+      "tshirts",
+      "kurta_sets",
+      "bracelet",
+      "pendant",
+      "patiala",
+      "tops"
+    ],
+    [
+      "mobile_pouch",
+      "cufflinks",
+      "stoles",
+      "flats",
+      "sarees",
+      "dupatta"
+    ]
+  ],
+  "possible": 64824,
+  "unobserved": 510,
+  "eligible": 454,
+  "triples": [
+    [
+      "camisoles",
+      "salwar",
+      "sandals"
+    ],
+    [
+      "duffel_bag",
+      "flats",
+      "bangle"
+    ],
+    [
+      "lounge_pants",
+      "heels",
+      "formal_shoes"
+    ],
+    [
+      "flip_flops",
+      "trousers",
+      "patiala"
+    ],
+    [
+      "jeggings",
+      "sweatshirts",
+      "sunglasses"
+    ],
+    [
+      "shorts",
+      "dresses",
+      "tunics"
+    ],
+    [
+      "mufflers",
+      "accessory_gift_set",
+      "kurta_sets"
+    ],
+    [
+      "trunk",
+      "necklace_and_chains",
+      "bracelet"
+    ],
+    [
+      "dupatta",
+      "track_pants",
+      "ties"
+    ],
+    [
+      "bath_robe",
+      "tops",
+      "night_suits"
+    ],
+    [
+      "casual_shoes",
+      "tshirts",
+      "wallets"
+    ],
+    [
+      "nightdress",
+      "mobile_pouch",
+      "shirts"
+    ],
+    [
+      "capris",
+      "scarves",
+      "leggings"
+    ],
+    [
+      "boxers",
+      "sarees",
+      "shoe_accessories"
+    ],
+    [
+      "lounge_shorts",
+      "sweaters",
+      "stockings"
+    ],
+    [
+      "stoles",
+      "jewellery_set",
+      "skirts"
+    ],
+    [
+      "kurtas",
+      "pendant",
+      "belts"
+    ],
+    [
+      "messenger_bag",
+      "kurtis",
+      "earrings"
+    ],
+    [
+      "cufflinks",
+      "socks",
+      "laptop_bag"
+    ],
+    [
+      "suspenders",
+      "tracksuits",
+      "innerwear_vests"
+    ],
+    [
+      "clutches",
+      "sports_sandals",
+      "bra"
+    ],
+    [
+      "ring",
+      "stockings",
+      "jeans"
+    ],
+    [
+      "patiala",
+      "briefs",
+      "jackets"
+    ],
+    [
+      "sunglasses",
+      "sports_shoes",
+      "churidar"
+    ]
+  ],
+  "categories": 69,
+  "frozen": "2026-12-17T08:20:06.829801+00:00",
+  "price_sha256": "0042b9c0a3ef80129511e37368b40428f6e6b58f4491677d8dcddde99bd19b6b",
+  "price_episodes": 192,
+  "price_turns": 3072,
+  "rank_sha256": "c466be391432a6d98086619e979eefbc86143db4951b846df6c67967252f2fcd",
+  "rank_episodes": 192,
+  "rank_turns": 3072,
+  "distance_sha256": "2e633cbd7644cbf905156c47939268bdd4b275b6d426c0be99a5effd18d1f0e7",
+  "distance_episodes": 96,
+  "distance_turns": 3840,
+  "distinct_rank_probes": 96,
+  "masked_rank_probes": 87,
+  "masked_price_probes": 96,
+  "all_messages": 1434,
+  "task_sha256": "0097fa72e434d7855df049da6a1d7802cda432a3108f3acd6845ffe0f5cbff43",
+  "messages": 694,
+  "previous_forms": 227678,
+  "masked_probes": 192,
+  "detour_forms": {
+    "en": [
+      24,
+      24,
+      24
+    ],
+    "zh": [
+      24,
+      24,
+      24
+    ]
+  },
+  "compressed_probe_matches": 77,
+  "compressed_price_matches": 48,
+  "distinct_probes": 192,
+  "distinct_price_probes": 96,
+  "fully_masked_new": 384,
+  "episodes": 384,
+  "turns": 3840,
+  "sealed": "2026-12-17T08:24:00.118853+00:00",
+  "repair": {
+    "initial": "7990f3927d55044fedb9e7e4f8a3997b3a1af58cf80acc4d76bb8ca6136f21b6",
+    "patch": "fabd5909bde836a04594ec2beab1ae8b92e1b6efabe13ca42421b72e4b143caa"
+  }
+}

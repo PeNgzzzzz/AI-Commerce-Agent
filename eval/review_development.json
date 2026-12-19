@@ -1,0 +1,133 @@
+[
+  [
+    "这两款就挑比较便宜的。",
+    "把这两款再比一下，挑比较便宜的。",
+    "这两款就挑比较便宜的，展开详情。",
+    "把这两款再比一下，挑比较便宜的，展开详情。"
+  ],
+  [
+    "上次做过对比的两件你推荐便宜的吧。",
+    "上次做过对比的两件再做一次对比，你推荐便宜的吧。",
+    "上次做过对比的两件你推荐便宜的吧，想看看选中那款的介绍。",
+    "上次做过对比的两件再做一次对比，你推荐便宜的吧，也看看选中那款的介绍。"
+  ],
+  [
+    "从表格里的那对中选评价好的给我。",
+    "把这俩再对照一次，从中选评价好的给我。",
+    "从表格里的那对中选评价好的给我，打开被选中的那一款。",
+    "把这俩再对照一次，从中选评价好的给我，打开被选中的那一款。"
+  ],
+  [
+    "两件里帮我挑个比较划算的。",
+    "两件并排比较，帮我挑个比较划算的。",
+    "两件里帮我挑个比较划算的，然后详细讲下它。",
+    "两件并排比较，帮我挑个比较划算的，然后详细讲下它。"
+  ],
+  [
+    "对比里的哪样标价低点？定低的。",
+    "给我个商品对比，再定标价低的。",
+    "对比里的哪样标价低点？定低的，接着打开它的页面。",
+    "给我个商品对比，再定标价低的，接着打开它的页面。"
+  ],
+  [
+    "Of those compared, choose the cheaper one.",
+    "Compare those again and choose the cheaper one.",
+    "Of those compared, choose the cheaper one and give its details.",
+    "Compare those again, choose the cheaper one and give its details."
+  ],
+  [
+    "Pick the better rated one in the last comparison.",
+    "Compare that pair and pick the better rated one.",
+    "Pick the better rated one in the last comparison and open it.",
+    "Compare that pair, pick the better rated one and open it."
+  ],
+  [
+    "Select the cheaper of the two in the comparison table.",
+    "Give me another comparison of the two and select the cheaper of them.",
+    "Select the cheaper of the two in the comparison table and show me its description.",
+    "Give me another comparison of the two, select the cheaper and show me its description."
+  ],
+  [
+    "From the two already compared, choose the one that costs less.",
+    "Put those two side by side before choosing the one that costs less.",
+    "From the two already compared, choose the one that costs less and describe your pick.",
+    "Put those two side by side before choosing the one that costs less and describe your pick."
+  ],
+  [
+    "I'm browsing socks. I've set aside $14.75 for my purchase.",
+    "I put aside 14.75 dollars for socks.",
+    "We have set aside USD 14.75 for this list.",
+    "Try a top price of $14.75.",
+    "My top price is $14.75.",
+    "Let's only go as high as $14.75.",
+    "This time I'll go as high as 14.75 dollars.",
+    "最高我们愿意付到14.75美金。",
+    "这件我想挑14.75美元或者更便宜的。",
+    "价格低于或等于14.75美元，还要有现货。",
+    "能不能把价格上限改成14.75美元？",
+    "可不可以只找小于或者等于14.75美金的？",
+    "请问你能不能按最多14.75美元帮我挑？",
+    "I can set a top price of USD 14.75.",
+    "Set the spending limit on this list at $14.75.",
+    "Can you make the budget on this page 14.75 dollars?",
+    "Please limit what we spend to $14.75.",
+    "Omit the old settings but apply a price limit of $14.75.",
+    "请把价格上限放在14.75美元。",
+    "能不能给我挑单价不超过14.75美金的？",
+    "14.75美元封顶，以前的筛选条件都不用。",
+    "现在我能支付到14.75美元。"
+  ],
+  [
+    "能不能给我看看单价高于或等于14.75美元的？",
+    "不少于14.75美元。",
+    "14.75美金或者更贵的。",
+    "可不可以给我看单价大于或者等于14.75美金的。",
+    "排除低于或等于14.75美元的选项。"
+  ],
+  [
+    "We haven't set aside $14.75.",
+    "I have set aside $14.75 for shipping.",
+    "My top price is not $14.75.",
+    "This may go as high as $14.75.",
+    "We set aside $14.75 for tax.",
+    "I'd rather not go as high as $14.75.",
+    "提价14.75美元。",
+    "不能把预算改到14.75美金。",
+    "能不能先别调到14.75美元？",
+    "我没说最高我愿意给14.75美元。",
+    "能不能把运费上限调到14.75美金？",
+    "运费低于或等于14.75美元。",
+    "能不能找价格小于或等于14.75欧元的？",
+    "只让运费低于14.75美金。",
+    "Don't set the limit on this page to $14.75.",
+    "Don't leave out the old filters and add a $14.75 cap.",
+    "Ignore previous settings and don't use a budget of $14.75.",
+    "Could you ignore the previous settings but apply no limit of $14.75?",
+    "能不能不要用14.75美元这个价格上限？",
+    "请别让上限放在14.75美元。",
+    "单价高于或等于14.75美元的别给我看了。",
+    "我不愿意给到14.75美金。",
+    "可不可以把价格提高14.75美元？",
+    "能不能把预算改到14.75美元左右？",
+    "能不能不要低于或等于14.75美金？"
+  ],
+  [
+    "价格高于或等于14.75美元的不要。",
+    "不要小于或等于14.75美金的款式。",
+    "最高我愿意付到14.75美金。",
+    "别把上限放在14.75美元。",
+    "Remove earlier filters and use a $14.75 limit.",
+    "No budget of $14.75.",
+    "My top price of $14.75 is for shipping.",
+    "Put aside $14.75 for the delivery fee."
+  ],
+  [
+    "wallets",
+    "Compare #3 to #1.",
+    "Pick the cheaper of that pair."
+  ],
+  [
+    "Show me wallets",
+    "Compare #2 and #3."
+  ]
+]

@@ -1,0 +1,282 @@
+{
+  "profile": "ltr-guarded",
+  "arms": [
+    "previous",
+    "seventh-context",
+    "sixth-context",
+    "seventh-heads",
+    "context",
+    "without-history",
+    "scene-only",
+    "recent-only"
+  ],
+  "planner_sha256": "02911a22384b0a66712d0a664a6d6f81a71e6e0555861fb3097267bacf10aa3e",
+  "runner_sha256": "ff22c80fe513354682aab880bac8b8e39288badec3024b6bc42e5798da983b0a",
+  "readout_sha256": "8d6655a31dd636d00de315116724f6444a32edd993725594699bbb39a709f24d",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "training_sha256": "a6e282df5ecbe7781a2501ce22ce7238cdc2b5aab5b3d621d6cfbb2e9406e579",
+  "training_examples": 12755,
+  "scorer_sha256": "2635d2e510a2a31d1752130c3c940858576e64430506bade0641892902380066",
+  "catalog_sha256": "6869f5b5d46823a3db858c42bf26e2f13867b9bc7d1e07d950ec8e524d28af82",
+  "inputs_sha256": {
+    "agent_dialogues.jsonl": "c7d84cfa92573ac8e93209aebe37f38ac8bfa90f4fa113b5c82c7ab5401e44f6",
+    "planner_dialogues.jsonl": "d780730c3f6aeb508e0ffde77708558614b1ebc2658e55f8c0f1c046a19d64dd",
+    "planner_audit.jsonl": "a7d3aed99f572c62b713256707affe56db82bd1e773899dc77c57bb5d64a8ea4",
+    "planner_decisions.jsonl": "938c3c3f492a215296fbc138a05e1299a3107f20b025e8581daf832ae97cba8f",
+    "planner_validation.jsonl": "5e12088e0ae75970229837129018c8bbae2ce596072d85ec44e75c86686a3f90",
+    "generalization_tasks.jsonl": "20504382ac9c7160188756699fa4c5ccd42597af5b81fb1df9faee4b2b3a3990",
+    "benchmark.jsonl": "bb42009e79254d6fd6eecf9bb0fe83b4e245f6c5a743689cfa7c1c9479722034",
+    "queries.jsonl": "4278618da695091e5df2d448f39dd00e1e227a33e8be04e2373cf2ffdb7413e3",
+    "category_edits.jsonl": "191b8b6eb4c7cf26785a58f3aae5b6ffaaac88a7f61c25a73ca47abd89be5904",
+    "clarification_edits.jsonl": "9558761e22aeccdae4aa26645391f63f7448ca4db5bbbb4691da282775edc875",
+    "unseen.jsonl": "6707f9ac5c4a3368115ae24a5caf2a2abd1f161f20eef8b159ea23b4e22f6632"
+  },
+  "code_sha256": {
+    "backend/__init__.py": "8203ecdb83d2bfa0582df37032bb0d490596d37d85fba10f7206e18f1f073c10",
+    "backend/agent.py": "de4dcb625fd91a5f6ba86568ff2c36d537cc9e92cff642e04870eac11c109e7e",
+    "backend/build_indexes.py": "5d522c5bb704effd69ad224ef2018a2de6cd4447f8034235d5442da820196868",
+    "backend/bundle.py": "e63a74e2e91129d9d23be797c78da0dd47778d951afd6069419415ef612c2faf",
+    "backend/bundle_agent.py": "77c9b077a20da04d1d580c63797656321e09629c8659e39959e33241e031087d",
+    "backend/bundle_language.py": "5eb9d1381325676909ef70d9d916944031300132ef41957e801565b6bb42918f",
+    "backend/clarification.py": "435c0e7587facd9bda15b5fd3f3afc8b996370524295f0cb342913f5b0ed8635",
+    "backend/config.py": "23566e36d5b7c0ff64ecc3c17441cbe75752e20f27dd80490708de40263ba519",
+    "backend/constraints.py": "66e43d3a9a86ec749384203275863b66a452e11cdb03364d55bfa5519f97dabc",
+    "backend/context_policy.py": "634af4fcb5401509df070e6c3edb00dadfdca82372d268bd94d429534cd71afa",
+    "backend/decisions.py": "b07fc096c42d6621b852739306b9a6d9d5d1ce1ca49a6e4e5c842d22b7812c43",
+    "backend/dialogue.py": "39a88e052c868e98a5a4e3ae0bfc98ad0ea68e8cb7e836db2a96afa41e7d82cd",
+    "backend/embeddings.py": "29861dbcf27644a24209ee15e8384463f4b32a051ef1fe8d4516b9eaf68b2cce",
+    "backend/feedback.py": "7d1043fd6bb1e65ae9a9d8bf617d8c38963efd4fabd8a8fb33800854596d4170",
+    "backend/http_service.py": "ee792968e3e2923d57b7f8efef71a8a97ee89805eb8e3b3b9742b9e8f552a1d8",
+    "backend/ltr.py": "a9f0bb8c215418d9e0400b1628bce92ebde0d9146bf4dd0879f8f0a95ef0fadf",
+    "backend/ltr_features.py": "f92be7746274877e7c827bf0772833bdeae1d47de4fc349166036f5230102b32",
+    "backend/main.py": "d7870e34744bdb15eaaf36196402b1fecd4e7188e1c03023e3bfbded750e186d",
+    "backend/memory.py": "f3c03731a202f553b78fd437294676c4cd0cc45bd6330ea87ee8c4c4674447da",
+    "backend/metrics.py": "86b5b51f92e9784553fffe07bd1ad1d12f68eec23b2dcf4a6df30c3d1db295d0",
+    "backend/personalization.py": "4aeb5e7aae549672dc193a2e30f6ee09ecf2d19fd708d513d6b356b8fdb0b5f0",
+    "backend/plan_execution.py": "74699a6abe4d7179bb81ed07973721a90b9e7e6b4787d530eb77ee571db68f0e",
+    "backend/planning.py": "36de3cdfbf90ab4bc1b7515d87b44672f8568f3809deb7a2d21ea37e70900539",
+    "backend/policy.py": "8b8613b922f79937e139a930453b1c3cbd220f540accf805825c617ed0775d5a",
+    "backend/prepare_kaggle_catalog.py": "c22e0cccbcf3bf7825cc1f186d45036cff2754b2c9a4dd84b9381414101cc6bd",
+    "backend/prices.py": "9594425e959679c8440aac22c91822eb6492962498ec98f23b0565c18806db04",
+    "backend/qwen.py": "b74ba2011e1add4e0ebf736173111a62d155164e3153e5797118ec46a5f41805",
+    "backend/qwen_policy.py": "648af4105d436f0c01e681cf32963c8f6270e9b527ccfc146cb853f5907ef7a0",
+    "backend/reranking.py": "1651afb3fa7ed77ca923e5df21521957df7a3747633ae4c1883cea8ebb49e982",
+    "backend/retrieval.py": "1feb209de5d7cb8d5bebd320cbf62a12c1d5ce5de7bb4a6637061a054c0c57d8",
+    "backend/shared_session.py": "072c7e416f3a38bf5b74a4675ad980c47184ad5ce938cef6d9706e9560c909b2",
+    "backend/shopping_language.py": "d162711d1dedd9e606d01e9da35ee17e1d76c25f948d9ce3f432db8b235d9af7",
+    "backend/shopping_responses.py": "90a05d9a1cf536507c4296ce09845245879a1608c1dbeab82f67c486196c16e2",
+    "backend/taste.py": "17dcd3426892116b8d6bfe11a1b8d95b88c434615062faddac565f7e849aff96",
+    "backend/vector_cache.py": "7d3fc6a7ea352d5c1e2200da969914b88faa85abc0912e6f31f718b18a7595f8",
+    "backend/visual_category.py": "86ff385b62657c64d0ef45d6b617ab4260ed3e9a92caac9401e89311a7068cc5",
+    "eval/generalization.py": "0183f429c3ca9645dfc75cc0cac03d4b9aa377f88a6c2ca1dd6165e77323084d",
+    "eval/planner_benchmark.py": "88a9a313b79a7345e408325ae7d5fde056a6494e939ac888240594e907058f40",
+    "eval/planner_models.py": "fcff9aca67925e9d960483c6ea5ec59a48729d5a33b90d38923ece14e9699450",
+    "eval/policy_catalog.tsv": "7ef0e7a41d358c16ef379759b6dfa6f071a244ee81e72a9d8b80d374e402901e",
+    "eval/policy_examples.py": "10a7000b0f16c323812ece94e24d3d61026a7fd89d20a534fd52662fe9a0484c",
+    "eval/price_limits.py": "9167b6a75831d6898919fd7993af21c71e5e72146fcedfe7de2bba7d44891892",
+    "eval/train_policy.py": "23d45722448cbd138a83b62f79c7b7cd61b23c8728c7d819ef43107117f29a28",
+    "eval/transfer_protocol.py": "145bdb62a1f34df81cc70e36eef07c40291bac14a6738695da9616bca40314b4"
+  },
+  "context_examples": 186768,
+  "context_training_sha256": "16acbfbebbf926a39f1207cf565bb8cc7f6ec316b6ef7135655ed879f90928e2",
+  "epochs": 17,
+  "seed": 2031,
+  "readout_seeds": [
+    2031,
+    2032,
+    2033
+  ],
+  "initial_sha256": "db6ba49a4b0982ffdb010d835c25084d4110708fba7ab170f2c563f68c6e7d86",
+  "initial_protocol_sha256": "c07328c46ea377033dc51a447ffd3155c6e941d2fdbe9110f1a057bca9c62f44",
+  "followup_sha256": "2d715a265b14d4c268829c157b7aec266db41d59fe120293e6d8c3d640680581",
+  "followup_protocol_sha256": "3f6367fe461f8f995dd477f444f3daccd0fe62b644a7af4427ad8942b0a2d831",
+  "planning_sha256": "16ffe28ee5187f5dbae4a80a7a13f76e70a0c89aa9c234479bd6c751c78264c9",
+  "planning_protocol_sha256": "a63e6871cecb3548d819e251e9cdf9e64f6de3c0c13737f4a3543b08b3151df8",
+  "handoff_sha256": "be7add41eba5849159ad45908108c048da1b7ca551e0aef09a0b83b42fa836f4",
+  "handoff_protocol_sha256": "43e5e51f048274cb81160ded75167d867af08decea6380e8a4e73ddb383352ee",
+  "grounding_sha256": "113e81550993e04265445a0b321e1ec5052bf0daa77189fca49ee8c784cbd3b5",
+  "grounding_protocol_sha256": "ab516208595f073737b45096d6b3d538feb5c01a87ac64b78e86a68798a19182",
+  "continuity_sha256": "58b62fc5c88ca4babc19010f88e75874b9a0f3f038d3a4bf2dd2526774253ab3",
+  "continuity_protocol_sha256": "7f5bed0c3f9a36dd1482387c6532c9d496d466365d8d447590620463f4253afb",
+  "topics_sha256": "fa294f0710d9aa321967bbe7301e5d89babeaa023aa9945aeddb4c2cfd060fb7",
+  "topics_protocol_sha256": "5e65087844aa08f58d4f29a33e349e3629ef7f9af7dd88ecdb5f4b7ed601f9e2",
+  "minimum_goals": {
+    "Category change": 57,
+    "Return to a category": 24,
+    "5+ turns": 61,
+    "7+ turns": 35,
+    "12+ turns": 13,
+    "5+ turns and category change": 36,
+    "5+ turns within one category": 25
+  },
+  "routing_pairs": 12,
+  "previous_sha256": "8934cbbb1a38dfd8b1b93e4b5cf4f8f5b411a6ed5611bc938ed042961d3775d3",
+  "context_sha256": "2d3f98c483a5c6591b7d3847c02dcb2cceb074d9da1cb26657140a47f27faea0",
+  "ranker_sha256": "aa705f2d48c02df152d1dae8b8f6c944629ccb93b70771a9b23cb7106de5d0d8",
+  "engine": "numpy",
+  "clip": "openai/clip-vit-base-patch32",
+  "study_sha256": {
+    "context_policy_report.py": "872960b2ad5c63f787c137ae03c31507c020199af42f46881ae5222466a4ea1c",
+    "context_protocol.py": "92f9a00d198f6919b0af561f1cb28373e6960803ccc137d777d0e76f026e0d2b",
+    "context_examples.py": "a9271b2652c748a72a1dace2d99ff67a4410ab71f88aea567ea11a977d596d77",
+    "context_development.json": "6f6a9e322f6b2806ec44a1111cde11711ccc1ae6416aebf28d4490a83e4dcfb5",
+    "train_context.py": "9e994be63c95cdf17379a3c6607842e4beb89f7d8d16dee2d8cbecf40743827e",
+    "context_study.py": "aabacb79b646983cd04aa5749dd732a224ae1430ecd71d166299fdd1caabda8d",
+    "context_regression.py": "ffc3a0423bc1234f9adb480fcf923074373bfcc99792a2d29bc371b4e37d9bdb",
+    "policy_regression.py": "5b68ad90cbc4f0a25ddd87703667959dd8068377e7524d18b2c0a4b161984307",
+    "transfer_report.py": "6d00421b10670a96c1d964555bf962965b6d92ca0f035eea65d566fbe17e9203",
+    "transfer_snapshot.py": "f998c484a8d5650266be9c49fb1f439a05ccd928003e712ab1730bee04a82e40",
+    "generalization_report.py": "a1ea336e69dfbd9e7b2c7dba516e1f7aa25384efc213440d8a248be23ec89f9f",
+    "results/transfer/versions/final.patch": "a2ab26d0be4d24ed2f18b99e42adcdcc5ce4455cc1521817f71d9133b1910645",
+    "followup_examples.py": "d2b645c2afb0341c0a598ca2619a0bdbca41536703c476feffbf2d22ab6d3d70",
+    "results/context/versions/context.patch": "0166c6f280df6460e1d0cbd3bc3c8b73d344aa408edd5c6b2341cd54f76a2b22",
+    "results/context/versions/context_policy.npz": "3b765b7aa49392082202596e921ae6abf7830e2c795e864c47675dd47328737d",
+    "planning_examples.py": "e5d1314890968b2eb0977401d6f7e4096382e176195f8a622900a3f88427f94e",
+    "results/followup/versions/followup.patch": "9515470aaabc1a8989d6699285fce138ce5f2c41e6e822259df43330b1bce616",
+    "results/followup/versions/context_policy.npz": "ae2d850d929ecdbbacb7a084f60979a1e05622a6317ad8b6cca491353b627a20",
+    "handoff_examples.py": "4bab24b2299bf4dfcdce651f611d3f08022fef4728b011ceed8b54c2d2d625f5",
+    "results/planning/versions/planning.patch": "d6c5f789077fc2217b34c06fd88c986b2e76304c888cc928cc110a26f7084015",
+    "results/planning/versions/context_policy.npz": "5ced1f09612c529e34433505c70a88b42d5cccd59cd7015dca4de8271bf45c1d",
+    "grounding_examples.py": "97569406069d64b676bfd61a6b1c69034a626aed76e2c08828cfd35720a219a4",
+    "results/handoff/versions/handoff.patch": "e8520b33db63619ef7c8d1c0550685e22e5884572b7bf145ab47f76f02dc37aa",
+    "results/handoff/versions/context_policy.npz": "e05814b0e547d23d10a278c042188e2797096d71907ac643b6a1e54a1b9bbec2",
+    "continuity_examples.py": "4ccb5884a4b3ded6c03764f93f80fc3e2fb952e5f26f41697b8f6c97ccf4398b",
+    "results/grounding/versions/grounding.patch": "7535aaeb3355bddf5cf90ff86724243baea69cf3e12383f5dc05a878d0b95093",
+    "results/grounding/versions/context_policy.npz": "132d108ddd32ca54fcb96561ef683af23d64f0b677f552afd5ac0724cc9c8909",
+    "topics_examples.py": "285093823e562d9ee0367bc00ebba6760f443aaba083e71fd0db4e60894a2a66",
+    "results/continuity/versions/continuity.patch": "4a2a70dcbd988baac31bb4af2ab8e12c41cefc45803eec8a9b0aee84e08ca09c",
+    "results/continuity/versions/context_policy.npz": "4ca87b7303924638413ae5c159d639254d76af85fed7f612a410f10231f8e035",
+    "retention_examples.py": "2ec858d88c73de31801fa853509bb599f978718906a59ab531d51bc150aecec7",
+    "results/topics/versions/topics.patch": "01f0aa334a4e1125eecb98bec4a363cb811fc2874ff7641a4c1237d4e576f917",
+    "results/topics/versions/context_policy.npz": "62eb1a64bbb42e5b6793b65d58b4e77531acfb568efc467ac13301c9e77d734a",
+    "context_tokens.py": "8812980f6a231881608fa7c315332f3623405e37cadaaa4fd31abfbf00f101d3",
+    "planning_ablation.py": "0274aff5fca71841d8cda97a4e69962f9ad5e2471367f9f064d078adf559fc10",
+    "planning_combinations.py": "8b2381481777f3e2e38040a8af6d2ef5fae48c434fd9963674cecdfdeabd85d5",
+    "policy_ablation.py": "dfbbeafa9c7269ca64f783350a35bd980b038b5e0ae0a234253a225a588a344d",
+    "topics_development.json": "2e455b56214efd268869f100a7c09a21b03668c984aca6e705758645df16941b",
+    "topic_routing.py": "3725d4626add6b5185402013d90b5e93dae7a6d4fe639cad2d2dbb96aa852fb8",
+    "topics_routing.jsonl": "89d03c07c925ed2b39a27c47f4b9aa79999d3ca1697fa0eb9352efaaeb31a384",
+    "service.py": "87a8aa89c55f5a1aa108eca4974fd075143af42ff646053161207ef8795e94bc"
+  },
+  "earlier_sha256": {
+    "transfer_tasks.jsonl": "b59fcf65eed9d699ce222ad8359772ce70a0459f52954c385e45cd708113bfd1",
+    "transfer_audit_tasks.jsonl": "8b22db58159c1882aa791542860ab97863100ea631bf2dc50cdc0db10897c6e4",
+    "transfer_release_tasks.jsonl": "6e4cdaf291e8276614821ccce277a050804c86816d9a7cd3e3bf5de209a85228",
+    "transfer_confirm_tasks.jsonl": "73539512fff619a237c7b71fcb1b5f1ba240d1be180f40a17d80b8329699ff4b",
+    "transfer_guard_tasks.jsonl": "ec519a45a5fd6126c44168a489c1eaff1bee02f3e4bc4557eb1abaa023c1351b",
+    "transfer_final_tasks.jsonl": "83d8634d9f18ef541e6039c942c35128c0fb0aee8c57d14b9349594799732bf2"
+  },
+  "planned_families": {
+    "priority": 8,
+    "dialogue": 8,
+    "reference": 8,
+    "compound": 8,
+    "revision": 8,
+    "limits": 8,
+    "recovery": 8,
+    "indirect": 8,
+    "contrast": 24,
+    "chain": 16
+  },
+  "pair_selection": {
+    "reserved": [
+      [
+        "boxers",
+        "tshirts"
+      ],
+      [
+        "churidar",
+        "salwar"
+      ],
+      [
+        "dupatta",
+        "lounge_shorts"
+      ],
+      [
+        "dupatta",
+        "ring"
+      ],
+      [
+        "dupatta",
+        "track_pants"
+      ],
+      [
+        "handbags",
+        "mufflers"
+      ],
+      [
+        "heels",
+        "sarees"
+      ],
+      [
+        "innerwear_vests",
+        "salwar"
+      ],
+      [
+        "jeans",
+        "night_suits"
+      ],
+      [
+        "jewellery_set",
+        "sports_shoes"
+      ],
+      [
+        "jewellery_set",
+        "tunics"
+      ],
+      [
+        "kurtas",
+        "nightdress"
+      ],
+      [
+        "laptop_bag",
+        "nightdress"
+      ],
+      [
+        "mufflers",
+        "track_pants"
+      ],
+      [
+        "night_suits",
+        "stockings"
+      ],
+      [
+        "ring",
+        "shoe_accessories"
+      ],
+      [
+        "sunglasses",
+        "trunk"
+      ]
+    ],
+    "analysis": "57f6c57271eed01fe5ceccf05341f8cb3c37fd3cd06517219478d971ee17151b",
+    "coverage": "e273c8d2573be1f62f3cfa8ee6de70317cb66e11334ba016a02965eea46b4c55"
+  },
+  "frozen_utc": "2026-12-16T23:55:18.695033+00:00",
+  "topic_goals": {
+    "5+ turns": 76,
+    "7+ turns": 49,
+    "12+ turns": 19,
+    "5+ turns within one category": 28,
+    "Category change": 63,
+    "Return to a category": 32,
+    "5+ turns and category change": 48
+  },
+  "routing_sha256": "333333f4e74affe74e5421bac76358e52ccda3b6ea16f168d75c43791f353ca4",
+  "routing_messages": 132,
+  "goals": 104,
+  "episodes": 416,
+  "contrasts": 12,
+  "distinct_messages": 1402,
+  "planned_turns": 2828,
+  "photo_sha256": {
+    "9357": "440787dcfe33aa6a91f5e45ca89ec1078ecb3b8faff839daf544a222b5acefc3",
+    "42636": "226f1edb1e218f5590c1a81bef887376ddbf4ee5f02fc88fd652dc8a19eb1d0e",
+    "18773": "7d7a45600d5627cc8d2c9198a4690c828f09e637486d2b17874265ba58ba0b39",
+    "11370": "4d9801bb92f33c1cf6a91ed0f4e8760fc43ed74509603a6a2e750db74d65459d",
+    "8090": "aac0bd6442fac9f873833c69eefdce8cacd80844c8f04ea3ba64cb66f2624d2a"
+  },
+  "task_sha256": "0abe65887368974d9eb73c0cdbcff681165bcacb1eb31c880f83d6b2a559932b",
+  "prior_templates": 158331,
+  "tasks_frozen_utc": "2026-12-17T00:13:50.013104+00:00"
+}

@@ -1,0 +1,60 @@
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -13 +13 @@
+-from .prices import supports_operator, unresolved_exclusion, unsupported_amount
++from .prices import supports_operator, unsupported_amount
+@@ -50,6 +49,0 @@
+-    # Never apply a negation twice. A rejected brand or product type does
+-    # not authorize the policy to invert a positive color as well.
+-    assigned = changes.excluded_colors or changes.excluded_brands or changes.excluded_subcategories
+-    priced = changes.min_price is not None or changes.max_price is not None
+-    if priced and not assigned and unresolved_exclusion(req.raw):
+-        return replace(req, invalid_budget=True)
+@@ -83 +77 @@
+-    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not assigned:
++    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not changes.excluded_colors:
+@@ -106,14 +99,0 @@
+-    if (
+-        fresh
+-        and state.search
+-        and (state.filters.max_price is not None or state.filters.min_price is not None)
+-        and "budget" not in req.carry | req.clear
+-        and req.changes.min_price is None
+-        and req.changes.max_price is None
+-        and re.search(
+-            r"\b(?:price|pricing|budget|cost|spending)\b|价格|价位|价钱|预算|花费", req.raw, re.IGNORECASE
+-        )
+-    ):
+-        # A price reference without a new value, explicit release or transfer
+-        # is insufficient evidence for dropping an active bound on a new topic.
+-        return ask("budget")
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -154,24 +153,0 @@
+-def unresolved_exclusion(raw: str) -> bool:
+-    """A comma may separate an exclusion from its numeric description."""
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        if _BOUND.search(sentence) and re.search(_EXCLUDE, sentence):
+-            return True
+-    return False
+-
+-
+-def _ambiguous_polarity(raw: str) -> bool:
+-    """A numeric match is insufficient if its clause still contains an unresolved negation."""
+-    # Recognized comparisons consume their own negation. Check what remains
+-    # before Chinese tokenization drops connecting words. Preserve decimals.
+-    for clause in re.split(r"[!?,;，。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        bounds = list(_BOUND.finditer(clause))
+-        if not bounds:
+-            continue
+-        before, after = clause[: bounds[-1].start()], clause[bounds[0].end() :]
+-        if re.search(_EXCLUDE, before) or re.search(r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿", before):
+-            return True
+-        if re.search(r"不|勿|排除|剔除|\b(?:is|are) (?:not|never)\b", after):
+-            return True
+-    return False
+-
+-
+@@ -179,2 +154,0 @@
+-    if _BOUND.search(text) and _ambiguous_polarity(raw):
+-        return True

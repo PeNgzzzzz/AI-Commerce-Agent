@@ -1,0 +1,8 @@
+{
+  "description": "Compare the service that predates category memory on all 36 scripts using the unchanged scorer. Report separately from the five preregistered configurations.",
+  "frozen": "2026-12-18T08:04:09.426832+00:00",
+  "supplement": "2026-12-18T08:12:35.456471+00:00",
+  "protocol_sha256": "7f5bed0c3f9a36dd1482387c6532c9d496d466365d8d447590620463f4253afb",
+  "planner_sha256": "67bcba1de1ae5282bb5c5380e729294ae4af3e5f487a01ef60f932bd04a4c27b",
+  "inspection_sha256": "c1bd7c576f5dce713254e18e2b3fd396a2ddf6666a2d8bad27ddbc851ada16d7"
+}

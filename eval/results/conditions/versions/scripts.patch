@@ -1,0 +1,31 @@
+--- a/scripts/check_condition_decisions.py
++++ b/scripts/check_condition_decisions.py
+@@ -3,0 +4 @@
++from contextlib import nullcontext
+@@ -4,0 +6 @@
++from unittest.mock import patch
+@@ -6,0 +9,16 @@
++from scripts.check_pointer_decisions import evaluate
++
++ARMS = ("repeat", conditions.CONTROL, "hide-topics", "hide-message", "rules")
++NOTE = (
++    "Old-weights disables price-source, stock, page and choice-history predictions. "
++    "The other classifiers and the executor stay fixed. "
++    "The protocol checks that all earlier weights match the archived checkpoint."
++)
++
++
++def intervene(context, arm):
++    if not context.conditions or not context.timing:
++        raise ValueError("Expected condition and timing classifiers")
++    if arm == conditions.CONTROL:
++        return patch.multiple(context, conditions=[], timing=[])
++    return nullcontext()
+@@ -15,6 +33 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(conditions.ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(conditions.LATEST, "scripts.check_condition_decisions", *action)
++    evaluate(args, parser, conditions, ARMS, intervene, NOTE)

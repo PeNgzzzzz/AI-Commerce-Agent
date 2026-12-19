@@ -1,0 +1,645 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -42,8 +42 @@
+-from .plan_execution import (
+-    bind_filters,
+-    defer_inspection,
+-    inspect_action,
+-    needs_budget,
+-    resume_inspection,
+-    search_action,
+-)
++from .plan_execution import bind_filters, inspect_action, needs_budget, search_action
+@@ -242 +234,0 @@
+-        self.resumed: Plan | None = None
+@@ -399,2 +391 @@
+-            follow = self.resumed or self.proposal
+-            if follow is None or follow.route == "current":
++            if self.proposal is None or self.proposal.route == "current":
+@@ -409,2 +399,0 @@
+-                if control.name == "accept_relaxation" and self.state.continuation:
+-                    self.resumed = resume_inspection(self.state.continuation)
+@@ -424,4 +412,0 @@
+-            if self.proposal.goal == "resume":
+-                if not self.state.continuation:
+-                    return Action("ask_clarification", {"field": "product"})
+-                self.resumed = resume_inspection(self.state.continuation)
+@@ -430,2 +415 @@
+-            follow = self.proposal
+-        action, self.request = inspect_action(follow, self.request, self.state)
++        action, self.request = inspect_action(self.proposal, self.request, self.state)
+@@ -531,3 +514,0 @@
+-                "winner": state.winner,
+-                "last_priority": state.last_priority,
+-                "waiting": state.continuation.goal if state.continuation else None,
+@@ -564,2 +544,0 @@
+-                winner=None,
+-                last_priority=None,
+@@ -575,6 +553,0 @@
+-        waiting = None
+-        if field in {"budget", "product"} or field.startswith("relax_"):
+-            if self.state.pending == field:
+-                waiting = self.state.continuation
+-            if self.proposal and not (self.proposal.route == "new" and self.initial.search):
+-                waiting = defer_inspection(self.resumed or self.proposal, self.request) or waiting
+@@ -582,4 +555 @@
+-            self.state,
+-            pending=field,
+-            pending_choice=self.request.choice if field == "compare" else None,
+-            continuation=waiting,
++            self.state, pending=field, pending_choice=self.request.choice if field == "compare" else None
+@@ -600,16 +569,0 @@
+-            plan = self.resumed or self.proposal
+-            review = plan.review if plan else "none"
+-            answer = []
+-            products = self.state.visible if self.steps else ()
+-            if review in {"compare", "both"}:
+-                group = [p for _, p in options]
+-                self.steps.append(
+-                    {
+-                        "name": "compare_products",
+-                        "status": "ok",
+-                        "positions": list(positions),
+-                        "count": len(group),
+-                    }
+-                )
+-                answer.append(replies.compare(self.request, list(positions), group))
+-                products = products or group
+@@ -619,9 +573,2 @@
+-            self.state = replace(
+-                self.state,
+-                focus=winner,
+-                winner=winner,
+-                last_priority=priority,
+-                pending=None,
+-                continuation=None,
+-                compared=tuple(positions),
+-            )
++            products = self.state.visible if self.steps else [product]
++            self.state = replace(self.state, focus=winner, pending=None, compared=tuple(positions))
+@@ -637,7 +584,2 @@
+-            answer.append(replies.choice(self.request, best, priority, positions))
+-            if review in {"details", "both"}:
+-                self.steps.append(
+-                    {"name": "get_product_details", "status": "ok", "positions": [winner], "count": 1}
+-                )
+-                answer.append(replies.describe(self.request, winner, product))
+-            return self.reply("decision", " ".join(answer), products or [product], selected=[winner])
++            answer = replies.choice(self.request, best, priority, positions)
++            return self.reply("decision", answer, products, selected=[winner])
+@@ -656 +597,0 @@
+-            continuation=None,
+@@ -747 +688 @@
+-                self.state = replace(self.state, pending=None, continuation=None)
++                self.state = replace(self.state, pending=None)
+@@ -872,3 +812,0 @@
+-                    winner=None,
+-                    last_priority=None,
+-                    continuation=None,
+@@ -907 +845 @@
+-        self.state = replace(self.state, pair=(), pending=None, bundle=None, continuation=None)
++        self.state = replace(self.state, pair=(), pending=None, bundle=None)
+@@ -944,2 +881,0 @@
+-                winner=None,
+-                last_priority=None,
+@@ -978,9 +913,0 @@
+-        fresh = (
+-            action.name in {"search_products", "search_image", "search_multimodal"}
+-            or not state.search
+-            or (
+-                search.filters.subcategories
+-                and state.filters.subcategories
+-                and search.filters.subcategories.isdisjoint(state.filters.subcategories)
+-            )
+-        )
+@@ -1079,3 +1005,0 @@
+-            winner=None,
+-            last_priority=None if fresh else state.last_priority,
+-            continuation=None,
+@@ -1093,5 +1017 @@
+-                self.state = replace(
+-                    self.state,
+-                    pending=f"relax_{slot}",
+-                    continuation=defer_inspection(self.resumed or self.proposal, req),
+-                )
++                self.state = replace(self.state, pending=f"relax_{slot}")
+--- a/backend/bundle_agent.py
++++ b/backend/bundle_agent.py
+@@ -283,3 +282,0 @@
+-        winner=None,
+-        last_priority=None,
+-        continuation=None,
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -52,6 +51,0 @@
+-    "neckties": "ties",
+-    "capri pants": "capris",
+-    "capri": "capris",
+-    "high heels": "heels",
+-    "mobile pouches": "mobile_pouch",
+-    "necklaces": "necklace_and_chains",
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -69,10 +68,0 @@
+-class Continuation:
+-    """A requested inspection awaiting a valid search. No prior product IDs or raw messages."""
+-
+-    goal: Literal["details", "compare", "price", "rating", "unsure"]
+-    scope: Literal["page", "first_two", "last_two", "outer", "first", "last", "middle", "positions"]
+-    positions: tuple[int, ...] = ()
+-    review: Literal["none", "compare", "details", "both"] = "none"
+-
+-
+-@dataclass(frozen=True)
+@@ -88,3 +77,0 @@
+-    winner: int | None = None
+-    last_priority: Literal["price", "rating"] | None = None
+-    continuation: Continuation | None = None
+@@ -149,20 +136 @@
+-        positions = (
+-            *state.compared,
+-            *state.pair,
+-            *(i for i in (state.focus, state.winner) if i is not None),
+-        )
+-        if state.winner is not None and not state.last_priority:
+-            raise ValueError("Missing prior choice criterion")
+-        if state.continuation:
+-            continuation = state.continuation
+-            refs = continuation.positions
+-            if (
+-                bool(refs) != (continuation.scope == "positions")
+-                or len(refs) > 3
+-                or len(set(refs)) != len(refs)
+-                or any(i < 1 or i > 3 for i in refs)
+-                or (continuation.review != "none" and continuation.goal not in {"price", "rating"})
+-                or state.pending
+-                not in {"budget", "product", "relax_budget", "relax_brand", "relax_color", "relax_stock"}
+-            ):
+-                raise ValueError("Invalid pending inspection")
++        positions = (*state.compared, *state.pair, *((state.focus,) if state.focus is not None else ()))
+@@ -218,4 +185,0 @@
+-        continuation=state.continuation
+-        if state.pending
+-        in {"budget", "product", "relax_budget", "relax_brand", "relax_color", "relax_stock"}
+-        else None,
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -10 +10 @@
+-from .dialogue import Continuation, Conversation, merge_filters
++from .dialogue import Conversation
+@@ -98,7 +97,0 @@
+-        # An unordered disjunction does not authorize dropping either value.
+-        if re.search(r"\bor\b|或", req.raw, re.IGNORECASE) and not re.search(
+-            r"\b(?:if|first|otherwise|else|failing|instead|prefer|backup|fallback)\b|先|优先|没有|找不到|备选|否则",
+-            req.raw,
+-            re.IGNORECASE,
+-        ):
+-            return req
+@@ -119,14 +112 @@
+-    if (
+-        plan.treatment == "exclude_color"
+-        and len(changes.colors) == 1
+-        and not assigned
+-        and not (
+-            priced
+-            and re.search(
+-                r"(?:排除|去掉|剔除|不要)(?:单价|售价|价格)?(?:高于|超过|低于|少于)|"
+-                r"\b(?:exclude|avoid|excluding|skip) (?:prices? )?(?:above|below|over|under)\b",
+-                req.raw,
+-                re.IGNORECASE,
+-            )
+-        )
+-    ):
++    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not assigned:
+@@ -142,2 +122,2 @@
+-    if state.search and changes.subcategories:
+-        if plan.treatment == "carry_budget" and not req.carry:
++    if not req.carry and state.search and changes.subcategories:
++        if plan.treatment == "carry_budget":
+@@ -145,3 +125 @@
+-        if plan.treatment == "carry_filters" and not (
+-            req.carry and re.search(r"\b(?:only|just|solely|alone)\b|仅|只", req.raw, re.IGNORECASE)
+-        ):
++        if plan.treatment == "carry_filters":
+@@ -155,2 +132,0 @@
+-    if plan.route == "next":
+-        return page_action(req, state)
+@@ -200,54 +175,0 @@
+-def page_action(req: Request, state: Conversation) -> Action:
+-    """Repeating a filter is compatible with paging, changing even one is not."""
+-    if not state.search or req.clear or merge_filters(state.filters, req.changes, set()) != state.filters:
+-        return ask("product")
+-    return Action.checked("show_more")
+-
+-
+-def defer_inspection(plan: Plan | None, req: Request) -> Continuation | None:
+-    """Store only a bounded inspection with positions relative to the future results."""
+-    if (
+-        not plan
+-        or plan.route not in {"new", "edit"}
+-        or plan.goal not in {"compare", "price", "rating", "details", "unsure"}
+-    ):
+-        return None
+-    scope = "page" if plan.scope == "previous" else plan.scope
+-    # A short previous page cannot tell us the index of "last" on a future
+-    # page. Check the proposed expression without using any previous cards.
+-    literal = positions(req.text, 3)
+-    group = bind_positions(scope, req.raw, None, literal, plan.positions)
+-    if not group:
+-        return None
+-    if literal and scope != "except":
+-        shorter = positions(req.text, 2)
+-        if shorter == literal:
+-            scope = "positions"
+-        else:
+-            relative = {
+-                ((3,), (2,)): "last",
+-                ((2,), (0,)): "middle",
+-                ((2, 3), (1, 2)): "last_two",
+-                ((1, 3), (1, 2)): "outer",
+-            }
+-            scope = relative.get((tuple(literal), tuple(shorter)))
+-    if scope not in {"first", "last", "middle", "first_two", "last_two", "outer", "page", "positions"}:
+-        return None
+-    refs = tuple(group) if scope == "positions" else ()
+-    return Continuation(plan.goal, scope, refs, plan.review)
+-
+-
+-def resume_inspection(waiting: Continuation) -> Plan:
+-    return Plan(
+-        route="edit",
+-        goal=waiting.goal,
+-        scope=waiting.scope,
+-        positions=list(waiting.positions),
+-        article="",
+-        bound="none",
+-        treatment="literal",
+-        ask_if_empty=[],
+-        review=waiting.review,
+-    )
+-
+-
+@@ -265 +187 @@
+-    scope: str, raw: str, state: Conversation | None, literal: list[int], explicit: list[int]
++    scope: str, raw: str, state: Conversation, literal: list[int], explicit: list[int]
+@@ -267,2 +189 @@
+-    """A missing state checks feasibility on a future three-card page, never an old page."""
+-    count = len(state.visible) if state is not None else 3
++    count = len(state.visible)
+@@ -270,12 +191 @@
+-    compared = list(state.compared) if state else []
+-    focus = state.focus if state else None
+-    winner = state.winner if state else None
+-    if scope in {"except", "with_focus", "before_focus"}:
+-        if len(literal) != 1 or literal[0] not in page:
+-            return []
+-        if scope == "except":
+-            return [i for i in page if i != literal[0]]
+-        if not focus or focus == literal[0]:
+-            return []
+-        return [focus, literal[0]] if scope == "with_focus" else [literal[0], focus]
+-    anchor = winner if winner in compared else focus
++    compared = list(state.compared)
+@@ -294,4 +204 @@
+-        "focus": [focus] if focus else [],
+-        "winner": [winner] if winner else [],
+-        "remaining": [i for i in page if i != winner] if winner else [],
+-        "other": [i for i in compared if i != anchor] if len(compared) == 2 and anchor in compared else [],
++        "focus": [state.focus] if state.focus else [],
+@@ -305,9 +211,0 @@
+-    # An explicitly added item may complete the previous pair to the entire page.
+-    if (
+-        scope == "page"
+-        and len(literal) == 1
+-        and literal[0] in page
+-        and set(compared + literal) == set(page)
+-        and literal[0] not in compared
+-    ):
+-        return group
+@@ -318 +216 @@
+-            scope not in {"former", "latter"}
++            scope not in {"former", "latter", "page"}
+@@ -348 +246,3 @@
+-        return page_action(req, state), req
++        if req.changes != Constraints() or req.clear:
++            return ask("product"), req
++        return (Action.checked("show_more") if state.search else ask("product")), req
+@@ -375,3 +275 @@
+-    if not group or (
+-        len(group) == 1 and (plan.scope not in {"page", "previous"} or plan.review in {"compare", "both"})
+-    ):
++    if not group or (len(group) == 1 and plan.scope not in {"page", "previous"}):
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -17 +17 @@
+-    """A retrieval followed by an inspection or an ordered comparison, choice and explanation."""
++    """A bounded plan can retrieve once and inspect the resulting page once."""
+@@ -20 +20 @@
+-    route: Literal["new", "edit", "current", "next"]
++    route: Literal["new", "edit", "current"]
+@@ -33 +32,0 @@
+-        "resume",
+@@ -55,6 +53,0 @@
+-        "with_focus",
+-        "before_focus",
+-        "except",
+-        "remaining",
+-        "winner",
+-        "other",
+@@ -77 +69,0 @@
+-    review: Literal["none", "compare", "details", "both"] = "none"
+@@ -85,8 +76,0 @@
+-        if self.review != "none" and self.goal not in {"price", "rating", "repeat"}:
+-            raise ValueError("Extra comparison or winner details require a choice")
+-        if self.goal == "resume" and self.route != "edit":
+-            raise ValueError("Only resume on a repaired search")
+-        if self.route == "next" and (self.article or self.treatment != "literal"):
+-            raise ValueError("Paging requires an unchanged search")
+-        if self.route != "current" and self.scope in PRIOR_SCOPES:
+-            raise ValueError("Cannot apply an older page position to a new result")
+@@ -113,4 +97 @@
+-        data = self.model_dump(include={"route", "goal", "scope", "treatment", "ask_if_empty"})
+-        if self.review != "none":
+-            data["review"] = self.review
+-        return data
++        return self.model_dump(include={"route", "goal", "scope", "treatment", "ask_if_empty"})
+@@ -120 +101 @@
+-NO_SCOPE = {"list", "product", "help", "more", "photo", "decline", "confirm", "resume"}
++NO_SCOPE = {"list", "product", "help", "more", "photo", "decline", "confirm"}
+@@ -122,15 +103,2 @@
+-PRIOR_SCOPES = {"focus", "winner", "former", "latter", "other", "with_focus", "before_focus", "remaining"}
+-SINGLE_SCOPES = {"mentioned", "first", "last", "middle", "focus", "former", "latter", "winner", "other"}
+-GROUP_SCOPES = {
+-    "mentioned",
+-    "page",
+-    "previous",
+-    "pair",
+-    "outer",
+-    "first_two",
+-    "last_two",
+-    "with_focus",
+-    "before_focus",
+-    "except",
+-    "remaining",
+-}
++SINGLE_SCOPES = {"mentioned", "first", "last", "middle", "focus", "former", "latter"}
++GROUP_SCOPES = {"mentioned", "page", "previous", "pair", "outer", "first_two", "last_two"}
+@@ -171,2 +138,0 @@
+-    schema["properties"]["review"].pop("default")
+-    schema["required"] = list(schema["properties"])
+@@ -189,8 +154,0 @@
+-                "Use next to page forward and then operate on that NEW page. Goal resume with edit and scope none "
+-                "completes a waiting inspection after the shopper supplies its missing search constraint. "
+-                "For price or rating use review compare for an explicit comparison before choosing, "
+-                "details to inspect the chosen item afterwards, both for both operations, otherwise none. "
+-                "Use the last priority when the shopper asks to repeat that criterion. "
+-                "Scope winner means the last recommendation even when focus has changed, other means the "
+-                "other of the compared pair, remaining excludes the winner, except excludes one named position, "
+-                "with_focus adds the named position after the focused item, before_focus puts it first. "
+@@ -221,10 +179 @@
+-                {
+-                    "state": {
+-                        **observation(state),
+-                        "winner": state.winner,
+-                        "last_priority": state.last_priority,
+-                        "waiting": state.continuation.goal if state.continuation else None,
+-                    },
+-                    "photo": bool(state.search and state.search.image_embedding is not None),
+-                    "request": text,
+-                },
++                {"state": observation(state), "photo": scene(state) == "photo", "request": text},
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -21,2 +21,2 @@
+-    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花|就?给到|调到|调成|降到|改到|改为|改成|设为)?"
+-    r"|预算(?:放宽到|提高到|降到|调整为|改为|改到|改成|是|为)?"
++    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花)?"
++    r"|预算(?:放宽到|提高到|降到|改为|改成|是|为)?"
+@@ -45 +45 @@
+-    r"products?|ones?|options?|pairs?|that|which|are|is|priced|cost(?:s|ing)?|selling for)\s+)*"
++    r"products?|ones?|options?|that|which|are|is|priced|cost(?:s|ing)?|selling for)\s+)*"
+@@ -127,26 +126,0 @@
+-    # Suffix operators are common when modifying a prior budget. Require
+-    # an explicit currency for postfix English to avoid consuming positions.
+-    text = re.sub(r"\$\s*(\d+(?:\.\d+)?)\s+(at most|at least)\b(?!\s*\$?\d)", r" \2 \1 ", text)
+-    text = re.sub(r"\$\s*(\d+(?:\.\d+)?)\s+tops\b", r" at most \1 ", text)
+-    text = re.sub(r"(?:^|(?<=[，。！]))要不(?=最多|至少|最高|最低|上限|预算)", " ", text)
+-    text = re.sub(
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?以下(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
+-        r" under \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?以上(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
+-        r" over \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(above|over|below|under)\s*\$\s*(\d+(?:\.\d+)?),? excluding \$\2(?: itself)?(?![\d.])",
+-        r"\1 \2",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(?:(?:exactly|precisely)\s*\$\s*|(?:正好|恰好|刚好)(?=\d+(?:\.\d+)?(?:美元|美金)))"
+-        r"(\d+(?:\.\d+)?)(?!\d)",
+-        r" at least \1 at most \1 ",
+-        text,
+-    )
+@@ -179 +153 @@
+-    text = re.sub(r"低于|小于|少于|(?:不足|不到)(?=\s*\$?\d)", " under ", text)
++    text = re.sub(r"低于|小于|少于|不到(?=\s*\$?\d)", " under ", text)
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -1 +1 @@
+-"""One frozen Qwen3 pass with session-conditioned and catalog-specific prediction heads."""
++"""A single frozen Qwen3 pass with supervised, parallel output heads for a shopping plan."""
+@@ -5 +4,0 @@
+-import hashlib
+@@ -77 +75,0 @@
+-    from .dialogue import merge_filters
+@@ -83 +80,0 @@
+-        PRIOR_SCOPES,
+@@ -88,2 +85 @@
+-    from .retrieval import get_lexical_index
+-    from .shopping_language import Request, positions
++    from .shopping_language import normalize, positions
+@@ -95,16 +91 @@
+-    # A page inspection cannot persist a change to the search constraints. An
+-    # explicit position may still be inspected on the displayed page, subject
+-    # to the product-level constraint check in the executor.
+-    req = Request.parse(
+-        text,
+-        get_lexical_index().vocabulary,
+-        len(state.visible),
+-        state.pending,
+-        state.compared,
+-        interpret=False,
+-    )
+-    editing = (
+-        state.search
+-        and not req.refs
+-        and merge_filters(state.filters, req.changes, req.clear) != state.filters
+-    )
++    # A lone search cannot target an absent list. A follow-up may target the new page.
+@@ -114 +94,0 @@
+-        routes.add("next")
+@@ -121,8 +100,0 @@
+-                continue
+-            if (
+-                editing
+-                and route in {"current", "next"}
+-                and goal in {"price", "rating", "unsure", "compare"}
+-            ):
+-                continue
+-            if goal == "resume" and (not state.continuation or route != "edit"):
+@@ -139,3 +111,5 @@
+-        if route != "current":
+-            available.difference_update(PRIOR_SCOPES)
+-        if route != "current" or state.visible:
++        if route != "current" or not state.focus:
++            available.discard("focus")
++        if route != "current" or len(state.compared) != 2:
++            available.difference_update({"former", "latter"})
++        if route == "current" and state.visible:
+@@ -144,2 +118 @@
+-            page = state if route == "current" else None
+-            literal = req.refs if page else positions(req.text, 3)
++            literal = positions(normalize(text), len(state.visible), state.compared)
+@@ -147 +120 @@
+-                legal = {s for s in available if bind_positions(s, text, page, literal, [])}
++                legal = {s for s in available if bind_positions(s, text, state, literal, [])}
+@@ -151 +124 @@
+-    if route in {"current", "next"} or scores["article"][article] < 0.16:
++    if route == "current" or scores["article"][article] < 0.16:
+@@ -155 +128,5 @@
+-    if route in {"current", "next"} or (route != "new" and treatment.startswith("carry_")):
++    # The conditional strategy has two additional preconditions enforced by bind_filters
++    # (two distinct, permitted values of the same slot). It is rare in the curriculum.
++    if treatment == "literal" and scores["treatment"]["backup"] > 0.36:
++        treatment = "backup"
++    if route == "current" or (route != "new" and treatment.startswith("carry_")):
+@@ -158,6 +134,0 @@
+-    review = "none"
+-    if goal in {"price", "rating"}:
+-        # The two optional steps can occur independently on either side of a choice.
+-        review = ("none", "compare", "details", "both")[
+-            (best("comparison") == "yes") + 2 * (best("description") == "yes")
+-        ]
+@@ -172 +142,0 @@
+-        review=review,
+@@ -181,2 +150,0 @@
+-        from .context_policy import ContextReadout
+-
+@@ -184 +151,0 @@
+-        self.context = ContextReadout(hashlib.sha256(path.read_bytes()).hexdigest())
+@@ -187,3 +154,2 @@
+-    def predict(self, context, text):
+-        """All learned inputs pass this boundary. Keep physical state for validation separate."""
+-        from .retrieval import get_lexical_index
++    def decide(self, state, text):
++        from .policy import scene
+@@ -191,10 +157,2 @@
+-        hidden = encode(self.qwen, [prompt(context.mode, text)])
+-        vectors = features(hidden, self.readout.center, self.readout.scale)
+-        scores = self.readout.decode(hidden)
+-        scores.update(self.context.decode(vectors, context, text, get_lexical_index().vocabulary))
+-        return scores
+-
+-    def decide(self, state, text):
+-        from .context_policy import Context
+-
+-        return decode(self.predict(Context.observe(state), text), state, text)
++        hidden = encode(self.qwen, [prompt(scene(state), text)])
++        return decode(self.readout.decode(hidden), state, text)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -24,15 +23,0 @@
+-    "挎包": "messenger bag",
+-    "背带": "suspenders",
+-    "浴袍": "bath robe",
+-    "文胸": "bra",
+-    "吊带背心": "camisoles",
+-    "紧身裤": "leggings",
+-    "打底裤": "leggings",
+-    "睡裙": "nightdress",
+-    "长筒袜": "stockings",
+-    "运动套装": "tracksuits",
+-    "运动凉鞋": "sports sandals",
+-    "七分裤": "capris",
+-    "披肩": "stoles",
+-    "配饰礼盒": "accessory gift set",
+-    "吊坠": "pendant",
+@@ -97,6 +81,0 @@
+-    "银色": "silver",
+-    "金色": "gold",
+-    "米色": "beige",
+-    "橙色": "orange",
+-    "卡其色": "khaki",
+-    "酒红色": "maroon",
+@@ -127,7 +105,0 @@
+-    "有存货": "in stock",
+-    "有库存": "in stock",
+-    "现在能买到": "in stock",
+-    "现在就能买": "in stock",
+-    "可以直接发货": "in stock",
+-    "没现货不行": "in stock",
+-    "不含预售": "in stock",
+@@ -293,3 +265,2 @@
+-        text = re.sub("最后的?那?一?[个件款双副条顶只块种样把枚]", " last one ", text)
+-        text = re.sub("中间的?那?一?[个件款双副条顶只块种样把枚]", " middle one ", text)
+-        text = re.sub(r"(?:第)?([一二三四五六七八九十]|\d+)号(?!码)", lambda m: f" #{_number(m[1])} ", text)
++        text = re.sub("最后一?[个件款双副条顶只]", " last one ", text)
++        text = re.sub("中间(?:的|那)?一?[个件款双副条顶只]", " middle one ", text)
+@@ -303,3 +274 @@
+-        r"\b(?:in-stock|(?:what's |what is )?available (?:right )?now|currently available|available (?:items )?only|"
+-        r"(?:that |which )?are available\b(?! for)|available(?= (?:in |below |under |at |for (?:less|under)))|"
+-        r"(?:on hand|on the shelf|ready to ship|(?:can|could) ship (?:right )?now))\b",
++        r"\b(?:in-stock|(?:what's |what is )?available (?:right )?now|currently available|available (?:items )?only)\b",
+@@ -310,6 +279 @@
+-        r"\b((?:find|show(?: me)?|search for|list|only|want|looking for) )available (?=[a-z])",
+-        r"\1in stock ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:number|item|option|product|position|slot|place) (one|two|three)\b",
++        r"\b(?:number|item|option|product) (one|two|three)\b",
+@@ -332,14 +295,0 @@
+-    # Even an unsupported or unresolved amount is never an ordinal. A
+-    # later price correction may still complete the requested inspection.
+-    clean = re.sub(r"(?:[$€£¥￥]|\b(?:usd|eur|cny|gbp)\s*)\s*\d+(?:\.\d+)?", " ", clean)
+-    clean = re.sub(
+-        r"\bfirst[, ]+(?=(?:please |can you )?(?:compare|show|find|look|open|pull|check|pick|choose|search|filter|select|line up|sort)\b)",
+-        "",
+-        clean,
+-    )
+-    clean = re.sub(
+-        r"\b(?:last|first) (?=(?:time|page|round|matchup|choice|comparison|search|batch)\b)", "", clean
+-    )
+-    clean = re.sub(
+-        r"\b(?:at )?(?:positions?|slots?|places?|options|items|products|numbers) #?(\d+)\b", r"#\1", clean
+-    )
+@@ -360 +310 @@
+-        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product)\b|[.,!?]|$))\b"
++        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product)\b|$))\b"
+@@ -363,5 +313 @@
+-    if (
+-        _COMPARE.search(clean)
+-        or re.fullmatch(r"[\d #,]+(?:and [#\d ]+)?", clean)
+-        or re.search(r"#\d+\s*(?:and|or|vs|,|&|to|with)\s*\d+\b", clean)
+-    ):
++    if _COMPARE.search(clean) or re.fullmatch(r"[\d #,]+(?:and [#\d ]+)?", clean):
+@@ -497,7 +442,0 @@
+-            # Absence in a conditional clause isn't a request to exclude that
+-            # color from the first retrieval. The model still chooses the strategy.
+-            filter_text = re.sub(
+-                r"\bif (?:there (?:are|is) )?no (?=[a-z ]{1,35} (?:matches|results|options)\b)",
+-                "if unavailable ",
+-                filter_text,
+-            )
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -42,2 +41,0 @@
+-        "backend/context_policy.py",
+-        "backend/bundle_agent.py",
+@@ -55 +52,0 @@
+-        "backend/data/context_policy.npz",

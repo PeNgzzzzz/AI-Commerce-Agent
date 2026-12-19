@@ -1,0 +1,46 @@
+--- a/scripts/check_journey_decisions.py
++++ b/scripts/check_journey_decisions.py
+@@ -22 +22 @@
+-from eval.journeys import ARCHIVE, TASKS, chat, signature, time_away
++from eval.journeys import ARCHIVE, TASKS, chat, signature
+@@ -150 +150 @@
+-        (e.case["id"], i, distance, arm, e.case["turns"][i], e.rows[i])
++        (e.case["id"], i, arm, e.case["turns"][i], e.rows[i])
+@@ -152 +152,2 @@
+-        for i, distance in time_away(e.case["turns"])
++        for i, groups in changes(e.case["turns"])
++        if "Return" in groups
+@@ -155 +156 @@
+-    for (session, i, distance, arm, turn, ref), row in zip(requests, records, strict=True):
++    for (session, i, arm, turn, ref), row in zip(requests, records, strict=True):
+@@ -181,2 +181,0 @@
+-            distant=int(distance >= 10),
+-            distant_correct=int(distance >= 10 and passed),
+@@ -205 +203,0 @@
+-                        "10+ turns away",
+@@ -217 +214,0 @@
+-                            f"{c['distant_correct']}/{c['distant']}",
+@@ -234,2 +231,2 @@
+-                    "Run `make check-reference-decisions` to repeat the live experiment. "
+-                    "Use `make verify-references` to regrade the [recorded observations](decisions.jsonl.gz)."
++                    "Run `make check-renewal-decisions` to repeat the live experiment. "
++                    "Use `make verify-renewals` to regrade the [recorded observations](decisions.jsonl.gz)."
+@@ -287,3 +284 @@
+-        # The earlier measurement code has no distance buckets. Run its
+-        # original command inside the release that introduced this option.
+-        replay_module("renewals", "scripts.check_journey_decisions", "--previous")
++        replay_module("journeys", "scripts.check_journey_decisions")
+--- a/scripts/plot_renewals.py
++++ b/scripts/plot_renewals.py
+@@ -26 +26 @@
+-            ("Previous policy", runs["renewals"], BLUE),
++            ("Previous policy", runs["journeys"], BLUE),
+@@ -28,2 +28 @@
+-            ("Full update", runs["references"], GREEN),
+-            ("Without retraining", runs["decoder"], SLATE),
++            ("Full update", runs["renewals"], GREEN),
+@@ -30,0 +30 @@
++            ("Earlier page model", runs["navigation"], SLATE),
+@@ -33 +33 @@
+-        "Controls on the same scripts",
++        "Earlier versions on the same scripts",

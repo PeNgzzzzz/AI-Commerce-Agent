@@ -1,0 +1,448 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -34 +34 @@
+-from .feedback import FEEDBACK_TOOLS, feedback_action, protected_feedback
++from .feedback import FEEDBACK_TOOLS, feedback_action
+@@ -42 +41,0 @@
+-from .plan_execution import bind_filters, inspect_action, needs_budget, search_action
+@@ -57 +55,0 @@
+-    protected_action,
+@@ -61 +58,0 @@
+-from .policy import Plan, Policy, remote_plan
+@@ -90 +87 @@
+-def get_planner() -> Planner | Policy | None:
++def get_planner() -> Planner | None:
+@@ -95,4 +91,0 @@
+-        if settings.planner_routing == "model":
+-            from .qwen_policy import decide_local
+-
+-            return Policy("qwen", decide_local)
+@@ -102,8 +94,0 @@
+-
+-    if settings.planner_routing == "model":
+-
+-        def decide(state, text):
+-            articles = set(get_lexical_index().vocabulary.articles.values())
+-            return remote_plan(get_openai_client(), state, text, articles)
+-
+-        return Policy("openai", decide)
+@@ -211 +196 @@
+-def _relaxation(search: Search, plan: Plan | None = None) -> str | None:
++def _relaxation(search: Search) -> str | None:
+@@ -214 +199 @@
+-    for slot in plan.ask_if_empty if plan else ("budget", "color", "brand", "stock"):
++    for slot in ("budget", "color", "brand", "stock"):
+@@ -232,5 +216,0 @@
+-        planner = get_planner()
+-        self.policy = planner if isinstance(planner, Policy) else None
+-        self.proposal: Plan | None = None
+-        self.model = planner if isinstance(planner, Planner) else None
+-        self.planner = planner.name if planner else "local"
+@@ -241,6 +221 @@
+-            message,
+-            self.vocabulary,
+-            count,
+-            self.state.pending,
+-            self.state.compared,
+-            interpret=self.policy is None,
++            message, self.vocabulary, count, self.state.pending, self.state.compared
+@@ -249,2 +224 @@
+-            not self.policy
+-            and self.state.pending == "compare"
++            self.state.pending == "compare"
+@@ -261,0 +236,2 @@
++        self.model = get_planner()
++        self.planner = self.model.name if self.model else "local"
+@@ -351,2 +326,0 @@
+-        if self.policy:
+-            return self.model_plan(after_search=after_search)
+@@ -388,30 +361,0 @@
+-    def model_plan(self, *, after_search: bool) -> Action:
+-        """One proposal per shopper turn. Bind relative positions after retrieval, never before it."""
+-        if after_search:
+-            if self.proposal is None or self.proposal.route == "current":
+-                return Action.checked("finish")
+-        else:
+-            control = protected_action(self.request, self.state) or protected_feedback(
+-                self.request, self.state
+-            )
+-            needs_consent = control is not None and control.args.get("field", "").startswith("relax_")
+-            if control and not needs_consent:
+-                self.planner = "local"
+-                return control
+-            try:
+-                self.proposal = Plan.model_validate(self.policy.decide(self.state, self.request.raw))
+-            except (*_model_errors(), RuntimeError, ImportError) as exc:
+-                logger.warning("Shopping policy unavailable or invalid (%s)", type(exc).__name__)
+-                self.fallback = "policy"
+-                return Action("ask_clarification", {"field": "request"})
+-            self.request = bind_filters(self.proposal, self.request, self.state, self.vocabulary)
+-            if self.request.invalid_budget:
+-                self.request = replace(self.request, changes=without(self.request.changes, "budget"))
+-                return Action("ask_clarification", {"field": "budget"})
+-            if needs_consent and self.proposal.goal != "decline":
+-                return control
+-            if self.proposal.route != "current":
+-                return search_action(self.proposal, self.request, self.state, self.vocabulary)
+-        action, self.request = inspect_action(self.proposal, self.request, self.state)
+-        return action
+-
+@@ -527,2 +470,0 @@
+-        if self.proposal:
+-            result["agent"]["plan"] = self.proposal.summary()
+@@ -566 +508 @@
+-            positions = action.args.get("positions") or self.request.choice.candidates(
++            positions = self.request.choice.candidates(
+@@ -657 +599 @@
+-        if not self.policy and self.request.invalid_budget and not read_only(self.request.text):
++        if self.request.invalid_budget and not read_only(self.request.text):
+@@ -665,13 +606,0 @@
+-        if self.fallback == "policy":
+-            self.state = self.initial
+-            self.steps.append({"name": "ask_clarification", "field": "request", "status": "needs_input"})
+-            return self.reply(
+-                "clarification",
+-                say(
+-                    "I couldn't plan that request. Your list and filters are unchanged. Please try again.",
+-                    "暂时无法处理这条请求，原来的列表和筛选条件已保留，请重试。",
+-                ),
+-                commit=False,
+-            )
+-        if needs_budget(self.state, self.request, action):
+-            return self.clarify("budget")
+@@ -1015 +944 @@
+-            slot = _relaxation(search, self.proposal)
++            slot = _relaxation(search)
+@@ -1029 +958 @@
+-        if not self.policy and (req.compare or req.choice or req.details_after_search):
++        if req.compare or req.choice or req.details_after_search:
+--- a/backend/config.py
++++ b/backend/config.py
+@@ -34 +34 @@
+-    planner_routing: Literal["model", "selective", "always"] = "model"
++    planner_routing: Literal["selective", "always"] = "selective"
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -68,4 +68 @@
+-        rejected = re.match(
+-            r" (?:is|are) (?:out(?! of stock)|off limits|not an option)\b", words[match.end() :]
+-        )
+-        yield match[0], negated or bool(rejected)
++        yield match[0], negated
+@@ -81,2 +77,0 @@
+-        if not phrase.endswith("s"):
+-            names[phrase + ("es" if phrase.endswith(("ch", "sh", "x")) else "s")] = subcategory
+--- a/backend/feedback.py
++++ b/backend/feedback.py
+@@ -38,24 +37,0 @@
+-
+-
+-def protected_feedback(req: Request, state: Conversation) -> Action | None:
+-    """Only explicit controls can confirm, reject or replace a visual reference."""
+-    if not state.search or req.text.startswith("new search"):
+-        return None
+-    if state.pending in {"category", "reject"}:
+-        return feedback_action(req, state)
+-    if state.search.image_embedding is not None and _CATEGORY_ERROR.fullmatch(req.raw.strip().casefold()):
+-        return Action("ask_clarification", {"field": "category"})
+-    if (
+-        state.visible
+-        and req.changes == Constraints()
+-        and not req.text.startswith("show ")
+-        and (
+-            _REJECT.fullmatch(req.text)
+-            or re.fullmatch(r"i like #\d+", req.text)
+-            or re.search(
+-                r"都不喜欢|都不合适|隐藏第|不喜欢第|不要第|第.{1,4}不太喜欢|^都不要[了。！!]*$", req.raw
+-            )
+-        )
+-    ):
+-        return feedback_action(req, state)
+-    return None
+--- a/backend/planning.py
++++ b/backend/planning.py
+@@ -174,2 +174,2 @@
+-def protected_action(request: Request, state: Conversation) -> Action | None:
+-    """Explicit permissions and refusals cannot be inferred by a model."""
++def local_action(request: Request, state: Conversation, *, after_search: bool = False) -> Action:
++    """Resolve explicit edits and references against the latest observation."""
+@@ -176,0 +177,9 @@
++    if after_search:
++        if choice := decision(request, state):
++            return choice
++        if request.compare:
++            return selection("compare", request, state)
++        if request.details_after_search:
++            return selection("details", request, state)
++        return Action.checked("finish")
++
+@@ -196,18 +204,0 @@
+-    return None
+-
+-
+-def local_action(request: Request, state: Conversation, *, after_search: bool = False) -> Action:
+-    """Resolve explicit edits and references against the latest observation."""
+-    text, changes = request.text, request.changes
+-    if after_search:
+-        if choice := decision(request, state):
+-            return choice
+-        if request.compare:
+-            return selection("compare", request, state)
+-        if request.details_after_search:
+-            return selection("details", request, state)
+-        return Action.checked("finish")
+-
+-    if protected := protected_action(request, state):
+-        return protected
+-    has_edits = bool(changes != Constraints() or request.clear)
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -20,2 +20,2 @@
+-    rf"{_NEGATION}\s*(?:推荐|给我看)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|多过|超)"
+-    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花)?"
++    rf"{_NEGATION}\s*(?:推荐|给我看)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|超)"
++    r"|(?:最多|至多|最高价?|(?:预算|价格)?上限)(?:是|为|在)?"
+@@ -25 +25 @@
+-    r"(?:(?:want to )?(?:spend |pay |go |cost (?:me )?)?|(?:want |show (?:me )?)?(?:anything|items?|products?) )"
++    r"(?:(?:want to )?(?:spend |pay |go )?|(?:want |show (?:me )?)?(?:anything|items?|products?) )"
+@@ -27 +26,0 @@
+-    r"|(?:can'?t|cannot|can not|won't|do not|don't) (?:go|pay|spend) past"
+@@ -29,2 +28 @@
+-    r"max(?:imum)?(?: price)?|budget)(?: (?:is|of|at|to))?|cap of|up to|make it"
+-    r"|(?:can|could) (?:go as high as|stretch to|spend up to))\b"
++    r"max(?:imum)?(?: price)?|budget)(?: (?:is|of|at|to))?|cap of|up to|make it)\b"
+@@ -34 +32 @@
+-    rf"{_NEGATION}\s*(?:低于|小于|少于)|至少|最少|最低价?(?:是|为)?"
++    rf"{_NEGATION}\s*(?:低于|小于|少于)|至少|最低价(?:是|为)?"
+@@ -41,69 +38,0 @@
+-# Only neutral determiners, relative clauses and price words may connect an
+-# exclusion to a comparison. A color, article or brand ends its scope.
+-_QUALIFIERS = (
+-    r"(?:(?:me|the|any|all|each|every|anything|everything|those|these|prices?(?: of)?|items?|"
+-    r"products?|ones?|options?|that|which|are|is|priced|cost(?:s|ing)?|selling for)\s+)*"
+-)
+-_EXCLUDE = (
+-    r"(?:\b(?:skip(?:ping)?|exclud(?:e|ing)|avoid(?:ing)?|omit(?:ting)?|reject(?:ing)?|"
+-    r"(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)) out|pass on|"
+-    r"(?:don't|do not) (?:want|show|include)|(?:can't|cannot|won't) accept)\s+"
+-    + _QUALIFIERS
+-    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过)(?:价格|售价|单价|标价)?在?\s*)"
+-)
+-_COMPARATIVE = r"(?:under|below|over|above|(?:less|more|lower|higher) than|at (?:least|most)|up to)"
+-_OR_HIGHER = (
+-    r"(?:\s+(?:or|and)\s+(?:above|more expensive|more|higher|up)\b"
+-    r"|\s*(?:美元|美金|元)?(?:及?以上|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)贵))"
+-)
+-_OR_LOWER = (
+-    r"(?:\s+(?:or|and)\s+(?:below|less|lower|cheaper|down)\b"
+-    r"|\s*(?:美元|美金|元)?(?:及?以下|以内|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
+-)
+-_REJECT_PRICE = (
+-    r"(?:\s*,?\s*(?:(?:that|it|they)(?:'s|'re| is| are)|is|are)\s+"
+-    r"(?:out|off limits|unacceptable|too (?:high|low|expensive|cheap|costly|steep|much))\b"
+-    r"|的?(?:都|就)?(?:先)?(?:不要|别|不看|不考虑|免了|不行|算了|略过|跳过|排除))"
+-)
+-_ENDPOINT = rf"(?:{_COMPARATIVE}\s*{AMOUNT}|(?:at )?{AMOUNT}(?:{_OR_LOWER}|{_OR_HIGHER}))"
+-_COORDINATED = re.compile(rf"({_EXCLUDE}{_ENDPOINT})\s*,?\s+(?:or|nor|and)\s+(?={_QUALIFIERS}{_ENDPOINT})")
+-_DEFERRED_EXCLUSION = re.compile(
+-    r"\b(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)|keep(?:ing)?|cut(?:ting)?) "
+-    r"(?:(?:all|any|each) of )?(?:it|them|those|these|that|such)(?: ones?| items?| options?| products?)? out\b"
+-)
+-
+-
+-def excluded_prices(text: str) -> str:
+-    """Invert an explicitly excluded interval, including its open or closed endpoint."""
+-    for comparison, inverse in (("低于|小于|少于", "at least"), ("高于|大于|超过", "at most")):
+-        text = re.sub(_EXCLUDE + rf"(?:{comparison})\s*" + AMOUNT, rf" {inverse} \1 ", text)
+-    # Resolve inclusive operators before exclusion. Otherwise a substring
+-    # such as "below" in "at or below" would change the boundary twice.
+-    for comparison, inclusive in (
+-        (r"(?:at or (?:under|below)|(?:less|lower) than or equal to|equal to or less than)", "at most"),
+-        (
+-            r"(?:at or (?:over|above)|(?:more|greater|higher) than or equal to|equal to or greater than)",
+-            "at least",
+-        ),
+-    ):
+-        text = re.sub(rf"\b{comparison}(?=\s*\$?\d)", inclusive, text)
+-    # Distribute a shared negation before reducing either bound. The lookahead
+-    # requires another complete monetary predicate, so "or blue" stays untouched.
+-    text = _COORDINATED.sub(r"\1 exclude ", text)
+-    for direction, inverse in ((_OR_HIGHER, "under"), (_OR_LOWER, "over")):
+-        text = re.sub(_EXCLUDE + r"(?:at )?" + AMOUNT + direction, rf" {inverse} \1 ", text)
+-        text = re.sub(AMOUNT + direction + _REJECT_PRICE, rf" {inverse} \1 ", text)
+-    for op, inverse in (
+-        ("under|below|less than|lower than", "at least"),
+-        ("over|above|more than|higher than", "at most"),
+-        ("at least", "under"),
+-        ("at most|up to", "over"),
+-    ):
+-        text = re.sub(_EXCLUDE + rf"(?:{op})\s*" + AMOUNT, rf" {inverse} \1 ", text)
+-        text = re.sub(rf"\b(?:{op})\s*" + AMOUNT + _REJECT_PRICE, rf" {inverse} \1 ", text)
+-    text = re.sub(
+-        r"(?:低于|不到|少于)" + AMOUNT + r"(?:美元|美金|元)?" + _REJECT_PRICE, r" at least \1 ", text
+-    )
+-    return re.sub(
+-        r"(?:高于|超过|大于)" + AMOUNT + r"(?:美元|美金|元)?" + _REJECT_PRICE, r" at most \1 ", text
+-    )
+@@ -115,2 +44 @@
+-    text = re.sub(r"\b(?:usd|us\$)\s*\$?(?=\d)", "$", text)
+-    text = re.sub(r"(?<![\d$.])(\d+(?:\.\d+)?)\s*(?:usd|(?:us )?dollars?)\b", r"$\1", text)
++    text = re.sub(r"\b(?:usd|us\$)\s*(?=\$?\d)", "", text)
+@@ -118,19 +45,0 @@
+-    symbols = {
+-        "<": "under",
+-        ">": "over",
+-        "<=": "at most",
+-        ">=": "at least",
+-        "≤": "at most",
+-        "≥": "at least",
+-    }
+-    text = re.sub(r"(?:[<>]=?|[≤≥])(?=\s*\$?\d)", lambda m: f" {symbols[m[0]]} ", text)
+-    text = excluded_prices(text)
+-    text = re.sub(rf"{_NEGATION}\s*(?:卖|达|涨|花|付)?到(?=\s*\$?\d)", " under ", text)
+-    text = re.sub(r"\b(?:higher|greater) than (?=\$?\d)", "over ", text)
+-    text = re.sub(r"\blower than (?=\$?\d)", "under ", text)
+-    text = re.sub(
+-        r"\b(?:can't|cannot|won't|do not|don't) (?:spend|pay|go) (?:a |one )?(?:cent|penny) (?:over|above)\b",
+-        "at most",
+-        text,
+-    )
+-    text = re.sub(AMOUNT + r"\s+is (?:my |the )?(?:cutoff|ceiling|limit|maximum)\b", r" at most \1 ", text)
+@@ -142 +51 @@
+-        + rf"(?:{_OR_LOWER}|\s*(?:美元|美金|元)?(?:封顶|上限)|\s+(?:price cap|price ceiling|spending limit|budget|max(?:imum)?)\b)",
++        + r"(?:\s*(?:美元|美金|元)?(?:以内|以下)|\s+(?:price cap|price ceiling|spending limit|budget|or less|or lower)\b)",
+@@ -146,5 +55 @@
+-    text = re.sub(
+-        AMOUNT + rf"(?:{_OR_HIGHER}|\s*(?:美元|美金|元)?起步|\s+min(?:imum)?\b)",
+-        r" at least \1 ",
+-        text,
+-    )
++    text = re.sub(AMOUNT + r"(?:\s*(?:美元|美金|元)?以上|\s+or (?:more|higher)\b)", r" at least \1 ", text)
+@@ -153 +58 @@
+-    text = re.sub(r"低于|小于|少于|不到(?=\s*\$?\d)", " under ", text)
++    text = re.sub(r"低于|小于|少于", " under ", text)
+@@ -158,37 +63,2 @@
+-def unresolved_exclusion(raw: str) -> bool:
+-    """A comma may separate an exclusion from its numeric description."""
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        if _BOUND.search(sentence) and re.search(_EXCLUDE, sentence):
+-            return True
+-    return False
+-
+-
+-def _ambiguous_polarity(raw: str) -> bool:
+-    """A numeric match is insufficient if its clause still contains an unresolved negation."""
+-    # Recognized comparisons consume their own negation. Check what remains
+-    # before Chinese tokenization drops connecting words. Preserve decimals.
+-    normalized = normalize_prices(raw)
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalized):
+-        # A trailing rejection can refer back across a comma. Do not infer
+-        # which side to keep from an amount alone.
+-        if _BOUND.search(sentence) and _DEFERRED_EXCLUSION.search(sentence):
+-            return True
+-    for clause in re.split(r"[!?,;，。！？；]|\.(?!\d)", normalized):
+-        bounds = list(_BOUND.finditer(clause))
+-        if not bounds:
+-            continue
+-        before, after = clause[: bounds[-1].start()], clause[bounds[0].end() :]
+-        if re.search(_EXCLUDE, before) or re.search(r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿", before):
+-            return True
+-        if re.search(r"不|勿|排除|剔除|\b(?:is|are) (?:not|never)\b", after):
+-            return True
+-    return False
+-
+-
+-def unsupported_amount(raw: str, text: str) -> bool:
+-    if _BOUND.search(text) and _ambiguous_polarity(raw):
+-        return True
+-    # Excluding a whole interval creates two disjoint ranges. The catalog
+-    # can express one interval, so ask for a supported bound instead.
+-    if re.search(_EXCLUDE + rf"(?:between\s+{AMOUNT}|{_RANGE.pattern})", raw.casefold().replace("’", "'")):
+-        return True
++def invalid_budget(raw: str, text: str) -> bool:
++    """Do not silently ignore an unsupported currency, invalid amount or unparsed dollar amount."""
+@@ -196,7 +66 @@
+-        r"[−-]\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金|元|usd|dollars?))",
+-        _RANGE.sub(" ", raw),
+-        re.IGNORECASE,
+-    ):
+-        return True
+-    if re.search(
+-        r"[€£¥￥]\s*\d|\d\s*(?:欧元|英镑|人民币|日元|eur|gbp|cny|rmb|euros?|pounds?|yen|yuan)|"
++        r"[€£¥￥]\s*\d|\d\s*(?:欧元|英镑|人民币|日元|eur|gbp|cny|rmb)|"
+@@ -214,6 +78 @@
+-    return any(not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", n) for n in values)
+-
+-
+-def invalid_budget(raw: str, text: str) -> bool:
+-    """Do not silently ignore an unsupported currency, invalid amount or unparsed dollar amount."""
+-    if unsupported_amount(raw, text):
++    if any(not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", n) for n in values):
+@@ -221,25 +80 @@
+-    unbound = _BOUND.sub(" ", text)
+-    values = {m[2] for m in _BOUND.finditer(text)}
+-    literals = re.findall(r"\$\s*(\d+(?:\.\d+)?)", unbound)
+-    literals.extend(re.findall(r"(\d+(?:\.\d+)?)\s*(?:美元|美金)", raw))
+-    return any(number not in values for number in literals)
+-
+-
+-# A learned operator for a noncanonical amount is only a proposal. The same message
+-# must independently support the direction and strictness before the executor can bind it.
+-_MONETARY_EVIDENCE = {
+-    "le": r"\b(?:(?:price|budget|spending) cap|ceiling|limit|maximum|most i can|all i (?:have|can afford))\b|上限|极限|最多|至多|封顶|到顶",
+-    "lt": r"\b(?:already too (?:much|expensive|high)|strictly less)\b|必须低于|就太贵|必须不到",
+-    "ge": r"\b(?:floor|minimum|least i can)\b|下限|最少|起步",
+-    "gt": r"\b(?:already too (?:little|cheap|low)|strictly greater)\b|必须高于|就太便宜",
+-}
+-
+-
+-def supports_operator(text: str, proposal: str) -> bool:
+-    text = text.casefold().replace("’", "'")
+-    if re.search(
+-        r"\b(?:not|never|no|without|remove|ignore|don't|skip|exclude|except)\b|不要|不看|不考虑|不限|取消",
+-        text,
+-    ):
+-        return False
+-    return {k for k, pattern in _MONETARY_EVIDENCE.items() if re.search(pattern, text)} == {proposal}
++    return bool((re.search(r"\$\s*\d", text) or re.search(r"\d\s*(?:美元|美金)", raw)) and not values)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -182 +182 @@
+-    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter| restriction| constraint)?)|any (?:price|budget)|no (?:budget|price limit))\b",
++    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter)?)|any (?:price|budget)|no (?:budget|price limit))\b",
+@@ -213 +213 @@
+-    if re.fullmatch(r"yes(?:,? please)?|sure|ok(?:ay)?|可以|好(?:的)?[啊呀]?|同意|确认|是的", reply):
++    if re.fullmatch(r"yes(?:,? please)?|sure|ok(?:ay)?|可以|好[的啊]?|同意|确认|是的", reply):
+@@ -260,3 +259,0 @@
+-        text = re.sub(r"(?:把)?(?:预算|价格|价钱)(?:限制|上限)?(?:去掉|拿掉|取消)", " remove budget ", text)
+-        text = re.sub(r"([红黄蓝黑白绿棕粉灰紫])(?=的)", r"\1色", text)
+-        text = re.sub(r"([红黄蓝黑白绿棕粉灰紫]色)的?(?:都)?(?:不要|不选|不考虑)", r" exclude \1 ", text)
+@@ -419,2 +415,0 @@
+-        *,
+-        interpret: bool = True,
+@@ -422 +417 @@
+-        primary, backup = alternative(raw, vocabulary) if interpret else (raw, None)
++        primary, backup = alternative(raw, vocabulary)
+@@ -439,5 +434 @@
+-        filter_text = text
+-        if not interpret:
+-            # The ordinal 'top' is not a clothing type in 'top result'.
+-            filter_text = re.sub(r"\btop (?=(?:result|match|pick|one|item|option)\b)", "", text)
+-        changes = vocabulary.parse(filter_text, include_brands=True)
++        changes = vocabulary.parse(text, include_brands=True)
+@@ -469,3 +460 @@
+-            choice=parse_choice(text, primary, refs, pending if changes == Constraints() else None)
+-            if interpret
+-            else None,
++            choice=parse_choice(text, primary, refs, pending if changes == Constraints() else None),
+@@ -473 +462 @@
+-            hints=vocabulary.suggestions(primary, changes) if interpret else (),
++            hints=vocabulary.suggestions(primary, changes),
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -47,2 +46,0 @@
+-        "backend/plan_execution.py",
+-        "backend/policy.py",
+@@ -51,2 +48,0 @@
+-        "backend/qwen_policy.py",
+-        "backend/data/policy.npz",

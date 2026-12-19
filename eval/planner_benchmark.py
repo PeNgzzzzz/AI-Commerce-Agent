@@ -18,20 +18,53 @@ from backend.planning import Planner, PlanRejected
 
 from .eval_agent import Expected, agent_client, send_turn
 from .planner_models import CALL_PREFIX, QWEN, REVISION, Meter, Qwen, openai_provider
-from .planner_report import POLICIES, SUITES, fingerprint, render, scenarios
+from .planner_report import (
+    POLICIES,
+    SUITES,
+    fingerprint,
+    policies_for,
+    render,
+    scenarios,
+)
 
 PROFILES = ("lexical", "rules", "ltr-guarded")
+__all__ = ["POLICIES", "PROFILES", "fingerprint", "run_arm", "scenarios"]
 
 
 def planner_digest():
-    """Identify the planner implementation used across the two suites."""
+    """Identify the planner implementation used across the suites."""
     root = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256()
     for path in (
         "backend/agent.py",
+        "backend/bundle_language.py",
         "backend/constraints.py",
+        "backend/context_policy.py",
+        "backend/conditions.py",
+        "backend/clauses.py",
+        "backend/evidence.py",
+        "backend/stock_intent.py",
+        "backend/card_scope.py",
+        "backend/temporal.py",
+        "backend/bundle_agent.py",
+        "backend/decisions.py",
         "backend/dialogue.py",
+        "backend/feedback.py",
+        "backend/grounding.py",
+        "backend/memory.py",
         "backend/planning.py",
+        "backend/plan_execution.py",
+        "backend/policy.py",
+        "backend/prices.py",
+        "backend/qwen.py",
+        "backend/qwen_policy.py",
+        "backend/data/policy.npz",
+        "backend/data/context_policy.npz",
+        "backend/data/ordinal_policy.npz",
+        "backend/data/review_policy.npz",
+        "backend/review.py",
+        "backend/ordinal.py",
+        "backend/retrieval.py",
         "backend/shopping_language.py",
         "backend/shopping_responses.py",
         "eval/planner_models.py",
@@ -49,6 +82,7 @@ def compact(response):
             for key in (
                 "steps",
                 "filters",
+                "inferred_article",
                 "visible_ids",
                 "visual",
                 "focus",
@@ -66,7 +100,13 @@ def compact(response):
 
 
 def run_arm(policy, profile, cases, meter):
-    planner = None if policy == "local" else Planner("model", meter, fallback=policy == "hybrid")
+    planner = (
+        None
+        if policy == "local"
+        else Planner(
+            "model", meter, fallback=policy in {"hybrid", "selective"}, selective=policy == "selective"
+        )
+    )
     catalog = {str(p["id"]): p for p in load_catalog()}
     with agent_client(profile, planner=planner) as client:
         for episode in cases:
@@ -97,12 +137,13 @@ def run_arm(policy, profile, cases, meter):
 def run(args, output):
     settings = get_settings()
     cases = scenarios(args.profile, args.limit, args.suite)
-    policies = POLICIES[:1] if args.provider == "local" else POLICIES
-    max_calls = args.max_calls or 4 * sum(len(e["turns"]) for e in cases)
+    selective = args.provider == "qwen" or args.include_selective
+    max_calls = args.max_calls or (5 if selective else 4) * sum(len(e["turns"]) for e in cases)
     metadata = {
         "provider": args.provider,
         "profile": args.profile,
         "suite": args.suite,
+        "selective": selective,
         "limit": args.limit,
         "inputs": fingerprint(args.suite),
         "planner_sha256": planner_digest(),
@@ -115,6 +156,8 @@ def run(args, output):
     if args.profile != "lexical":
         metadata["clip"] = settings.clip_model_name
         metadata["engine"] = settings.vector_engine
+    if args.suite == "validation":
+        metadata["reviewed"] = True
     if args.profile == "ltr-guarded":
         metadata["ranker_sha256"] = hashlib.sha256(
             (settings.ltr_model_dir / "model.txt").read_bytes()
@@ -145,7 +188,7 @@ def run(args, output):
         partial = output.with_suffix(".partial")
         with partial.open("w", encoding="utf-8") as stream:
             print(json.dumps(metadata), file=stream, flush=True)
-            for policy in policies:
+            for policy in policies_for(metadata):
                 for row in run_arm(policy, args.profile, cases, meter):
                     print(
                         json.dumps(row, ensure_ascii=False, separators=(",", ":")), file=stream, flush=True
@@ -161,11 +204,18 @@ def main():
     parser.add_argument("--profile", choices=PROFILES, default="lexical")
     parser.add_argument("--provider", choices=("local", "qwen", "openai"), default="local")
     parser.add_argument("--limit", type=int, help="Only the first N scenarios")
-    parser.add_argument("--max-calls", type=int, help="Hard request cap shared across both model policies")
+    parser.add_argument("--max-calls", type=int, help="Hard request cap shared across all model policies")
+    parser.add_argument(
+        "--include-selective",
+        action="store_true",
+        help="Also run selective routing with OpenAI (automatic for Qwen)",
+    )
     parser.add_argument("--usd-per-million", nargs=3, type=float, metavar=("INPUT", "CACHED", "OUTPUT"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verify", action="store_true", help="Only replay a saved report")
     args = parser.parse_args()
+    if args.provider == "local" and args.include_selective:
+        parser.error("Selective routing requires a model provider")
     if args.output.suffix != ".jsonl":
         parser.error("--output must name a .jsonl file")
     if not args.verify:

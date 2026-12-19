@@ -1,0 +1,19 @@
+--- a/eval/binding_protocol.py
++++ b/eval/binding_protocol.py
+@@ -258,0 +259,8 @@
++
++
++def matching_edits(first, swapped):
++    """The same revision now applies to the other opening category."""
++    edit = first[1]
++    other = first[2]["filters"]["subcategories"]
++    expected = {**edit, "filters": {**edit["filters"], "subcategories": other}}
++    return swapped[1] == expected
+@@ -359 +367 @@
+-    if setup[22, 0][1] != setup[22, 1][1] or setup[22, 0][3:] != setup[22, 1][3:]:
++    if not matching_edits(setup[22, 0], setup[22, 1]) or setup[22, 0][3:] != setup[22, 1][3:]:
+--- a/eval/binding_study.py
++++ b/eval/binding_study.py
+@@ -176 +176 @@
+-                or a.case["turns"][1] != b.case["turns"][1]
++                or not setup.matching_edits(a.case["turns"], b.case["turns"])

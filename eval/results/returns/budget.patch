@@ -1,0 +1,51 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -626,0 +627,12 @@
++        if field == "budget" and self.state.search:
++            # Asking which price to use on a different category does not
++            # invalidate a confirmed limit on the page we are still showing.
++            changes = self.request.changes
++            attempted = (
++                self.request.invalid_budget
++                or changes.min_price is not None
++                or changes.max_price is not None
++            )
++            other = self.initial.search is self.state.search and different_topic(self.state, self.request)
++            if attempted and not other:
++                self.state = replace(self.state, search=replace(self.state.search, budget_pending=True))
+@@ -867 +879 @@
+-        if state.pending == "budget" and (changes.max_price is not None or changes.min_price is not None):
++        if state.budget_pending and (changes.max_price is not None or changes.min_price is not None):
+@@ -928,0 +941 @@
++            budget_pending=base.budget_pending and "budget" not in clear,
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -61,0 +62,3 @@
++    # An attempted price edit belongs to this search, even if the next
++    # question or product inspection changes the dialogue's pending field.
++    budget_pending: StrictBool = False
+@@ -128,0 +132,4 @@
++    @property
++    def budget_pending(self) -> bool:
++        return bool(self.search and self.search.budget_pending)
++
+@@ -143 +150 @@
+-        unresolved = self.pending == "budget"
++        unresolved = self.budget_pending
+@@ -226,0 +234,4 @@
++        # Older sessions carried only the name of the clarification. Avoid
++        # transferring a potentially superseded price until it is confirmed.
++        if state.search and state.pending == "budget" and "budget_pending" not in payload["search"]:
++            state = replace(state, search=replace(state.search, budget_pending=True))
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -46 +46,5 @@
+-    if state.pending != "budget" or action.name in {"start_over", "read_only", "help"}:
++    if not (state.budget_pending or state.pending == "budget") or action.name in {
++        "start_over",
++        "read_only",
++        "help",
++    }:
+@@ -140 +144 @@
+-    unresolved = origin.budget_pending if origin else state.pending == "budget"
++    unresolved = origin.budget_pending if origin else state.budget_pending

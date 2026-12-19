@@ -1,0 +1,749 @@
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -42,11 +41,0 @@
+-    "dress shoe": "formal_shoes",
+-    "suit shoes": "formal_shoes",
+-    "work pants": "trousers",
+-    "slacks": "trousers",
+-    "wristwatch": "watches",
+-    "wristwatches": "watches",
+-    "tie": "ties",
+-    "laptop case": "laptop_bag",
+-    "laptop cases": "laptop_bag",
+-    "notebook bag": "laptop_bag",
+-    "notebook bags": "laptop_bag",
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20 +20 @@
+-VERSION = "shopping-context-3"
++VERSION = "shopping-context-2"
+@@ -126,2 +126,2 @@
+-def network(width, facts, outputs, token_width):
+-    """Attend to local evidence as well as the whole request and session state."""
++def network(width, facts, outputs):
++    """Small shared MLP. State can affect the representation and every output."""
+@@ -136,3 +136 @@
+-            self.token = nn.Sequential(nn.Linear(token_width, 64), nn.GELU())
+-            self.attention = nn.Linear(64, 4, bias=False)
+-            self.fuse = nn.Sequential(nn.Dropout(0.20), nn.Linear(256 + 4 * 64 + facts, 192), nn.GELU())
++            self.fuse = nn.Sequential(nn.GELU(), nn.Dropout(0.20), nn.Linear(256 + facts, 192), nn.GELU())
+@@ -141 +139 @@
+-        def forward(self, vectors, observed, tokens, lengths):
++        def forward(self, vectors, observed):
+@@ -143,8 +141,2 @@
+-            hidden = torch.nn.functional.gelu(self.text(vectors) + self.context(facts))
+-            # A comparison or description can occupy just a few tokens in a long
+-            # utterance. Learn separate attention distributions for these cues.
+-            local = self.token(tokens.float() / 24)
+-            mask = torch.arange(tokens.shape[1])[None, :] >= lengths[:, None]
+-            scores = self.attention(local).masked_fill(mask[..., None], -torch.inf)
+-            pooled = torch.bmm(scores.softmax(dim=1).transpose(1, 2), local)
+-            fuse = self.fuse(torch.cat((hidden, pooled.flatten(1), facts), dim=1))
++            hidden = self.text(vectors) + self.context(facts)
++            fuse = self.fuse(torch.cat((hidden, facts), dim=1))
+@@ -170 +162 @@
+-    def predict(self, vectors, observations, tokens, lengths):
++    def predict(self, vectors, observations):
+@@ -174,6 +166 @@
+-            scores = self.network(
+-                torch.from_numpy(vectors) * self.scale,
+-                torch.from_numpy(observations),
+-                torch.from_numpy(tokens),
+-                torch.from_numpy(lengths),
+-            )
++            scores = self.network(torch.from_numpy(vectors) * self.scale, torch.from_numpy(observations))
+@@ -189,2 +176,2 @@
+-    def decode(self, vectors, context, message, vocabulary, tokens, lengths):
+-        predictions = self.predict(vectors, context.vector(message, vocabulary)[None], tokens, lengths)
++    def decode(self, vectors, context, message, vocabulary):
++        predictions = self.predict(vectors, context.vector(message, vocabulary)[None])
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -78,2 +77,0 @@
+-    if plan.route != "new":
+-        req = req.on_page(state.filters)
+@@ -117,13 +114,0 @@
+-    if (
+-        plan.treatment == "add_color"
+-        and plan.route == "edit"
+-        and state.filters.colors
+-        and changes.colors
+-        and not changes.excluded_colors
+-        and not changes.colors & state.filters.excluded_colors
+-        and "color" not in req.clear
+-        and not re.search(
+-            r"\b(?:only|instead|replace|rather than)\b|只要|仅限|改为|改成|换成", req.raw, re.IGNORECASE
+-        )
+-    ):
+-        return replace(req, changes=replace(changes, colors=state.filters.colors | changes.colors))
+@@ -158,4 +143,2 @@
+-        if plan.treatment in {"carry_budget", "carry_color"} and not req.carry:
+-            slot = plan.treatment.removeprefix("carry_")
+-            if slot not in req.clear:
+-                return replace(req, carry={slot})
++        if plan.treatment == "carry_budget" and not req.carry:
++            return replace(req, carry={"budget"})
+@@ -314,5 +296,0 @@
+-        "unfocused": [i for i in page if i != focus] if focus else [],
+-        "previous_neighbor": [focus - 1] if focus else [],
+-        "next_neighbor": [focus + 1] if focus else [],
+-        "neighbor_before": [focus - 1, focus] if focus else [],
+-        "neighbor_after": [focus, focus + 1] if focus else [],
+--- a/backend/planning.py
++++ b/backend/planning.py
+@@ -187,2 +186,0 @@
+-        if answer == "uncertain" and request.clear and not relaxing:
+-            return ask("budget" if "budget" in request.clear else "product")
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -59,5 +58,0 @@
+-        "unfocused",
+-        "previous_neighbor",
+-        "next_neighbor",
+-        "neighbor_before",
+-        "neighbor_after",
+@@ -75 +69,0 @@
+-        "add_color",
+@@ -79 +72,0 @@
+-        "carry_color",
+@@ -114,2 +106,0 @@
+-        if self.treatment == "add_color" and self.route != "edit":
+-            raise ValueError("Adding to the existing color filter requires an edit")
+@@ -131,27 +122,2 @@
+-NEIGHBORS = {"previous_neighbor", "next_neighbor"}
+-PRIOR_SCOPES = {
+-    "focus",
+-    "winner",
+-    "former",
+-    "latter",
+-    "other",
+-    "with_focus",
+-    "before_focus",
+-    "remaining",
+-    "unfocused",
+-    "neighbor_before",
+-    "neighbor_after",
+-    *NEIGHBORS,
+-}
+-SINGLE_SCOPES = {
+-    "mentioned",
+-    "first",
+-    "last",
+-    "middle",
+-    "focus",
+-    "former",
+-    "latter",
+-    "winner",
+-    "other",
+-    *NEIGHBORS,
+-}
++PRIOR_SCOPES = {"focus", "winner", "former", "latter", "other", "with_focus", "before_focus", "remaining"}
++SINGLE_SCOPES = {"mentioned", "first", "last", "middle", "focus", "former", "latter", "winner", "other"}
+@@ -170,3 +135,0 @@
+-    "unfocused",
+-    "neighbor_before",
+-    "neighbor_after",
+@@ -233,3 +195,0 @@
+-                "unfocused excludes the most recently opened item, previous_neighbor or next_neighbor means "
+-                "one adjacent item. Use neighbor_before or neighbor_after for adjacent items in screen order "
+-                "including the focused item and its predecessor or successor, respectively. "
+@@ -245,3 +205,2 @@
+-                "change_color for a replacement, add_color for accepting a second color alongside the old one, "
+-                "exclude_color for a rejection, all_colors for releasing a color filter, carry_budget, "
+-                "carry_color or carry_filters for transferring filters to a new category. "
++                "change_color for a replacement, exclude_color for a rejection, all_colors for releasing "
++                "a color filter, carry_budget or carry_filters for transferring filters to a new category. "
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -64 +64 @@
+-    r"(?:略过(?:去)?|跳过|忽略|排除|剔除|去掉|过滤掉|不考虑|不看|不要|不用|免了|不行|算了|别(?:看|推荐|给我(?:看|推荐)?))"
++    r"(?:略过(?:去)?|跳过|忽略|排除|剔除|去掉|过滤掉|不考虑|不看|不要|不用|免了|不行|算了|别(?:看|推荐|给我看))"
+@@ -149 +149 @@
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?(?:以下|以内)(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
++        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?以下(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
+@@ -156,7 +155,0 @@
+-        text,
+-    )
+-    text = re.sub(r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:都)?不到(?!\s*\d)", r" under \1 ", text)
+-    text = re.sub(
+-        r"(上限|下限)(?:更新|改|调整)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
+-        r"(?:[，,、]\s*(?:包含|含)\s*\2(?:美元|美金)?(?![\d.]))?",
+-        lambda m: (" at most " if m[1] == "上限" else " at least ") + m[2] + " ",
+@@ -233 +226 @@
+-        if re.search(r"不|别|勿|排除|剔除|\b(?:is|are) (?:not|never)\b", after):
++        if re.search(r"不|勿|排除|剔除|\b(?:is|are) (?:not|never)\b", after):
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -23,4 +23 @@
+-TOKEN_VERSION = "layer14-rms-int8-v1"
+-
+-
+-def encode(qwen: Qwen, texts: list[str], *, with_tokens: bool = False):
++def encode(qwen: Qwen, texts: list[str]) -> np.ndarray:
+@@ -44,8 +41 @@
+-        sentence = torch.stack(pooled, dim=1).cpu().numpy()
+-        if not with_tokens:
+-            return sentence
+-        # Keep local evidence for secondary actions. One byte per activation lets
+-        # offline training cache unpadded tokens from the same forward pass.
+-        local = torch.nn.functional.layer_norm(states[14].float(), (states[14].shape[-1],))
+-        local = (local * 24).round().clamp(-127, 127).to(torch.int8)
+-        return sentence, local.cpu().numpy(), mask.sum(dim=1).cpu().numpy()
++        return torch.stack(pooled, dim=1).cpu().numpy()
+@@ -119 +109 @@
+-        and merge_filters(state.filters, req.on_page(state.filters).changes, req.clear) != state.filters
++        and merge_filters(state.filters, req.changes, req.clear) != state.filters
+@@ -165,5 +155 @@
+-    if (
+-        route in {"current", "next"}
+-        or (route != "new" and treatment.startswith("carry_"))
+-        or (route != "edit" and treatment == "add_color")
+-    ):
++    if route in {"current", "next"} or (route != "new" and treatment.startswith("carry_")):
+@@ -205 +191 @@
+-        hidden, tokens, lengths = encode(self.qwen, [prompt(context.mode, text)], with_tokens=True)
++        hidden = encode(self.qwen, [prompt(context.mode, text)])
+@@ -208,3 +194 @@
+-        scores.update(
+-            self.context.decode(vectors, context, text, get_lexical_index().vocabulary, tokens, lengths)
+-        )
++        scores.update(self.context.decode(vectors, context, text, get_lexical_index().vocabulary))
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -21,2 +20,0 @@
+-    "笔记本包": "laptop bag",
+-    "手包": "clutch",
+@@ -51,2 +48,0 @@
+-    "运动长裤": "track pants",
+-    "西裤": "trousers",
+@@ -62,2 +57,0 @@
+-    "正装皮鞋": "formal shoes",
+-    "商务皮鞋": "formal shoes",
+@@ -90 +83,0 @@
+-    "墨镜": "sunglasses",
+@@ -127,9 +119,0 @@
+-    "不限价格": "any price",
+-    "价格不限": "any price",
+-    "不限价钱": "any price",
+-    "不限制价格": "any price",
+-    "价格不变": "same budget",
+-    "同样的颜色": "same color",
+-    "相同颜色": "same color",
+-    "同色": "same color",
+-    "原来的颜色": "same color",
+@@ -151,3 +134,0 @@
+-    "能发货": "in stock",
+-    "能马上发货": "in stock",
+-    "随时可以发货": "in stock",
+@@ -234,5 +215,2 @@
+-    "stock": r"\b(?:any availability|include (?:all stock|preorders?|out of stock|sold out)|remove (?:the )?stock(?: filter)?|"
+-    r"(?:remove|drop) (?:just |only )?(?:the )?(?:in stock|requirement (?:that )?(?:they be |it be )?in stock)|"
+-    r"(?:out of stock|sold out) (?:is |are )?(?:fine|okay|ok))\b",
+-    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter| restriction| constraint)?)|"
+-    r"any (?:price|budget)|no (?:budget|price limit|limit on (?:the )?price))\b",
++    "stock": r"\b(?:any availability|include (?:all stock|preorders?|out of stock)|remove (?:the )?stock(?: filter)?)\b",
++    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter| restriction| constraint)?)|any (?:price|budget)|no (?:budget|price limit))\b",
+@@ -269,4 +247 @@
+-    if re.fullmatch(
+-        r"yes(?:,? please)?|sure|ok(?:ay)?|agreed|i agree|(?:当然)?可以|好(?:的)?[啊呀]?|同意|确认|是的",
+-        reply,
+-    ):
++    if re.fullmatch(r"yes(?:,? please)?|sure|ok(?:ay)?|可以|好(?:的)?[啊呀]?|同意|确认|是的", reply):
+@@ -277,3 +252,2 @@
+-        r"不(?:要|用|同意|可以|允许|想|能|行)|别(?:取消|放宽|去掉|动)|保留(?:原来的)?预算"
+-        r"|(?:没有|没)(?:说|让|要求|允许|答应|同意)|(?:无意|拒绝)(?:取消|移除|去掉|放宽)"
+-        r"|\b(?:do not|don't|didn't|wouldn't|never|cannot|can't|not)\b|^no[, ]+(?!budget|price (?:limit|cap)|more than)"
++        r"不(?:要|用|同意|可以|允许|想|能|行)|别(?:取消|放宽|去掉)|保留(?:原来的)?预算"
++        r"|\b(?:do not|don't|never|cannot|can't|not)\b|^no[, ]+(?!budget|price (?:limit|cap)|more than)"
+@@ -287,5 +261 @@
+-        or re.search(
+-            r"吗$|不确定|还没|再想|犹豫|考虑一下|也许|要不要|能否|可否|\b(?:maybe|unsure|whether|perhaps|let me think|"
+-            r"need to (?:decide|think)|might|have to think|undecided)\b",
+-            reply,
+-        )
++        or re.search(r"吗$|不确定|再想想|也许|\b(?:maybe|unsure|perhaps|let me think)\b", reply)
+@@ -328,17 +298 @@
+-    # Keep catalog nouns separate from idioms about the list or budget.
+-    text = re.sub(
+-        r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit)|cap on (?:cost|price|spending))\b",
+-        "budget",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b((?:lift|drop|rais|increas|remov|chang|keep|scrap)\w* (?:the|my|that|our) )cap\b",
+-        r"\1budget",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:remove|drop|lift) (?:the |my )?limit on (?:the )?(?:price|cost)\b", "remove budget", text
+-    )
+-    text = re.sub(
+-        r"\b(?:a )?bags? for (?:a |the |my |your )?(?:laptop|notebook computer)\b", "laptop bag", text
+-    )
++    text = re.sub(r"\b(?:price cap|price ceiling|spending limit)\b", "budget", text)
+@@ -349,9 +302,0 @@
+-        text = re.sub(
+-            r"(?:去掉|拿掉|取消|放开|解除)(?:(?:这个|刚才的)?(?:预算|价格|价钱|金额)(?:限制|上限)?|限价)",
+-            " remove budget ",
+-            text,
+-        )
+-        text = re.sub(
+-            r"(?:给|为)?(?:笔记本(?:电脑)?|电脑)(?:配|挑|买)(?:一?个|只)?包", " laptop bag ", text
+-        )
+-        text = re.sub(r"(?:一?块|(?<=现货))表(?![格示现面情])", "手表", text)
+@@ -363 +308 @@
+-        text = re.sub("(?:开头|最前|头一)的?那?一?[个件款双副条顶只块种样把枚]", " first one ", text)
++        text = re.sub("(?:开头|最前)的?那?一?[个件款双副条顶只块种样把枚]", " first one ", text)
+@@ -372,11 +317 @@
+-        text = re.sub(r"(?:前|头)([两二三]|\d+)", lambda m: f" first {_number(m[1])} ", text)
+-        text = re.sub(
+-            r"(?:后|末)([两二三]|\d+)(?=[个件款双副条顶只块种样把枚]|$)",
+-            lambda m: f" last {_number(m[1])} ",
+-            text,
+-        )
+-        text = re.sub(
+-            r"(?<![第十])([一二三])(?:和|与|、|跟)([一二三])(?=里|两|中|之|这|比|做|号|$)",
+-            lambda m: f" #{_number(m[1])} and #{_number(m[2])} ",
+-            text,
+-        )
++        text = re.sub(r"前([两二三]|\d+)", lambda m: f" first {_number(m[1])} ", text)
+@@ -420,2 +355 @@
+-    families = "|".join(_FAMILIES)
+-    label = rf"(?:{vocabulary.article_pattern.pattern}|{families}|\b(?:options|results|numbers|listings|choices|matches|items|positions|products)\b)"
++    label = rf"(?:{vocabulary.article_pattern.pattern}|\b(?:options|results|numbers|listings|choices|matches|items|positions|products)\b)"
+@@ -424,6 +358 @@
+-    text = re.sub(
+-        rf"(#\d+ (?:and|or|vs|then|with|next to|against|alongside) ){number}",
+-        lambda m: m[1] + "#" + _index(m[2]),
+-        text,
+-    )
+-    text = re.sub(rf"\bmiddle (?={label})", "middle one ", text)
++    text = re.sub(rf"(#\d+ (?:and|or|vs|then|with) ){number}", lambda m: m[1] + "#" + _index(m[2]), text)
+@@ -453,5 +381,0 @@
+-    clean = re.sub(
+-        r"\b(last|middle|second|third) ((?:one |pair |item )?[a-z]+) first(?=[.!?,]|$)",
+-        r"\1 \2",
+-        clean,
+-    )
+@@ -476 +400 @@
+-        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product|pair|result|listing)\b|[.,!?]|$))\b"
++        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product)\b|[.,!?]|$))\b"
+@@ -581,8 +504,0 @@
+-    def on_page(self, filters: Constraints) -> Request:
+-        """A generic 'bag' on a page of laptop bags is compatible with that more specific filter."""
+-        old = filters.subcategories
+-        new = self.changes.subcategories
+-        if old and old < new and any(new == family for family in _FAMILIES.values()):
+-            return replace(self, changes=replace(self.changes, subcategories=old))
+-        return self
+-
+@@ -602,2 +517,0 @@
+-        if pending == "relax_budget":
+-            text = re.sub(r"\b(remove|drop|lift) (?:the |my |that )?limit\b(?! on)", r"\1 budget", text)
+@@ -624,12 +538 @@
+-            filter_text = re.sub(
+-                r"\b(?:on top|(?:at|from|near|to) the (?:very )?top|"
+-                r"top(?= (?:to (?:the )?bottom|of (?:the )?(?:list|page|screen)|"
+-                r"result|match|pick|one|item|option|spot|pair|listing|row|position)\b))\b",
+-                "upper",
+-                text,
+-            )
+-            filter_text = re.sub(
+-                r"\b(?:tie[ -]?break(?:er)?|(?:break|in|in case of) (?:a|the) tie|(?:they|prices|ratings) tie)\b",
+-                "equal scores",
+-                filter_text,
+-            )
++            filter_text = re.sub(r"\btop (?=(?:result|match|pick|one|item|option)\b)", "", text)
+@@ -643,3 +545,0 @@
+-        clear = {slot for slot, pattern in _CLEAR.items() if re.search(pattern, text)}
+-        if "stock" in clear:
+-            filter_text = re.sub(_CLEAR["stock"], " ", filter_text)
+@@ -669 +569 @@
+-            clear=clear,
++            clear={slot for slot, pattern in _CLEAR.items() if re.search(pattern, text)},
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -12,2 +11,0 @@
+-import numpy as np
+-
+@@ -19,2 +16,0 @@
+-    BASELINES,
+-    FOLLOWUP,
+@@ -21,0 +18 @@
++    PROTOCOL,
+@@ -37,2 +33,0 @@
+-    "second-context": "Second context policy",
+-    "second-heads": "Second adapter, new executor",
+@@ -193,7 +187,0 @@
+-        if name == "second-heads":
+-            earlier = json.loads(FOLLOWUP.protocol.read_text())
+-            if (
+-                header["adapter_sha256"] != earlier["code_sha256"]["backend/qwen_policy.py"]
+-                or header["context_sha256"] != earlier["context_sha256"]
+-            ):
+-                raise ValueError("Wrong second adapter")
+@@ -203,5 +191,4 @@
+-            name in BASELINES
+-            and header["planner_sha256"]
+-            != json.loads(BASELINES[name].protocol.read_text())["planner_sha256"]
+-        ):
+-            raise ValueError("Wrong context baseline")
++            name == "first-context"
++            and header["planner_sha256"] != json.loads(PROTOCOL.read_text())["planner_sha256"]
++        ):
++            raise ValueError("Wrong first context policy")
+@@ -209 +196 @@
+-            name not in {"previous", *BASELINES}
++            name not in {"previous", "first-context"}
+@@ -261,27 +248 @@
+-    pairs = []
+-    changes = defaultdict(list)
+-    for a, b in zip(left, right, strict=True):
+-        if a.case["id"] != b.case["id"]:
+-            raise ValueError("Different sessions in a paired comparison")
+-        a, b = cluster(a), cluster(b)
+-        pairs.append((a, b))
+-        changes[a.case["task"]].append(int(b.passed) - int(a.passed))
+-    if len({len(c) for c in changes.values()}) == 1:
+-        return paired(pairs)
+-
+-    # A contrast has eight episodes and an ordinary goal has four. Sample
+-    # whole clusters but compute the session-weighted change in each draw.
+-    sizes = np.array([len(c) for c in changes.values()])
+-    effects = np.array([sum(c) for c in changes.values()])
+-    n = len(sizes)
+-    indices = np.random.default_rng(48192).integers(n, size=(10_000, n))
+-    draws = np.sort(100 * effects[indices].sum(axis=1) / sizes[indices].sum(axis=1))
+-    counts = [
+-        sum(a.passed == first and b.passed == second for a, b in pairs)
+-        for first, second in ((True, True), (False, True), (True, False), (False, False))
+-    ]
+-    return [
+-        *counts,
+-        f"{100 * effects.sum() / sizes.sum():+.1f}",
+-        f"{draws[249]:+.1f} to {draws[9749]:+.1f}",
+-    ]
++    return paired([(cluster(a), cluster(b)) for a, b in zip(left, right, strict=True)])
+@@ -317,9 +277,0 @@
+-    if study.planning:
+-        for field in ("language", "wording"):
+-            for label in dict.fromkeys(e.case[field] for e in scores["context"]):
+-                groups.append(
+-                    [
+-                        f"All {label}",
+-                        *[fraction([e for e in run if e.case[field] == label]) for run in scores.values()],
+-                    ]
+-                )
+@@ -350,7 +301,0 @@
+-    if study.planning:
+-        for name, run in scores.items():
+-            slices[name]["All sessions"] = run
+-            slices[name]["Multi-turn"] = [e for e in run if len(e.rows) > 1]
+-            slices[name]["2+ final tools"] = [
+-                e for e in run if len(e.case["turns"][-1]["tools"].split()) >= 2
+-            ]
+@@ -467,3 +412 @@
+-                        "Second context policy runs the archived service from the [second sample](../followup/scores.md). "
+-                        if study.planning
+-                        else "First context policy runs the archived service from the [first sample](../context/scores.md). "
++                        "First context policy runs the archived service from the [first sample](../context/scores.md). "
+@@ -473,3 +416 @@
+-                    + "Previous Qwen runs the restored service. The "
+-                    + ("second" if study.planning else "old")
+-                    + " adapter on the new executor uses the earlier Qwen readout and decoder "
++                    + "Previous Qwen runs the restored service. The old adapter on the new executor uses the earlier Qwen readout and decoder "
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -71,2 +70,0 @@
+-        if self.planning:
+-            return ("previous", "second-context", "second-heads", *ARMS[2:])
+@@ -79,5 +77 @@
+-        return self.name != "context"
+-
+-    @property
+-    def planning(self):
+-        return self.name == "planning"
++        return self.name == "followup"
+@@ -88,3 +81,0 @@
+-PLANNING = Study("planning")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING)
+-BASELINES = {"first-context": INITIAL, "second-context": FOLLOWUP}
+@@ -94,3 +85 @@
+-    choices = parser.add_mutually_exclusive_group()
+-    choices.add_argument("--followup", action="store_true", help="Use the independent second sample")
+-    choices.add_argument("--planning", action="store_true", help="Use the third sample")
++    parser.add_argument("--followup", action="store_true", help="Use the independent second sample")
+@@ -98 +87 @@
+-    return args, PLANNING if args.planning else FOLLOWUP if args.followup else INITIAL
++    return args, FOLLOWUP if args.followup else INITIAL
+@@ -124 +113 @@
+-    rows = list(curriculum(expanded=study.expanded, planning=study.planning))
++    rows = list(curriculum(expanded=study.expanded))
+@@ -150,11 +138,0 @@
+-    if study.planning:
+-        files.extend(
+-            (
+-                "planning_examples.py",
+-                "context_tokens.py",
+-                "results/followup/versions/followup.patch",
+-                "results/followup/versions/context_policy.npz",
+-            )
+-        )
+-        result["followup_sha256"] = sha(FOLLOWUP.tasks)
+-        result["followup_protocol_sha256"] = sha(FOLLOWUP.protocol)
+@@ -186,2 +163,0 @@
+-    if study.planning:
+-        earlier.extend(load_queries(FOLLOWUP.tasks))
+@@ -211,5 +187 @@
+-    prior.update(
+-        row.message
+-        for _, batch in curriculum(expanded=study.expanded, planning=study.planning)
+-        for row, ctx in batch
+-    )
++    prior.update(row.message for _, batch in curriculum(expanded=study.expanded) for row, ctx in batch)
+--- a/eval/context_regression.py
++++ b/eval/context_regression.py
+@@ -13,8 +13 @@
+-from .context_protocol import (
+-    ARTIFACT,
+-    BASELINES,
+-    INITIAL,
+-    STUDIES,
+-    previous,
+-    select_study,
+-)
++from .context_protocol import ARTIFACT, FOLLOWUP, INITIAL, previous, select_study
+@@ -31,4 +24,2 @@
+-    for key, source in BASELINES.items():
+-        if source == study:
+-            break
+-        yield key, expand(load_queries(source.tasks)), sha(source.tasks), source.archive
++    if study.expanded:
++        yield "first-context", expand(load_queries(INITIAL.tasks)), sha(INITIAL.tasks), INITIAL.archive
+@@ -43 +34,3 @@
+-    if not archive and any(directory.resolve().is_relative_to(s.archive.resolve()) for s in STUDIES):
++    if not archive and any(
++        directory.resolve().is_relative_to(s.archive.resolve()) for s in (INITIAL, FOLLOWUP)
++    ):
+@@ -49,5 +41,0 @@
+-    # "first-context" identifies two directions of comparison. A model replayed
+-    # on old requests must never overwrite the old model tested on new requests.
+-    records = directory / "regression" if study.expanded else directory
+-    if run:
+-        records.mkdir(parents=True, exist_ok=True)
+@@ -56 +44 @@
+-            if archive and packed(records, name).exists():
++            if archive and packed(directory, name).exists():
+@@ -60,2 +48,2 @@
+-                write(records, name, load_queries(Path(tmp) / "qwen.jsonl"))
+-        if name in BASELINES:
++                write(directory, name, load_queries(Path(tmp) / "qwen.jsonl"))
++        if name == "first-context":
+@@ -63 +51 @@
+-            baseline = json.loads(BASELINES[name].protocol.read_text())
++            baseline = json.loads(INITIAL.protocol.read_text())
+@@ -67 +55 @@
+-        new, *b = read(records, name)
++        new, *b = read(directory, name)
+@@ -89 +77 @@
+-        options = {"expectation": ProgramExpected} if name in BASELINES else {}
++        options = {"expectation": ProgramExpected} if name == "first-context" else {}
+--- a/eval/context_study.py
++++ b/eval/context_study.py
+@@ -19 +19 @@
+-from backend import context_policy, qwen_policy
++from backend import qwen_policy
+@@ -25 +24,0 @@
+-    BASELINES,
+@@ -27 +26,2 @@
+-    STUDIES,
++    INITIAL,
++    PROTOCOL,
+@@ -60,4 +60,4 @@
+-def previous_module(stack, root, name):
+-    """Load a verified former adapter with the current state transitions and validators."""
+-    path = root / "backend" / (name + ".py")
+-    spec = importlib.util.spec_from_file_location("backend._previous_" + name, path)
++def same_backend_control(root):
++    """Load only the verified former Qwen adapter, using today's state transitions and validators."""
++    path = root / "backend" / "qwen_policy.py"
++    spec = importlib.util.spec_from_file_location("backend._previous_policy", path)
+@@ -65,3 +64,0 @@
+-    # Dataclasses look up postponed type annotations via the module registry.
+-    sys.modules[spec.name] = module
+-    stack.callback(sys.modules.pop, spec.name)
+@@ -69,10 +66 @@
+-    return module
+-
+-
+-def same_backend_control(stack, root, arm):
+-    if arm == "second-heads":
+-        old = previous_module(stack, root, "context_policy")
+-        stack.enter_context(patch.object(context_policy, "ContextReadout", old.ContextReadout))
+-        stack.enter_context(patch.object(context_policy, "Context", old.Context))
+-    adapter = previous_module(stack, root, "qwen_policy")
+-    stack.enter_context(patch.object(qwen_policy, "QwenPolicy", adapter.QwenPolicy))
++    return module.QwenPolicy
+@@ -115,10 +103,3 @@
+-        if arm in {"previous", "previous-heads", "second-heads", *BASELINES}:
+-            version = (
+-                BASELINES[arm].name
+-                if arm in BASELINES
+-                else "followup"
+-                if arm == "second-heads"
+-                else "final"
+-            )
+-            restored = stack.enter_context(snapshot(version))
+-        if arm == "previous" or arm in BASELINES:
++        if arm in {"previous", "previous-heads", "first-context"}:
++            restored = stack.enter_context(snapshot("context" if arm == "first-context" else "final"))
++        if arm in {"previous", "first-context"}:
+@@ -148,2 +129,2 @@
+-            if arm in {"previous-heads", "second-heads"}:
+-                same_backend_control(stack, restored, arm)
++            if arm == "previous-heads":
++                stack.enter_context(patch.object(qwen_policy, "QwenPolicy", same_backend_control(restored)))
+@@ -159,2 +140,2 @@
+-    elif arm == "previous" or arm in BASELINES:
+-        baseline = previous() if arm == "previous" else json.loads(BASELINES[arm].protocol.read_text())
++    elif arm in {"previous", "first-context"}:
++        baseline = previous() if arm == "previous" else json.loads(PROTOCOL.read_text())
+@@ -163,4 +143,0 @@
+-    elif arm == "second-heads":
+-        baseline = json.loads(FOLLOWUP.protocol.read_text())
+-        meta["adapter_sha256"] = baseline["code_sha256"]["backend/qwen_policy.py"]
+-        meta["context_sha256"] = baseline["context_sha256"]
+@@ -178 +155 @@
+-    parser.add_argument("--arm", choices=sorted({arm for s in STUDIES for arm in s.arms}))
++    parser.add_argument("--arm", choices=FOLLOWUP.arms)
+@@ -192 +169,3 @@
+-    if not archive and any(directory.resolve().is_relative_to(s.archive.resolve()) for s in STUDIES):
++    if not archive and any(
++        directory.resolve().is_relative_to(s.archive.resolve()) for s in (INITIAL, FOLLOWUP)
++    ):
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -17 +17 @@
+-from backend.qwen_policy import WEIGHTS
++from backend.qwen_policy import WEIGHTS, Readout, features
+@@ -21 +20,0 @@
+-from .context_tokens import representations
+@@ -23,0 +23 @@
++from .train_policy import embeddings
+@@ -42 +42 @@
+-def series(*, expanded=False, planning=False):
++def series(*, expanded=False):
+@@ -54,6 +53,0 @@
+-    if planning:
+-        if not expanded:
+-            raise ValueError("Training the planning model requires the full context curriculum")
+-        from .planning_examples import planning_batches
+-
+-        yield from planning_batches()
+@@ -105 +99 @@
+-def curriculum(*, expanded=False, planning=False):
++def curriculum(*, expanded=False):
+@@ -108 +102 @@
+-    for directory, rows in series(expanded=expanded, planning=planning):
++    for directory, rows in series(expanded=expanded):
+@@ -123,8 +117,14 @@
+-    records = [row for _, batch in batches for row, _ in batch]
+-    observations = np.stack(
+-        [ctx.vector(row.message, vocabulary) for _, batch in batches for row, ctx in batch]
+-    )
+-    return records, observations, *representations(batches, cache / "tokens")
+-
+-
+-def fit(rows, observations, vectors, local, offsets, lengths, epochs, seed=SEED):
++    base = Readout()
++    vectors, records, observations = [], [], []
++    for directory, batch in batches:
++        rows = [row for row, ctx in batch]
++        hidden = embeddings(rows, cache / directory)
++        vectors.append(features(hidden, base.center, base.scale))
++        del hidden
++        observations.extend(ctx.vector(row.message, vocabulary) for row, ctx in batch)
++        records.extend(rows)
++        print(directory or "initial", len(batch), flush=True)
++    return records, np.concatenate(vectors), np.stack(observations)
++
++
++def fit(rows, vectors, observations, epochs, seed=SEED):
+@@ -135 +135 @@
+-    x = torch.from_numpy(vectors).mul_(SCALE)
++    x = torch.from_numpy(vectors) * SCALE
+@@ -137,3 +136,0 @@
+-    token_bank = torch.from_numpy(local)
+-    starts = torch.from_numpy(offsets)
+-    sizes_by_row = torch.from_numpy(lengths)
+@@ -155 +152 @@
+-    shape = (x.shape[1], facts.shape[1], sum(sizes), token_bank.shape[1])
++    shape = (x.shape[1], facts.shape[1], sum(sizes))
+@@ -164,6 +161 @@
+-            # Pad just the current batch. Clamp padding to the same example's
+-            # last token and then mask it in attention.
+-            length = sizes_by_row[idx]
+-            columns = torch.arange(length.max())
+-            positions = starts[idx, None] + torch.minimum(columns, length[:, None] - 1)
+-            y = model(x[idx], facts[idx], token_bank[positions], length).split(sizes, dim=1)
++            y = model(x[idx], facts[idx]).split(sizes, dim=1)
+@@ -208,4 +200,4 @@
+-    batches = list(curriculum(expanded=True, planning=True))
+-    data = tensors(batches, args.cache)
+-    params = fit(*data, args.epochs)
+-    params.update(training_sha256=digest(batches), examples=len(data[0]))
++    batches = list(curriculum(expanded=True))
++    records, vectors, observations = tensors(batches, args.cache)
++    params = fit(records, vectors, observations, args.epochs)
++    params.update(training_sha256=digest(batches), examples=len(records))
+@@ -217 +209 @@
+-    print(args.output, params["training_sha256"], params["examples"])
++    print(args.output, params["training_sha256"], len(records))
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -21 +21 @@
+-CONTEXTS = {name: SAVED.parent / name for name in ("context", "followup")}
++CONTEXT = SAVED.parent / "context"
+@@ -25,2 +25,2 @@
+-    if version in CONTEXTS:
+-        meta = json.loads((CONTEXTS[version] / "protocol.json").read_bytes())
++    if version == "context":
++        meta = json.loads((CONTEXT / "protocol.json").read_bytes())
+@@ -68,2 +68 @@
+-            set(manifest("followup"))
+-            | set(manifest("context"))
++            set(manifest("context"))
+@@ -77,2 +76 @@
+-        # Walk backward through the context releases to the requested service.
+-        weights = CONTEXTS.get(version, CONTEXTS["context"])
++        # Restore the first context model before walking earlier deltas.
+@@ -80,8 +78,4 @@
+-            weights / "versions" / "context_policy.npz", destination / "backend/data/context_policy.npz"
+-        )
+-        patches = []
+-        for name, source in reversed(CONTEXTS.items()):
+-            patches.append(source / "versions" / (name + ".patch"))
+-            if name == version:
+-                break
+-        if version not in CONTEXTS:
++            CONTEXT / "versions" / "context_policy.npz", destination / "backend/data/context_policy.npz"
++        )
++        patches = [CONTEXT / "versions" / "context.patch"]
++        if version != "context":
+@@ -89 +83 @@
+-        if initial_heads or version not in {"original", "final", *CONTEXTS}:
++        if initial_heads or version not in {"original", "final", "context"}:
+@@ -91 +85 @@
+-        if version not in {"original", "final", *CONTEXTS}:
++        if version not in {"original", "final", "context"}:
+@@ -93 +87 @@
+-        if version not in {"guard", "final", *CONTEXTS}:
++        if version not in {"guard", "final", "context"}:
+@@ -137 +131 @@
+-        for name in ["original", *SUITES, "initial-heads", *CONTEXTS]:
++        for name in ["original", *SUITES, "initial-heads", "context"]:
+@@ -142,2 +136,2 @@
+-                    CONTEXTS[version]
+-                    if version in CONTEXTS
++                    CONTEXT
++                    if version == "context"

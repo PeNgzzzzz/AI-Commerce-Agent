@@ -1,0 +1,1176 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -44 +43,0 @@
+-    FILTER_SLOTS,
+@@ -47 +45,0 @@
+-    different_topic,
+@@ -426,2 +423,0 @@
+-            if self.proposal.goal == "bundle":
+-                return control if needs_consent else Action("plan_bundle", {})
+@@ -429,2 +424,0 @@
+-            if self.request.missing_topic:
+-                return Action("ask_clarification", {"field": "topic"})
+@@ -433,14 +426,0 @@
+-                if (
+-                    self.proposal.route == "new"
+-                    and len(self.request.changes.subcategories) == 1
+-                    and different_topic(self.state, self.request)
+-                ):
+-                    # The correction belongs to the newly requested search.
+-                    # Keep the old topic available for a later explicit return.
+-                    filters = merge_filters(
+-                        self.initial_filters(), self.request.changes, self.request.clear | {"budget"}
+-                    )
+-                    if not conflict(filters):
+-                        self.state = self.state.new_page(
+-                            Search(filters=filters), fresh=True, restore=self.proposal.treatment == "recall"
+-                        )
+@@ -558 +537,0 @@
+-                "first_priority": state.first_priority,
+@@ -560,2 +538,0 @@
+-                "opening": list(state.opening),
+-                "selection": list(state.selection),
+@@ -587 +564,11 @@
+-            self.state = self.state.new_page(replace(self.state.search, asked=True), fresh=True)
++            self.state = replace(
++                self.state,
++                search=replace(self.state.search, asked=True),
++                visible=(),
++                compared=(),
++                focus=None,
++                winner=None,
++                last_priority=None,
++                seen=frozenset(),
++                has_more=False,
++            )
+@@ -598,5 +585 @@
+-            if self.proposal and not (
+-                self.proposal.route == "new"
+-                and self.initial.search
+-                and self.initial.search is self.state.search
+-            ):
++            if self.proposal and not (self.proposal.route == "new" and self.initial.search):
+@@ -644 +626,0 @@
+-                first_priority=self.state.first_priority or self.state.last_priority or priority,
+@@ -646,2 +627,0 @@
+-                opening=self.state.opening or (tuple(positions) if review in {"compare", "both"} else ()),
+-                selection=tuple(positions),
+@@ -685 +664,0 @@
+-            opening=self.state.opening or (tuple(positions) if comparing else ()),
+@@ -733,11 +712,6 @@
+-        if (
+-            (not self.policy or self.state.bundle)
+-            and not read_only(self.request.text)
+-            and self.request.text
+-            not in {
+-                "start over",
+-                "reset",
+-                "clear search",
+-                "new search",
+-            }
+-        ):
++        if not read_only(self.request.text) and self.request.text not in {
++            "start over",
++            "reset",
++            "clear search",
++            "new search",
++        }:
+@@ -768,3 +741,0 @@
+-        if action.name == "plan_bundle":
+-            result = bundle_agent.handle(self, retrieve_products, get_lexical_index().by_id)
+-            return result if result is not None else self.clarify("bundle")
+@@ -801 +772 @@
+-            if field != "topic" and not self.state.search and self.request.changes != Constraints():
++            if not self.state.search and self.request.changes != Constraints():
+@@ -811,10 +781,0 @@
+-
+-    def initial_filters(self) -> Constraints:
+-        """Project only the selected slots onto the start of a new search."""
+-        req = self.request
+-        if not req.carry:
+-            return Constraints()
+-        source = req.source_filters or self.state.filters
+-        if not self.proposal or self.proposal.treatment != "recall":
+-            source = replace(source, subcategories=frozenset(), excluded_subcategories=frozenset())
+-        return merge_filters(source, Constraints(), FILTER_SLOTS - req.carry)
+@@ -846 +807,6 @@
+-            base = Search(filters=self.initial_filters())
++            base = Search(
++                filters=replace(
++                    state.filters, subcategories=frozenset(), excluded_subcategories=frozenset()
++                )
++            )
++            clear.update({"budget", "brand", "color", "stock"} - req.carry)
+@@ -876,7 +842 @@
+-        # A correction can retain filters without ranking the new products
+-        # against an old or explicitly rejected noun. Rebuild product names
+-        # from the final positive constraints in _effective_query.
+-        changed = base.mode == "text" and state.changes_category(filters)
+-        if changed and (not fresh or changes.excluded_subcategories):
+-            topic = self.vocabulary.article_pattern.sub(" ", topic).strip()
+-        elif not fresh:
++        if not fresh:
+@@ -897,2 +857,3 @@
+-        literal = fresh and not req.carry and not (changed and changes.excluded_subcategories)
+-        query = terms if literal or first_photo_request else _effective_query(topic, filters)
++        query = (
++            terms if (fresh and not req.carry) or first_photo_request else _effective_query(topic, filters)
++        )
+@@ -914,4 +875,12 @@
+-                self.state = state.new_page(
+-                    replace(search, filters=without(filters, field)),
+-                    fresh=True,
+-                    restore=bool(self.proposal and self.proposal.treatment == "recall"),
++                self.state = replace(
++                    state,
++                    visible=(),
++                    seen=frozenset(),
++                    compared=(),
++                    focus=None,
++                    winner=None,
++                    last_priority=None,
++                    continuation=None,
++                    pair=(),
++                    has_more=False,
++                    search=replace(search, filters=without(filters, field)),
+@@ -978 +947,11 @@
+-            self.state = self.state.new_page(replace(search, filters=without(filters, field)), fresh=True)
++            self.state = replace(
++                self.state,
++                search=replace(search, filters=without(filters, field)),
++                visible=(),
++                compared=(),
++                focus=None,
++                winner=None,
++                last_priority=None,
++                seen=frozenset(),
++                has_more=False,
++            )
+@@ -1011 +990,5 @@
+-            or state.changes_category(search.filters)
++            or (
++                search.filters.subcategories
++                and state.filters.subcategories
++                and search.filters.subcategories.isdisjoint(state.filters.subcategories)
++            )
+@@ -1100,3 +1083,2 @@
+-            state.new_page(
+-                search, fresh=fresh, restore=bool(self.proposal and self.proposal.treatment == "recall")
+-            ),
++            state,
++            search=search,
+@@ -1103,0 +1086,7 @@
++            compared=(),
++            focus=None,
++            winner=None,
++            last_priority=None if fresh else state.last_priority,
++            continuation=None,
++            pending=None,
++            pair=(),
+--- a/backend/bundle_agent.py
++++ b/backend/bundle_agent.py
+@@ -230,2 +230 @@
+-        if not turn.proposal:
+-            turn.planner = "local"
++        turn.planner = "local"
+@@ -237,2 +236 @@
+-    if not turn.proposal:
+-        turn.planner = "local"
++    turn.planner = "local"
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -39,2 +38,0 @@
+-    "boxer shorts": "boxers",
+-    "nightdresses": "nightdress",
+@@ -179,12 +176,0 @@
+-        # Include broad nouns only for binding category roles. A longer
+-        # catalog name such as "running shoes" still wins as one mention.
+-        self.topics = {
+-            "shoe": "shoes",
+-            "shoes": "shoes",
+-            "sneaker": "shoes",
+-            "sneakers": "shoes",
+-            "bag": "bags",
+-            "bags": "bags",
+-            **self.articles,
+-        }
+-        self.topic_pattern = pattern(self.topics)
+@@ -197,9 +182,0 @@
+-
+-    def topic_order(self, text: str, allowed: frozenset[str]) -> tuple[str, ...]:
+-        """A family is one phrase even when it names several catalog types."""
+-        names = []
+-        for word, negated in _mentions(self.topic_pattern, _words(text)):
+-            name = self.topics[word]
+-            if not negated and (name in allowed or word not in self.articles):
+-                names.append(name)
+-        return tuple(dict.fromkeys(names))
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20,12 +20,2 @@
+-VERSION = "shopping-context-5"
+-TRANSFER_SLOTS = ("budget", "color", "stock", "brand")
+-OUTPUTS = (
+-    "route",
+-    "goal",
+-    "scope",
+-    "treatment",
+-    "comparison",
+-    "description",
+-    "target",
+-    *("keep_" + slot for slot in TRANSFER_SLOTS),
+-)
++VERSION = "shopping-context-4"
++OUTPUTS = ("route", "goal", "scope", "treatment", "comparison", "description")
+@@ -62,5 +51,0 @@
+-    original: str = ""
+-    # (type, initial criterion, most recent criterion), newest inactive topic first.
+-    topics: tuple[tuple[str, str, str], ...] = ()
+-    opening: bool = False
+-    selection: bool = False
+@@ -80,4 +64,0 @@
+-            original=state.first_priority or state.last_priority or "",
+-            topics=tuple((t.article, t.first_priority or "", t.last_priority or "") for t in state.topics),
+-            opening=bool(state.opening),
+-            selection=bool(state.selection),
+@@ -142,17 +122,0 @@
+-        # Encode relations, not catalog IDs. A previously seen type can be
+-        # either the target of a return or the source of a single filter.
+-        named = vocabulary.topic_order(req.text, new.subcategories)
+-        saved = {article for article, _, _ in self.topics}
+-        values.extend(
+-            (
+-                self.original == "price",
+-                self.original == "rating",
+-                self.opening,
+-                self.selection,
+-                bool(saved),
+-                bool(named and req.names_active_topic(named[0], old.subcategories)),
+-                bool(named and req.names_active_topic(named[-1], old.subcategories)),
+-                bool(named and named[0] in saved),
+-                bool(named and named[-1] in saved),
+-            )
+-        )
+@@ -202,5 +166 @@
+-            if (
+-                not {*OUTPUTS, "version", "base", "scale", "shape"}.issubset(data.files)
+-                or data["version"].item() != VERSION
+-                or data["base"].item() != base_digest
+-            ):
++            if data["version"].item() != VERSION or data["base"].item() != base_digest:
+@@ -211,2 +170,0 @@
+-            if not set(self.network.state_dict()).issubset(data.files):
+-                raise ValueError("Incomplete context checkpoint")
+@@ -245,14 +203 @@
+-        resolve_transfer(result)
+-        criterion, original = context.criterion, context.original
+-        treatment = max(result["treatment"], key=result["treatment"].get)
+-        if treatment == "recall":
+-            role = max(result["target"], key=result["target"].get)
+-            req = Request.parse(
+-                message, vocabulary, context.size, context.mode, context.compared, interpret=False
+-            )
+-            target, _ = req.topic_roles(vocabulary, role)
+-            if not target and not req.changes.subcategories and context.topics:
+-                target = context.topics[0][0]
+-            saved = {article: (first, last) for article, first, last in context.topics}
+-            original, criterion = saved.get(target, ("", ""))
+-        resolve_criterion(result["goal"], criterion, original)
++        resolve_criterion(result["goal"], context.criterion)
+@@ -262,20 +207 @@
+-def resolve_transfer(scores):
+-    """Decode a nonempty subset only for an explicitly enumerated transfer.
+-
+-    The independent binary heads share training signal between short and
+-    long enumerations. 'All my filters' has a separate score, since it can
+-    copy a partial search without requiring every slot to be present.
+-    """
+-    treatment = scores["treatment"]
+-    if "carry_named" not in treatment:
+-        return
+-    margin = {}
+-    for slot in TRANSFER_SLOTS:
+-        logits = scores.pop("keep_" + slot)
+-        margin[slot] = logits["yes"] - logits["no"]
+-    # Maximum likelihood under the schema constraint of at least one slot.
+-    keep = [slot for slot, score in margin.items() if score > 0] or [max(margin, key=margin.get)]
+-    treatment["carry_" + "_".join(keep)] = treatment.pop("carry_named")
+-
+-
+-def resolve_criterion(scores, criterion, original=""):
++def resolve_criterion(scores, criterion):
+@@ -284,5 +210 @@
+-    for reference, target in (
+-        ("reuse", criterion),
+-        ("switch", other.get(criterion)),
+-        ("original", original or criterion),
+-    ):
++    for reference, target in (("reuse", criterion), ("switch", other.get(criterion))):
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -30,2 +29,0 @@
+-TOPIC_LIMIT = 4
+-Priority = Literal["price", "rating"]
+@@ -81,14 +78,0 @@
+-class Topic:
+-    """Session-only hard filters and criteria. Reopen by running a new catalog query."""
+-
+-    filters: Constraints
+-    first_priority: Priority | None = None
+-    last_priority: Priority | None = None
+-
+-    @property
+-    def article(self) -> str:
+-        (article,) = self.filters.subcategories
+-        return article
+-
+-
+-@dataclass(frozen=True)
+@@ -105,6 +89 @@
+-    last_priority: Priority | None = None
+-    first_priority: Priority | None = None
+-    # Page-local positions, never copied to a different page or topic.
+-    opening: tuple[int, ...] = ()
+-    selection: tuple[int, ...] = ()
+-    topics: tuple[Topic, ...] = ()
++    last_priority: Literal["price", "rating"] | None = None
+@@ -124,51 +102,0 @@
+-
+-    def changes_category(self, filters: Constraints) -> bool:
+-        """Compare the actual hard filters after replacement or correction."""
+-        old, new = self.filters.subcategories, filters.subcategories
+-        return bool(old and new and old.isdisjoint(new))
+-
+-    def active_topic(self) -> Topic | None:
+-        if (
+-            not self.search
+-            or self.search.mode != "text"
+-            or not self.visible
+-            or len(self.filters.subcategories) != 1
+-            or self.search.rejected
+-        ):
+-            return None
+-        return Topic(self.filters, self.first_priority or self.last_priority, self.last_priority)
+-
+-    def new_page(self, search: Search, *, fresh: bool, restore: bool = False) -> Conversation:
+-        """Expire all positional anchors at once, including on empty pages and corrections."""
+-        topics = self.topics
+-        first, last = self.first_priority or self.last_priority, self.last_priority
+-        names = search.filters.subcategories
+-        # Browsing a family such as bags must not overwrite each specific
+-        # search it happens to include, e.g. an earlier backpack shortlist.
+-        active = next(iter(names)) if len(names) == 1 else None
+-        if fresh:
+-            earlier = next((t for t in topics if t.article == active), None) if restore else None
+-            first = earlier.first_priority if earlier else None
+-            last = earlier.last_priority if earlier else None
+-            if current := self.active_topic():
+-                topics = (current, *topics)
+-        topics = tuple(t for t in topics if t.article != active)[:TOPIC_LIMIT]
+-        return replace(
+-            self,
+-            search=search,
+-            topics=topics if search.mode == "text" else (),
+-            first_priority=first,
+-            last_priority=last,
+-            visible=(),
+-            compared=(),
+-            selection=(),
+-            opening=(),
+-            focus=None,
+-            winner=None,
+-            pair=(),
+-            seen=frozenset(),
+-            has_more=False,
+-            continuation=None,
+-            pending=None,
+-            pending_choice=None,
+-        )
+@@ -224,2 +151,0 @@
+-            *state.opening,
+-            *state.selection,
+@@ -228,26 +153,0 @@
+-        for group in (state.opening, state.selection):
+-            if len(group) > 3 or len(group) != len(set(group)):
+-                raise ValueError("Invalid page reference")
+-        if state.selection and state.winner not in state.selection:
+-            raise ValueError("Winner is outside the selected group")
+-        if state.first_priority and not state.last_priority:
+-            raise ValueError("Missing latest priority")
+-        if state.topics and (
+-            len(state.topics) > TOPIC_LIMIT
+-            or state.bundle
+-            or not state.search
+-            or state.search.mode != "text"
+-        ):
+-            raise ValueError("Invalid topic history")
+-        names = state.filters.subcategories
+-        used = set(names) if len(names) == 1 else set()
+-        for topic in state.topics:
+-            if (
+-                topic.article in used
+-                or topic.article in topic.filters.excluded_subcategories
+-                or topic.article not in get_lexical_index().vocabulary.articles.values()
+-                or bool(topic.first_priority) != bool(topic.last_priority)
+-                or conflict(topic.filters)
+-            ):
+-                raise ValueError("Invalid saved topic")
+-            used.add(topic.article)
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -12 +12 @@
+-from .policy import GROUP_SCOPES, SINGLE, SINGLE_SCOPES, TOPIC_OPERATIONS, Plan
++from .policy import GROUP_SCOPES, SINGLE, SINGLE_SCOPES, Plan
+@@ -88,57 +87,0 @@
+-FILTER_SLOTS = {"budget", "color", "brand", "stock"}
+-
+-
+-def bind_topic(plan: Plan, req: Request, state: Conversation, vocabulary: CatalogVocabulary) -> Request:
+-    """Bind the predicted roles to known searches. Never use an unrelated fallback donor."""
+-    target, donor = req.topic_roles(vocabulary, plan.target)
+-    missing = replace(req, missing_topic=True)
+-    saved = {t.article: t.filters for t in state.topics}
+-    source = None
+-    carry = set()
+-    if plan.treatment == "recall":
+-        if not req.changes.subcategories and not req.changes.excluded_subcategories and state.topics:
+-            target = state.topics[0].article
+-        source = saved.get(target)
+-        if source is None:
+-            return missing
+-        carry = FILTER_SLOTS - req.clear
+-    elif plan.treatment.startswith("carry_"):
+-        if not donor or req.names_active_topic(donor, state.filters.subcategories):
+-            source = state.filters if state.search else None
+-        else:
+-            source = saved.get(donor)
+-        if source is None:
+-            return missing
+-        slots = plan.treatment.removeprefix("carry_")
+-        carry = (FILTER_SLOTS if slots == "filters" else set(slots.split("_"))) - req.clear
+-        if slots != "filters":
+-            # Only a named constraint that exists can be borrowed. An
+-            # absent saved budget must not silently become an unlimited one.
+-            # Explicit new values can also fill slots named together with a
+-            # transfer. The executor applies those values after the copy.
+-            available = merge_filters(source, req.changes, req.clear)
+-            supplied = {
+-                "budget": available.min_price is not None or available.max_price is not None,
+-                "color": bool(available.colors or available.excluded_colors),
+-                "brand": bool(available.brands or available.excluded_brands),
+-                "stock": available.in_stock,
+-            }
+-            if not all(supplied[s] for s in carry):
+-                return missing
+-    if not target or not (types := req.topic_types(target)):
+-        return missing
+-    if plan.treatment != "recall" and req.carry - req.clear - carry:
+-        return missing
+-    # Do not send the donor noun to lexical or semantic retrieval. Only
+-    # the selected slots, plus explicit edits, survive into the new search.
+-    topic = target.replace("_", " ")
+-    return replace(
+-        req,
+-        changes=replace(req.changes, subcategories=types),
+-        query=topic,
+-        topic=topic,
+-        source_filters=source,
+-        carry=carry,
+-    )
+-
+-
+@@ -157,6 +99,0 @@
+-    if plan.treatment in TOPIC_OPERATIONS:
+-        return bind_topic(plan, req, state, vocabulary)
+-    if plan.route == "new" and req.carry:
+-        # Literal evidence may veto a proposed reset, never authorize a
+-        # transfer the model did not request (including backup searches).
+-        return replace(req, missing_topic=True)
+@@ -238,0 +176,9 @@
++    if state.search and changes.subcategories:
++        if plan.treatment in {"carry_budget", "carry_color"} and not req.carry:
++            slot = plan.treatment.removeprefix("carry_")
++            if slot not in req.clear:
++                return replace(req, carry={slot})
++        if plan.treatment == "carry_filters" and not (
++            req.carry and re.search(r"\b(?:only|just|solely|alone)\b|仅|只", req.raw, re.IGNORECASE)
++        ):
++            return replace(req, carry={"color", "brand", "budget", "stock"})
+@@ -382 +327,0 @@
+-    selected = list(state.selection) if state else []
+@@ -396,3 +340,0 @@
+-        "opening": list(state.opening) if state else [],
+-        "selection": selected,
+-        "passed": [i for i in selected if i != winner] if len(selected) == 2 and winner in selected else [],
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -8 +8 @@
+-from typing import Annotated, Literal, get_args
++from typing import Annotated, Literal
+@@ -23 +22,0 @@
+-        "bundle",
+@@ -67,3 +65,0 @@
+-        "opening",
+-        "selection",
+-        "passed",
+@@ -84,13 +79,0 @@
+-        "carry_brand",
+-        "carry_stock",
+-        "carry_budget_stock",
+-        "carry_budget_color",
+-        "carry_color_stock",
+-        "carry_budget_brand",
+-        "carry_color_brand",
+-        "carry_stock_brand",
+-        "carry_budget_color_stock",
+-        "carry_budget_color_brand",
+-        "carry_budget_stock_brand",
+-        "carry_color_stock_brand",
+-        "carry_budget_color_stock_brand",
+@@ -98,4 +81 @@
+-        "recall",
+-        "redirect",
+-    ]
+-    target: Literal["", "first", "last"] = ""
++    ]
+@@ -112,2 +91,0 @@
+-        if self.goal == "bundle" and (self.route != "new" or self.treatment != "literal" or self.article):
+-            raise ValueError("A new shopping list requires explicit items")
+@@ -134,5 +112,2 @@
+-        if self.treatment in TOPIC_OPERATIONS:
+-            if self.route != "new":
+-                raise ValueError("Only a new search can transfer constraints")
+-        elif self.target:
+-            raise ValueError("Article roles require a change of topic")
++        if self.treatment.startswith("carry_") and self.route != "new":
++            raise ValueError("Only a new search can transfer constraints")
+@@ -150,2 +124,0 @@
+-        if self.target:
+-            data["target"] = self.target
+@@ -155,5 +127,0 @@
+-TOPIC_OPERATIONS = {
+-    name
+-    for name in get_args(Plan.model_fields["treatment"].annotation)
+-    if name.startswith("carry_") or name in {"redirect", "recall"}
+-}
+@@ -161 +129 @@
+-NO_SCOPE = {"list", "bundle", "product", "help", "more", "photo", "decline", "confirm", "resume"}
++NO_SCOPE = {"list", "product", "help", "more", "photo", "decline", "confirm", "resume"}
+@@ -165,3 +132,0 @@
+-    "opening",
+-    "selection",
+-    "passed",
+@@ -182 +146,0 @@
+-    "passed",
+@@ -195,2 +158,0 @@
+-    "opening",
+-    "selection",
+@@ -247 +208,0 @@
+-    schema["properties"]["target"].pop("default")
+@@ -270,3 +230,0 @@
+-                "An initial priority can differ from the last. On recall use the requested topic's criteria. "
+-                "Scope opening is the first comparison on this page. Selection is the last choice group. "
+-                "Passed is the unchosen member of that two-item group even after another comparison. "
+@@ -288,6 +246,2 @@
+-                "exclude_color for a rejection, all_colors for releasing a color filter. "
+-                "Route new with treatment carry_* transfers only the named filters to a different category, "
+-                "carry_filters transfers all, redirect changes category without filters and recall reopens "
+-                "a saved category with its own filters. For two named types in such a request set target "
+-                "to first or last in mention order, otherwise ''. Use new with goal bundle, scope none and "
+-                "literal only when the shopper wants multiple items as a set. "
++                "exclude_color for a rejection, all_colors for releasing a color filter, carry_budget, "
++                "carry_color or carry_filters for transferring filters to a new category. "
+@@ -313,11 +266,0 @@
+-                        "first_priority": state.first_priority,
+-                        "opening": state.opening,
+-                        "selection": state.selection,
+-                        "saved_topics": [
+-                            {
+-                                "article": t.article,
+-                                "first_priority": t.first_priority,
+-                                "last_priority": t.last_priority,
+-                            }
+-                            for t in state.topics
+-                        ],
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -45 +45 @@
+-    r"products?|ones?|options?|pairs?|that|which|are|is|priced|cost(?:s|ing)?|(?:selling|going) for)\s+)*"
++    r"products?|ones?|options?|pairs?|that|which|are|is|priced|cost(?:s|ing)?|selling for)\s+)*"
+@@ -49 +48,0 @@
+-    r"remov(?:e|ing)|eliminat(?:e|ing)|"
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -96 +95,0 @@
+-        TOPIC_OPERATIONS,
+@@ -130,8 +128,0 @@
+-        treatments = {
+-            name
+-            for name in scores["treatment"]
+-            if (name == "literal" or route in {"new", "edit"})
+-            and (name not in TOPIC_OPERATIONS or route == "new")
+-            and (name != "add_color" or route == "edit")
+-        }
+-        strategy = best("treatment", treatments)
+@@ -139,2 +129,0 @@
+-            if goal == "bundle" and route != "new":
+-                continue
+@@ -155,4 +144,2 @@
+-            treatment = "literal" if goal == "bundle" else strategy
+-            score = scores["route"][route] + scores["goal"][goal] + scores["treatment"][treatment]
+-            valid.append((score, route, goal, treatment))
+-    _, route, goal, treatment = max(valid)
++            valid.append((scores["route"][route] + scores["goal"][goal], route, goal))
++    _, route, goal = max(valid)
+@@ -172,2 +158,0 @@
+-            else:
+-                available.difference_update({"mentioned", "except", "with_focus", "before_focus"})
+@@ -176 +161 @@
+-    if route in {"current", "next"} or goal == "bundle" or scores["article"][article] < 0.16:
++    if route in {"current", "next"} or scores["article"][article] < 0.16:
+@@ -179,5 +164,7 @@
+-    target = ""
+-    if treatment in TOPIC_OPERATIONS:
+-        names = get_lexical_index().vocabulary.topic_order(req.text, req.changes.subcategories)
+-        if len(names) == 2:
+-            target = best("target")
++    treatment = best("treatment")
++    if (
++        route in {"current", "next"}
++        or (route != "new" and treatment.startswith("carry_"))
++        or (route != "edit" and treatment == "add_color")
++    ):
++        treatment = "literal"
+@@ -199 +185,0 @@
+-        target=target,
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -23,2 +22,0 @@
+-    "包包": "bags",
+-    "箱包": "bags",
+@@ -35,18 +32,0 @@
+-    "平角内裤": "boxers",
+-    "三角内裤": "briefs",
+-    "印度紧腿裤": "churidar",
+-    "印度长巾": "dupatta",
+-    "内衣背心": "innerwear vests",
+-    "仿牛仔打底裤": "jeggings",
+-    "印度长衫套装": "kurta sets",
+-    "印度长衫": "kurtas",
+-    "印度短衫": "kurtis",
+-    "家居短裤": "lounge shorts",
+-    "保暖围脖": "mufflers",
+-    "宽褶裤": "patiala",
+-    "印度灯笼裤": "salwar",
+-    "纱丽": "sarees",
+-    "鞋配件": "shoe accessories",
+-    "女上衣": "tops",
+-    "男士贴身平角裤": "trunk",
+-    "长款上衣": "tunics",
+@@ -178,5 +157,0 @@
+-    "库存不限": "any availability",
+-    "不限库存": "any availability",
+-    "有没有货都行": "any availability",
+-    "有没有货无所谓": "any availability",
+-    "有无现货都行": "any availability",
+@@ -303 +277,0 @@
+-_TOPIC_GROUPS = {"shoes": _SHOES, "bags": _BAGS}
+@@ -399,2 +373 @@
+-        r"\b((?:lift|drop|rais|increas|remov|chang|keep|scrap|set|reset|adjust|lower|reduc)\w* "
+-        r"(?:the|my|that|our) (?:new |old |previous |original |current )?)cap\b",
++        r"\b((?:lift|drop|rais|increas|remov|chang|keep|scrap)\w* (?:the|my|that|our) )cap\b",
+@@ -427,3 +400 @@
+-        text = re.sub(r"第[一二三四五六七八九十\d]+(?:条消息|个问题|轮|次|回|句话|页)", " ", text)
+-        # In 之前二选一 the characters 前二 are not a request for cards 1 and 2.
+-        text = re.sub(r"(?<![第\d])[二三23]选[一1](?!\d)", " ", text)
++        text = re.sub(r"第[一二三四五六七八九十\d]+(?:条消息|个问题|轮对话|次请求|句话|次要求)", " ", text)
+@@ -477,9 +447,0 @@
+-    # Distribute an explicit release across two coordinated filter names.
+-    # Limit this to bare slot names. “Any color and in stock” is a new
+-    # requirement for stock, as is “any color and price under $70” for price.
+-    names = r"(?:price|budget|brand|colou?r|availability)"
+-    text = re.sub(
+-        rf"\bany ({names}) (?:and|or) ({names})(?=$|[.,!?]|\s+(?:is|are|will|would|works?|please)\b)",
+-        r"any \1 any \2",
+-        text,
+-    )
+@@ -586,2 +547,0 @@
+-    # "Our first side-by-side" dates a comparison. "Second and third
+-    # side by side" names two products and must retain both positions.
+@@ -589,11 +549 @@
+-        r"\b(?:our|your|my) (?:last|first|second|third) side[ -]by[ -]side\b",
+-        "comparison",
+-        clean,
+-    )
+-    clean = re.sub(
+-        r"\b(?:last|first|second|third) (?=(?:time|page|round|matchup|choice|comparison|search|batch|"
+-        r"criterion|priority|preference|decision|selection|recommendation|rule|pick|deciding factor|"
+-        r"side[ -]by[ -]side (?:comparison|view)|pair (?:that )?(?:we|you|i) compared|"
+-        r"(?:used|chose|decided|picked|compared|recommended|put side by side))\b)",
+-        "",
+-        clean,
++        r"\b(?:last|first) (?=(?:time|page|round|matchup|choice|comparison|search|batch)\b)", "", clean
+@@ -608,2 +558 @@
+-        r"\b(opened|viewed|inspected|mentioned|discussed|looked at|asked about|compared|recommended) "
+-        r"(?:first|last)\b(?! (?:and|or|with|vs|one|item|option|result)\b)",
++        r"\b(opened|viewed|inspected|mentioned|discussed|looked at|asked about) first\b",
+@@ -741,19 +689,0 @@
+-    source_filters: Constraints | None = None
+-    missing_topic: bool = False
+-
+-    def topic_roles(self, vocabulary: CatalogVocabulary, target: str) -> tuple[str, str]:
+-        """Return the model-named target and donor. Never invent a missing category."""
+-        names = vocabulary.topic_order(self.text, self.changes.subcategories)
+-        if len(names) == 1:
+-            return names[0], ""
+-        if len(names) == 2 and target in {"first", "last"}:
+-            first, last = names
+-            return (first, last) if target == "first" else (last, first)
+-        return "", ""
+-
+-    def topic_types(self, name: str) -> frozenset[str]:
+-        return _TOPIC_GROUPS.get(name, frozenset({name})) - self.changes.excluded_subcategories
+-
+-    def names_active_topic(self, name: str, active: frozenset[str]) -> bool:
+-        types = self.topic_types(name)
+-        return bool(active and active <= _FAMILY_MEMBERS.get(types, types))
+--- a/backend/shopping_responses.py
++++ b/backend/shopping_responses.py
+@@ -6 +6 @@
+-from .shopping_language import Request, display_term
++from .shopping_language import Request
+@@ -9,4 +8,0 @@
+-    "topic": (
+-        "I can't link that search to a saved filter. Which product and filters should I use?",
+-        "我没能确认要沿用哪次搜索的条件。请告诉我想找的品类和要保留的条件。",
+-    ),
+@@ -199,10 +194,0 @@
+-    if state.pending == "topic":
+-        # An unavailable source is not permission to compare or modify the
+-        # unrelated page that remains visible. Offer explicit returns only.
+-        return [
+-            request.say(
+-                f"Reopen the {topic.article.replace('_', ' ')} search",
+-                f"回到之前的{display_term(topic.article)}搜索",
+-            )
+-            for topic in state.topics[:2]
+-        ]
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -23 +22,0 @@
+-    TOPIC_MINIMUMS,
+@@ -26,2 +24,0 @@
+-    topic_groups,
+-    topic_path,
+@@ -48,3 +44,0 @@
+-    "sixth-context": "Sixth context policy",
+-    "sixth-heads": "Sixth adapter, new executor",
+-    "recent-only": "Recent state only",
+@@ -152,3 +146 @@
+-            if last and mode == "recent-only":
+-                wanted = src["recent"]
+-            elif last:
++            if last:
+@@ -227 +219 @@
+-        if name in {"context", "without-history", "scene-only", "recent-only"} and (
++        if name in {"context", "without-history", "scene-only"} and (
+@@ -243,3 +235 @@
+-    for variant in ("without-history", "scene-only", "recent-only"):
+-        if variant not in scores:
+-            continue
++    for variant in ("without-history", "scene-only"):
+@@ -248,41 +237,0 @@
+-
+-
+-def topic_subsets(run):
+-    groups = {label: [] for label in TOPIC_MINIMUMS}
+-    for episode in run:
+-        for group in topic_groups(episode.case["turns"]):
+-            groups[group].append(episode)
+-    return groups
+-
+-
+-def checkpoints(earlier, current):
+-    """Inspect the operation itself when both systems still have a valid history."""
+-    groups = defaultdict(list)
+-    for before, after in zip(earlier, current, strict=True):
+-        if before.case["id"] != after.case["id"]:
+-            raise ValueError("Unmatched dialogue checkpoints")
+-        turns = after.case["turns"]
+-        indices = {}
+-        seen = set()
+-        for i, names in topic_path(turns):
+-            if seen:
+-                indices.setdefault("First category change", i)
+-            if names in seen:
+-                indices.setdefault("First return", i)
+-            seen.add(names)
+-        for n in (5, 7, 12):
+-            if len(turns) >= n:
+-                indices[f"Last turn of {n}+ turns"] = len(turns) - 1
+-        for label, i in indices.items():
+-            valid = all(r["passed"] for ep in (before, after) for r in ep.rows[:i])
+-            groups[label].append((valid, before.rows[i]["passed"], after.rows[i]["passed"]))
+-    return [
+-        [
+-            name,
+-            len(rows),
+-            sum(v for v, _, _ in rows),
+-            passed([a for v, a, _ in rows if v]),
+-            passed([b for v, _, b in rows if v]),
+-        ]
+-        for name, rows in groups.items()
+-    ]
+@@ -362,3 +310,0 @@
+-    if study.topics:
+-        for key, run in scores.items():
+-            slices[key].update(topic_subsets(run))
+@@ -502,30 +447,0 @@
+-                    + (
+-                        " Category changes require disjoint product types in the expected filters. "
+-                        "A return revisits an earlier type after a change. These groups can overlap. "
+-                        "Length counts every turn, including setup failures."
+-                        if study.topics
+-                        else ""
+-                    )
+-                ),
+-                *(
+-                    [
+-                        "## Decisions after a correct setup in both versions",
+-                        table(
+-                            [
+-                                "Step",
+-                                "Eligible sessions",
+-                                "Both setups passed",
+-                                "Sixth policy",
+-                                "Current policy",
+-                            ],
+-                            checkpoints(scores[baseline], scores["context"]),
+-                        ),
+-                        (
+-                            "These counts isolate a single operation. A session contributes to the two rightmost "
+-                            "columns only if both versions passed every preceding turn. The eligible count "
+-                            "includes earlier failures. The groups overlap. The complete-session table above "
+-                            "retains failures at any point in the conversation."
+-                        ),
+-                    ]
+-                    if study.topics
+-                    else []
+@@ -569,12 +485,3 @@
+-                    "with today's slot validation and service. "
+-                    + (
+-                        "All interventions preserve the setup and final request. No model history clears all final learned "
+-                        "history features. Scene label only retains the scene. Both retain the full execution state. "
+-                        "Recent state only removes inactive categories, the original criterion, the opening comparison "
+-                        "and the prior choice group before the final plan and its execution. The latest criterion, "
+-                        "comparison, winner, focus and active filters remain available."
+-                        if study.topics
+-                        else "The history interventions preserve every setup, the full original request, "
+-                        "the validator and the actual catalog state. Only the learned policy's final input changes. No model history clears "
+-                        "all history features, including the label. Scene label only keeps the old label while removing the richer session fields."
+-                    )
++                    "with today's slot validation and service. The history interventions preserve every setup, the full original request, "
++                    "the validator and the actual catalog state. Only the learned policy's final input changes. No model history clears "
++                    "all history features, including the label. Scene label only keeps the old label while removing the richer session fields."
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -32 +31,0 @@
+-ROUTING_TASKS = SOURCE / "topics_routing.jsonl"
+@@ -50,35 +48,0 @@
+-# Counts refer to goals, before crossing two languages and two endings.
+-# Twelve turns put the first request outside the ten-turn transcript buffer.
+-TOPIC_MINIMUMS = {
+-    "Category change": 40,
+-    "Return to a category": 16,
+-    "5+ turns": 48,
+-    "7+ turns": 24,
+-    "12+ turns": 8,
+-    "5+ turns and category change": 20,
+-    "5+ turns within one category": 16,
+-}
+-
+-
+-def topic_path(turns):
+-    """Indices and types at the beginning of each disjoint category."""
+-    previous = frozenset()
+-    for i, turn in enumerate(turns):
+-        names = frozenset(turn.get("filters", {}).get("subcategories", ()))
+-        if names and names.isdisjoint(previous):
+-            yield i, names
+-            previous = names
+-
+-
+-def topic_groups(turns):
+-    """Determine overlapping groups from expected filters and length alone."""
+-    path = [names for _, names in topic_path(turns)]
+-    if len(path) > 1:
+-        yield "Category change"
+-    if len(path) > len(set(path)):
+-        yield "Return to a category"
+-    for length in (5, 7, 12):
+-        if len(turns) >= length:
+-            yield f"{length}+ turns"
+-    if len(turns) >= 5 and path:
+-        yield "5+ turns and category change" if len(path) > 1 else "5+ turns within one category"
+@@ -111,2 +75 @@
+-            controls = ("recent-only",) if self.topics else ()
+-            return ("previous", baseline, adapter, *ARMS[2:], *controls)
++            return ("previous", baseline, adapter, *ARMS[2:])
+@@ -135,5 +98 @@
+-        return self.name == "continuity" or self.topics
+-
+-    @property
+-    def topics(self):
+-        return self.name == "topics"
++        return self.name == "continuity"
+@@ -148 +106,0 @@
+-            topics=self.topics,
+@@ -158,2 +116 @@
+-TOPICS = Study("topics")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING, CONTINUITY, TOPICS)
++STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING, CONTINUITY)
+@@ -166 +122,0 @@
+-    "sixth-context": CONTINUITY,
+@@ -236,4 +191,0 @@
+-    if study.topics:
+-        files.extend(("topics_development.json", "topic_routing.py"))
+-        result["minimum_goals"] = TOPIC_MINIMUMS
+-        result["routing_pairs"] = 8
+@@ -256,62 +207,0 @@
+-
+-
+-def validate_routing(prior, ids):
+-    """Matched single-item transfers and genuine two-item shopping lists."""
+-    from backend.embeddings import load_catalog
+-
+-    rows = load_queries(ROUTING_TASKS)
+-    if (
+-        len(rows) != 16
+-        or len({t["id"] for t in rows} - ids) != 16
+-        or len({t["contrast"] for t in rows}) != 8
+-    ):
+-        raise ValueError("Expected eight fresh pairs")
+-    catalog = load_catalog()
+-    seen = set()
+-    for group in (rows[::2], rows[1::2]):
+-        validate_tasks(group, expanded=True)
+-    for single, both in zip(rows[::2], rows[1::2], strict=True):
+-        if (
+-            single["contrast"] != both["contrast"]
+-            or len(single["setup"]) != 1
+-            or single["setup"] != both["setup"]
+-        ):
+-            raise ValueError("Routing histories must match")
+-        start = single["setup"][0]
+-        left, right = single["probe"], both["probe"]
+-        types = [*start["filters"]["subcategories"], *left["filters"]["subcategories"]]
+-        source, retained = (
+-            {k: v for k, v in row["filters"].items() if k != "subcategories"} for row in (start, left)
+-        )
+-        if (
+-            (single["family"], both["family"]) != ("transfer", "bundle")
+-            or start["tools"] != "search_products"
+-            or left["tools"] != "search_products"
+-            or len(types) != 2
+-            or len(set(types)) != 2
+-            or not retained
+-            or source == retained
+-            or any(source.get(k) != v for k, v in retained.items())
+-            or set(right["items"]) != set(types)
+-            or len(right["items"]) != 2
+-            or right["filters"]
+-            or right["tools"] != "plan_bundle search_candidates optimize_bundle"
+-        ):
+-            raise ValueError("Invalid routing contrast")
+-        low = sum(
+-            min(
+-                p["price"]
+-                for p in catalog
+-                if p["subcategory"] == name and p["inventory_status"] == "in_stock"
+-            )
+-            for name in types
+-        )
+-        if low > right["total_cap"]:
+-            raise ValueError("Infeasible bundle")
+-        for lang in ("en", "zh"):
+-            for phrase in (start[lang], *left[lang], *right[lang]):
+-                key = normalized(phrase)
+-                if key in prior or key in seen:
+-                    raise ValueError(f"Repeated routing phrase {phrase!r}")
+-                seen.add(key)
+-    return {"routing_sha256": sha(ROUTING_TASKS), "routing_messages": len(seen)}
+@@ -350,2 +239,0 @@
+-    if study.topics:
+-        prior.update(json.loads((SOURCE / "topics_development.json").read_text()))
+@@ -404,7 +291,0 @@
+-    coverage = {}
+-    if study.topics:
+-        counts = Counter(group for task in tasks for group in topic_groups([*task["setup"], task["probe"]]))
+-        if any(counts[k] < n for k, n in TOPIC_MINIMUMS.items()):
+-            raise ValueError(f"Insufficient cross-category or long-dialogue coverage: {counts}")
+-        coverage["topic_goals"] = dict(counts)
+-        coverage.update(validate_routing(old | set(seen), {t["id"] for t in [*tasks, *earlier]}))
+@@ -412 +292,0 @@
+-        **coverage,
+@@ -428 +308 @@
+-        if study.tasks.exists() or (study.topics and ROUTING_TASKS.exists()):
++        if study.tasks.exists():
+--- a/eval/context_study.py
++++ b/eval/context_study.py
+@@ -15 +15 @@
+-from dataclasses import asdict, replace
++from dataclasses import asdict
+@@ -57,23 +57 @@
+-    data = asdict(ctx)
+-    # Preserve the exact empty and scene-only digests from earlier studies.
+-    for key in ("topics", "original", "opening", "selection"):
+-        if key in data and not data[key]:
+-            del data[key]
+-    return hashlib.sha256(json.dumps(data, default=sorted, sort_keys=True).encode()).hexdigest()
+-
+-
+-def recent_only(state):
+-    """Keep the sixth policy's memory, removing only the four new fields."""
+-    return replace(state, topics=(), first_priority=None, opening=(), selection=())
+-
+-
+-def session_snapshot(state):
+-    """Auditable state before an intervention. Exclude transcripts, products and embeddings."""
+-    return {
+-        "first_priority": state.first_priority,
+-        "last_priority": state.last_priority,
+-        "opening": list(state.opening),
+-        "selection": list(state.selection),
+-        "winner": state.winner,
+-        "topics": [topic.article for topic in state.topics],
+-    }
++    return hashlib.sha256(json.dumps(asdict(ctx), default=sorted, sort_keys=True).encode()).hexdigest()
+@@ -104 +82 @@
+-    """Intervene only on the final turn. Track the exact inputs to each forward."""
++    """Keep the real request and state in the executor. Intervene on the final learned inputs only."""
+@@ -108 +85,0 @@
+-    model_plan = transfer.agent.ShoppingTurn.model_plan
+@@ -114,19 +90,0 @@
+-
+-    def plan(turn, *, after_search):
+-        if not after_search:
+-            events[-1]["session"] = session_snapshot(turn.state)
+-        if not after_search and events[-1]["final"]:
+-            full = Context.observe(turn.state)
+-            recent = recent_only(turn.state)
+-            events[-1].update(before=context_digest(full), recent=context_digest(Context.observe(recent)))
+-            if arm == "recent-only":
+-                # Apply only at the actual model boundary. Direct actions
+-                # (e.g. explicit consent) must keep the original state.
+-                decide = turn.policy.decide
+-
+-                def limited(state, text):
+-                    turn.state = recent_only(state)
+-                    return decide(turn.state, text)
+-
+-                turn.policy = replace(turn.policy, decide=limited)
+-        return model_plan(turn, after_search=after_search)
+@@ -143,2 +101 @@
+-        actual = event.pop("before", context_digest(context))
+-        event.update(mode=context.mode, actual=actual, used=context_digest(applied))
++        event.update(mode=context.mode, actual=context_digest(context), used=context_digest(applied))
+@@ -148 +104,0 @@
+-    stack.enter_context(patch.object(transfer.agent.ShoppingTurn, "model_plan", plan))
+--- a/eval/service.py
++++ b/eval/service.py
+@@ -68,4 +67,0 @@
+-                    # Wait for Uvicorn to bind before opening client sockets.
+-                    if not Path(address).exists():
+-                        time.sleep(0.1)
+-                        continue
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -42,3 +42 @@
+-def series(
+-    *, expanded=False, planning=False, handoff=False, grounding=False, continuity=False, topics=False
+-):
++def series(*, expanded=False, planning=False, handoff=False, grounding=False, continuity=False):
+@@ -80,6 +77,0 @@
+-    if topics:
+-        if not continuity:
+-            raise ValueError("The topics curriculum builds on continuity")
+-        from .topics_examples import topics_batches
+-
+-        yield from topics_batches()
+@@ -131,24 +123 @@
+-def past(ctx, row, rng, articles):
+-    """Sample independent older episodes, without looking at the action labels."""
+-    if ctx.mode == "start":
+-        return ctx
+-    saved = getattr(row, "saved", "")
+-    candidates = [x for x in articles if x not in ctx.filters.subcategories and x != saved]
+-    prior = ([saved] if saved else []) + rng.sample(candidates, rng.choice((0, 0, 1, 2, 3)))
+-    topics = []
+-    for name in prior:
+-        last = rng.choice(("price", "rating", ""))
+-        first = rng.choice(("price", "rating")) if last else ""
+-        topics.append((name, first, last))
+-    return replace(
+-        ctx,
+-        original=rng.choice(("price", "rating")) if ctx.criterion else "",
+-        topics=tuple(topics),
+-        opening=bool(ctx.compared),
+-        selection=bool(ctx.winner),
+-    )
+-
+-
+-def curriculum(
+-    *, expanded=False, planning=False, handoff=False, grounding=False, continuity=False, topics=False
+-):
++def curriculum(*, expanded=False, planning=False, handoff=False, grounding=False, continuity=False):
+@@ -156 +124,0 @@
+-    history = random.Random(SEED + 1)
+@@ -159,6 +127 @@
+-        expanded=expanded,
+-        planning=planning,
+-        handoff=handoff,
+-        grounding=grounding,
+-        continuity=continuity,
+-        topics=topics,
++        expanded=expanded, planning=planning, handoff=handoff, grounding=grounding, continuity=continuity
+@@ -166,4 +129 @@
+-        pairs = [(row, prior(row, rng, articles)) for row in rows]
+-        if topics:
+-            pairs = [(row, past(ctx, row, history, articles)) for row, ctx in pairs]
+-        yield directory, pairs
++        yield directory, [(row, prior(row, rng, articles)) for row in rows]
+@@ -188,11 +147,0 @@
+-
+-
+-def supervision(row, name):
+-    explicit = row.treatment.startswith("carry_") and row.treatment != "carry_filters"
+-    if name.startswith("keep_"):
+-        if not explicit:
+-            return ""
+-        return "yes" if name[5:] in row.treatment.split("_") else "no"
+-    if name == "treatment" and explicit:
+-        return "carry_named"
+-    return getattr(row, name, "")
+@@ -218,2 +167 @@
+-        values = [supervision(row, name) for row in rows]
+-        counts = Counter(x for x in values if x)
++        counts = Counter(getattr(row, name) for row in rows if getattr(row, name))
+@@ -224 +172 @@
+-        targets.append(torch.tensor([ids.get(v, -100) for v in values]))
++        targets.append(torch.tensor([ids.get(getattr(row, name), -100) for row in rows]))
+@@ -247,4 +195 @@
+-                # Sum the four conditional losses as one task, so that short
+-                # transfers do not swamp paging, ordering or relative choices.
+-                factor = 0.25 if OUTPUTS[i].startswith("keep_") else 1.0
+-                losses.append(factor * F.cross_entropy(values, target, weight=w))
++                losses.append(F.cross_entropy(values, target, weight=w))
+@@ -283,3 +228 @@
+-    batches = list(
+-        curriculum(expanded=True, planning=True, handoff=True, grounding=True, continuity=True, topics=True)
+-    )
++    batches = list(curriculum(expanded=True, planning=True, handoff=True, grounding=True, continuity=True))
+--- a/eval/transfer_report.py
++++ b/eval/transfer_report.py
+@@ -74 +74 @@
+-            if set(plan) - {"review", "target"} != {"route", "goal", "scope", "treatment", "ask_if_empty"}:
++            if set(plan) - {"review"} != {"route", "goal", "scope", "treatment", "ask_if_empty"}:

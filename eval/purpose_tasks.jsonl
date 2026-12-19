@@ -1,0 +1,74 @@
+{"id":"use-01","language":"en","turns":[{"say":"My brother likes a few matching extras for dressing up. Do you have them boxed together as a present?","tools":"search_products","filters":{},"require":{"subcategories":["accessory_gift_set"]}}]}
+{"id":"use-02","language":"zh","turns":[{"say":"每天地铁上得空出手扶栏杆，能把整摞教材装进去背在背上、两个肩膀一起受力的有吗？","tools":"search_products","filters":{},"require":{"subcategories":["backpacks"]}}]}
+{"id":"use-03","language":"en","turns":[{"say":"Could you show me some jewellery in a solid circle that slides over the knuckles and sits loose on the wrist?","tools":"search_products","filters":{},"require":{"subcategories":["bangle"]}}]}
+{"id":"use-04","language":"zh","turns":[{"say":"游完泳从池子里出来一身水，想披一件能吸水还能在腰间系紧的长外衣。","tools":"search_products","filters":{},"require":{"subcategories":["bath_robe"]}}]}
+{"id":"use-05","language":"en","turns":[{"say":"My waistband is loose. What can I feed through the loops and buckle at the front to stop it slipping?","tools":"search_products","filters":{},"require":{"subcategories":["belts"]}}]}
+{"id":"use-06","language":"zh","turns":[{"say":"给我看些男款的四角底裤吧，想要裤筒很宽松坐下也不贴腿那种。","tools":"search_products","filters":{},"require":{"subcategories":["boxers"]}}]}
+{"id":"use-07","language":"en","turns":[{"say":"I need a supportive undergarment with shaped cups and an adjustable band across the back.","tools":"search_products","filters":{},"require":{"subcategories":["bra"]}}]}
+{"id":"use-08","language":"zh","turns":[{"say":"给常打字的朋友挑个腕饰，一排小珠子串起来，绕手腕一周可以扣住那种。","tools":"search_products","filters":{},"require":{"subcategories":["bracelet"]}}]}
+{"id":"use-09","language":"en","turns":[{"say":"I'm after underwear with a triangular cut, high at either side and no fabric going down the legs.","tools":"search_products","filters":{},"require":{"subcategories":["briefs"]}}]}
+{"id":"use-10","language":"zh","turns":[{"say":"想买贴身内搭，夏天穿的，肩膀那里只靠两根细细的带子。","tools":"search_products","filters":{},"require":{"subcategories":["camisoles"]}}]}
+{"id":"use-11","language":"en","turns":[{"say":"I want cropped pants that stop halfway down my calves, well past the knees.","tools":"search_products","filters":{},"require":{"subcategories":["capris"]}}]}
+{"id":"use-12","language":"zh","turns":[{"say":"下午看球，想找个戴头上前面伸出一片弯檐、能遮住眼睛上方太阳的东西。","tools":"search_products","filters":{},"require":{"subcategories":["caps"]}}]}
+{"id":"use-13","language":"en","turns":[{"say":"What would you put on your feet for a relaxed walk around town? Looking for everyday lace-ups.","tools":"search_products","filters":{},"require":{"subcategories":["casual_shoes"]}}]}
+{"id":"use-14","language":"zh","turns":[{"say":"参加印度婚礼的下装，想要膝盖往下特别贴腿、长出来的部分在脚腕一层层堆起来的款式。","tools":"search_products","filters":{},"require":{"subcategories":["churidar"]}}]}
+{"id":"use-15","language":"en","turns":[{"say":"At formal dinners I only carry keys and lipstick. I need an elegant little purse to hold in one hand, no handles.","tools":"search_products","filters":{},"require":{"subcategories":["clutches"]}}]}
+{"id":"use-16","language":"zh","turns":[{"say":"礼服的两个袖口都只有扣眼，能不能找一对从两层袖口穿过去固定住的小配饰？","tools":"search_products","filters":{},"require":{"subcategories":["cufflinks"]}}]}
+{"id":"use-17","language":"en","turns":[{"say":"Show me a one-piece outfit with a shaped bodice and a flared hem that falls below the knee.","tools":"search_products","filters":{},"require":{"subcategories":["dresses"]}}]}
+{"id":"use-18","language":"zh","turns":[{"say":"去球馆带替换衣物和一大条浴巾，想找那种横着拎的圆筒行李袋。","tools":"search_products","filters":{},"require":{"subcategories":["duffel_bag"]}}]}
+{"id":"use-19","language":"en","turns":[{"say":"Where can I get a sheer length of cloth to drape from both shoulders with my Punjabi kameez?","tools":"search_products","filters":{},"require":{"subcategories":["dupatta"]}}]}
+{"id":"use-20","language":"zh","turns":[{"say":"刚把耳洞养好，想选一对贴在耳垂上的小圆钉。","tools":"search_products","filters":{},"require":{"subcategories":["earrings"]}}]}
+{"id":"use-21","language":"en","turns":[{"say":"Ballet style footwear for the office please, with a sole level from front to back.","tools":"search_products","filters":{},"require":{"subcategories":["flats"]}}]}
+{"id":"use-22","language":"zh","turns":[{"say":"在海滩上走路脚底烫，想找橡胶底、用脚趾夹着一根人字形带子走路的那种。","tools":"search_products","filters":{},"require":{"subcategories":["flip_flops"]}}]}
+{"id":"use-23","language":"en","turns":[{"say":"I need polished lace-up leather footwear that looks smart with a business suit at a job interview.","tools":"search_products","filters":{},"require":{"subcategories":["formal_shoes"]}}]}
+{"id":"use-24","language":"zh","turns":[{"say":"冬天一骑车手指就冻僵了，想给两只手各戴一个，五个指头都分开的那种。","tools":"search_products","filters":{},"require":{"subcategories":["gloves"]}}]}
+{"id":"use-25","language":"en","turns":[{"say":"I carry quite a few things on errands. Have you got a purse with twin handles that I can hang on my forearm?","tools":"search_products","filters":{},"require":{"subcategories":["handbags"]}}]}
+{"id":"use-26","language":"zh","turns":[{"say":"想买双参加酒会穿的，前面尖头，后面靠一根细细的跟能让我显高不少。","tools":"search_products","filters":{},"require":{"subcategories":["heels"]}}]}
+{"id":"use-27","language":"en","turns":[{"say":"Something in cotton to absorb sweat beneath my work clothes, with big armholes and no sleeves, please.","tools":"search_products","filters":{},"require":{"subcategories":["innerwear_vests"]}}]}
+{"id":"use-28","language":"zh","turns":[{"say":"想要套在里面衣服外面、下摆到腰的防风款，早晨出门能把前面拉链拉到领口。","tools":"search_products","filters":{},"require":{"subcategories":["jackets"]}}]}
+{"id":"use-29","language":"en","turns":[{"say":"Can I browse the traditional five-pocket look in sturdy washed denim, the kind with metal rivets?","tools":"search_products","filters":{},"require":{"subcategories":["jeans"]}}]}
+{"id":"use-30","language":"zh","turns":[{"say":"想穿起来像丹宁布裤子但腰上是松紧带，裤腿像瑜伽服一样贴身有弹性的款。","tools":"search_products","filters":{},"require":{"subcategories":["jeggings"]}}]}
+{"id":"use-31","language":"en","turns":[{"say":"For the ceremony I'd like matching pieces for the earlobes and neck sold together.","tools":"search_products","filters":{},"require":{"subcategories":["jewellery_set"]}}]}
+{"id":"use-32","language":"zh","turns":[{"say":"想买印度式衣服，上半身是膝盖左右长度的传统袍衫，下半身是配好的裤装，两件一起卖。","tools":"search_products","filters":{},"require":{"subcategories":["kurta_sets"]}}]}
+{"id":"use-33","language":"en","turns":[{"say":"I want a traditional Indian pullover with slits up the sides and a hem at the knees, just the upper garment.","tools":"search_products","filters":{},"require":{"subcategories":["kurtas"]}}]}
+{"id":"use-34","language":"zh","turns":[{"say":"南亚风的女式小衫，配丹宁裤穿的那种，比传统的及膝袍短，衣摆只到胯部。","tools":"search_products","filters":{},"require":{"subcategories":["kurtis"]}}]}
+{"id":"use-35","language":"en","turns":[{"say":"My portable computer goes to class with me. I need something padded with room for the power brick too.","tools":"search_products","filters":{},"require":{"subcategories":["laptop_bag"]}}]}
+{"id":"use-36","language":"zh","turns":[{"say":"做瑜伽摆动作时穿的，弹力大，从腰一直紧贴到脚踝，脚要露出来。","tools":"search_products","filters":{},"require":{"subcategories":["leggings"]}}]}
+{"id":"use-37","language":"en","turns":[{"say":"I just want soft, loose bottoms that reach the ankles for quiet evenings on the couch.","tools":"search_products","filters":{},"require":{"subcategories":["lounge_pants"]}}]}
+{"id":"use-38","language":"zh","turns":[{"say":"宅在家时穿的松软下装，睡裤一样舒服但只到大腿中间。","tools":"search_products","filters":{},"require":{"subcategories":["lounge_shorts"]}}]}
+{"id":"use-39","language":"en","turns":[{"say":"I bike with paperwork. I want a satchel with a front flap and a single strap crossing my chest.","tools":"search_products","filters":{},"require":{"subcategories":["messenger_bag"]}}]}
+{"id":"use-40","language":"zh","turns":[{"say":"出门只带一部手机，想找个大小刚好能套在机身上、带挂绳的小袋。","tools":"search_products","filters":{},"require":{"subcategories":["mobile_pouch"]}}]}
+{"id":"use-41","language":"en","turns":[{"say":"Can I see thick woollen neck warmers that stop an icy breeze getting down my collar?","tools":"search_products","filters":{},"require":{"subcategories":["mufflers"]}}]}
+{"id":"use-42","language":"zh","turns":[{"say":"想给妈妈挑一串能扣在脖子后面、前面刚好垂到锁骨的珍珠饰品。","tools":"search_products","filters":{},"require":{"subcategories":["necklace_and_chains"]}}]}
+{"id":"use-43","language":"en","turns":[{"say":"I'd like pajamas with a matching upper and lower half to sleep in when I travel.","tools":"search_products","filters":{},"require":{"subcategories":["night_suits"]}}]}
+{"id":"use-44","language":"zh","turns":[{"say":"天热睡觉想穿一件宽宽松松垂到膝盖的连身睡衣。","tools":"search_products","filters":{},"require":{"subcategories":["nightdress"]}}]}
+{"id":"use-45","language":"en","turns":[{"say":"I'm trying to find the roomy Punjabi bottoms with a fan of deep pleats gathered from the hip.","tools":"search_products","filters":{},"require":{"subcategories":["patiala"]}}]}
+{"id":"use-46","language":"zh","turns":[{"say":"我已经有一条细链子了，想单配一颗带小环能穿进去挂在中间的装饰。","tools":"search_products","filters":{},"require":{"subcategories":["pendant"]}}]}
+{"id":"use-47","language":"en","turns":[{"say":"I'm planning a proposal. I need a piece of jewellery that goes on one finger.","tools":"search_products","filters":{},"require":{"subcategories":["ring"]}}]}
+{"id":"use-48","language":"zh","turns":[{"say":"给传统卡米兹配个下装，想要印度那种腰部有抽绳、大腿很宽、到了脚踝收口的裤型。","tools":"search_products","filters":{},"require":{"subcategories":["salwar"]}}]}
+{"id":"use-49","language":"en","turns":[{"say":"I need some light summer footwear with the toes showing and a strap that buckles behind the ankle.","tools":"search_products","filters":{},"require":{"subcategories":["sandals"]}}]}
+{"id":"use-50","language":"zh","turns":[{"say":"朋友的印度婚礼上要穿整幅长布在腰间一圈圈裹好，一端从肩膀垂下来的传统女装。","tools":"search_products","filters":{},"require":{"subcategories":["sarees"]}}]}
+{"id":"use-51","language":"en","turns":[{"say":"Could I get a length of light silk to wrap round my neck with a loose knot at the side?","tools":"search_products","filters":{},"require":{"subcategories":["scarves"]}}]}
+{"id":"use-52","language":"zh","turns":[{"say":"帮我看看正式场合穿的翻领长袖，正面一排纽扣，袖口也要有扣眼。","tools":"search_products","filters":{},"require":{"subcategories":["shirts"]}}]}
+{"id":"use-53","language":"en","turns":[{"say":"I need a couple of spare laces and an insole for extra cushioning. Anything for that here?","tools":"search_products","filters":{},"require":{"subcategories":["shoe_accessories"]}}]}
+{"id":"use-54","language":"zh","turns":[{"say":"想找裤口停在膝盖上面一点的夏季裤子，坐下也不绷腿。","tools":"search_products","filters":{},"require":{"subcategories":["shorts"]}}]}
+{"id":"use-55","language":"en","turns":[{"say":"A separate garment with pleats that hangs in one piece from my waist to below my knees, please.","tools":"search_products","filters":{},"require":{"subcategories":["skirts"]}}]}
+{"id":"use-56","language":"zh","turns":[{"say":"走远路时怕脚磨破，想找一双棉的贴着脚穿，刚好盖到脚踝。","tools":"search_products","filters":{},"require":{"subcategories":["socks"]}}]}
+{"id":"use-57","language":"en","turns":[{"say":"I want rugged footwear for trekking across streams with a grippy sole, a strap over the foot and the toes open.","tools":"search_products","filters":{},"require":{"subcategories":["sports_sandals"]}}]}
+{"id":"use-58","language":"zh","turns":[{"say":"准备开始跑步，想找脚下有缓震，落地能保护膝盖、适合每天慢跑穿的。","tools":"search_products","filters":{},"require":{"subcategories":["sports_shoes"]}}]}
+{"id":"use-59","language":"en","turns":[{"say":"Any sheer hosiery that covers each foot and carries on up to the thigh?","tools":"search_products","filters":{},"require":{"subcategories":["stockings"]}}]}
+{"id":"use-60","language":"zh","turns":[{"say":"晚宴那件衣服露肩，想搭条比较宽的织物披在肩膀上，能把上臂也盖住。","tools":"search_products","filters":{},"require":{"subcategories":["stoles"]}}]}
+{"id":"use-61","language":"en","turns":[{"say":"I struggle to see when driving into the sun. I need something with tinted lenses to wear over my eyes.","tools":"search_products","filters":{},"require":{"subcategories":["sunglasses"]}}]}
+{"id":"use-62","language":"zh","turns":[{"say":"有没有从两边肩膀绕过去、前后用夹子固定裤腰，能把裤子吊起来的配件？","tools":"search_products","filters":{},"require":{"subcategories":["suspenders"]}}]}
+{"id":"use-63","language":"en","turns":[{"say":"My apartment gets chilly in the evenings. I'd love a thick knitted wool jumper with a cable pattern.","tools":"search_products","filters":{},"require":{"subcategories":["sweaters"]}}]}
+{"id":"use-64","language":"zh","turns":[{"say":"周末想穿件加绒的套头衫，带大帽兜，肚子前面有个两侧通的口袋。","tools":"search_products","filters":{},"require":{"subcategories":["sweatshirts"]}}]}
+{"id":"use-65","language":"en","turns":[{"say":"I need the long strip of silk people knot at the collar for formal meetings.","tools":"search_products","filters":{},"require":{"subcategories":["ties"]}}]}
+{"id":"use-66","language":"zh","turns":[{"say":"想挑件女士日常单穿的上半身衣服，和不同的下装都好搭的小衫。","tools":"search_products","filters":{},"require":{"subcategories":["tops"]}}]}
+{"id":"use-67","language":"en","turns":[{"say":"I want long athletic bottoms with elastic cuffs for warming up before a race.","tools":"search_products","filters":{},"require":{"subcategories":["track_pants"]}}]}
+{"id":"use-68","language":"zh","turns":[{"say":"晨练穿一整身配套的运动服，拉链上装和相配的下装一起买。","tools":"search_products","filters":{},"require":{"subcategories":["tracksuits"]}}]}
+{"id":"use-69","language":"en","turns":[{"say":"Could you show me some tailored ankle length pants with a pressed crease for work?","tools":"search_products","filters":{},"require":{"subcategories":["trousers"]}}]}
+{"id":"use-70","language":"zh","turns":[{"say":"给男士找贴身的四角内裤，小裤腿很短，边缘要横着贴在大腿根。","tools":"search_products","filters":{},"require":{"subcategories":["trunk"]}}]}
+{"id":"use-71","language":"en","turns":[{"say":"I want a plain cotton pullover, round at the neck with sleeves stopping well above the elbow, for hot weather.","tools":"search_products","filters":{},"require":{"subcategories":["tshirts"]}}]}
+{"id":"use-72","language":"zh","turns":[{"say":"想挑件宽松的中长女衫，衣摆整个遮住臀部，两边稍微开衩，适合配贴身下装。","tools":"search_products","filters":{},"require":{"subcategories":["tunics"]}}]}
+{"id":"use-73","language":"en","turns":[{"say":"Is there a slim folding case for a pocket where I can organize banknotes and several debit cards?","tools":"search_products","filters":{},"require":{"subcategories":["wallets"]}}]}
+{"id":"use-74","language":"zh","turns":[{"say":"给父亲找个系在手腕上能看时间的东西，习惯看指针和刻度。","tools":"search_products","filters":{},"require":{"subcategories":["watches"]}}]}

@@ -1,0 +1,100 @@
+[
+  [
+    "Show me wallets",
+    "Before turning the page, compare items #3 and #1 here.",
+    "Turn the page first, then compare items #3 and #1."
+  ],
+  [
+    "给我找一些钱包",
+    "先别换页，拿这页第3个和第1个做个对比。",
+    "先去下一页，再拿第3个和第1个做个对比。"
+  ],
+  [
+    "Before I browse the next results, I'd like to see details for item #2.",
+    "Show the next results and open the details on #2 there."
+  ],
+  [
+    "接下来先别翻页，展开第2款具体看看。",
+    "往后翻一页，然后把第2款的详情展开。"
+  ],
+  [
+    "Give me the full listing for the second product on this screen.",
+    "What do you have on product #1? I'd like all its details."
+  ],
+  [
+    "这一页的第2款和第3款，替我挑一件花钱少的。",
+    "页面不变，第2款和第3款我想选打分高的。",
+    "这页第2款和第3款之间我应该挑哪一个？"
+  ],
+  [
+    "Of the two we just saw side by side, recommend the one that has a higher rating.",
+    "Put those two side by side one more time and then recommend the one that has a higher rating."
+  ],
+  [
+    "刚才表上那俩我想要价钱低的，选一下。",
+    "刚才表上那俩再比较一下，给我选个价钱低的。"
+  ],
+  [
+    "I want my earlier search for backpacks with every saved filter.",
+    "I'm starting over for backpacks, use only a limit of $71."
+  ],
+  [
+    "帽子和短裤过阵子考虑，先去看双肩包，恢复上回对它的全部筛选条件。",
+    "帽子和短裤过阵子考虑，先去看双肩包，不沿用旧设置，只花到71美元。"
+  ],
+  [
+    "I'd like the details on item #2 from a past search. Use the second saved search from the top, newest to oldest.",
+    "Take our second saved list counting back from the one we just left, then give me the details for item #2."
+  ],
+  [
+    "用旧页面比较第3款和第1款。把之前的搜索按最后使用的时间倒排，恢复第2份。",
+    "之前存下的列表按时间倒排，恢复第2份。再对比第3款和第1款。"
+  ],
+  [
+    "From available stock, show backpacks. $43.25 is the most we can pay.",
+    "Let me see backpacks. I'm prepared to spend as much as $43.25.",
+    "Show backpacks, no filters except price up to $43.25."
+  ],
+  [
+    "看看双肩包，之前的条件全不用了，最高43.25美元。",
+    "这次双肩包的预算我们定为43.25美元，缺货的都不考虑。",
+    "双肩包预算可以调整到43.25美元。",
+    "看看双肩包，不要原来的设置，只设43.25美元的预算。"
+  ],
+  [
+    "We aren't willing to spend as much as $43.",
+    "I never said $43 is the most I can pay.",
+    "I'm willing to spend as much as $43 plus tax.",
+    "预算不可以上调至43美元。",
+    "预算我们定为43美元左右。",
+    "没货的不要，预算不能定为43美元。"
+  ],
+  [
+    "Show in-stock belts under $112.",
+    "Show in-stock watches under $170.",
+    "Show in-stock wallets under $105.",
+    "Show me backpacks."
+  ],
+  [
+    "找一下有货的腰带，低于112美元。",
+    "再找有货的手表，低于170美元。",
+    "我还想找有货的钱包，低于105美元。",
+    "看看双肩包。"
+  ],
+  [
+    "Belts are my priority. Watches and wallets can wait. Restore the saved search for that category with all its filters.",
+    "Belts are my priority. Watches and wallets can wait. Start a fresh search using only a price limit of $190.",
+    "Leave belts for later. I need watches now. Wallets can also wait. Restore the saved search for that category with all its filters.",
+    "Leave belts for later. I need watches now. Wallets can also wait. Start a fresh search using only a price limit of $190.",
+    "Put belts and watches on hold. It's wallets I need now. Restore the saved search for that category with all its filters.",
+    "Put belts and watches on hold. It's wallets I need now. Start a fresh search using only a price limit of $190."
+  ],
+  [
+    "我现在只想看腰带，手表和钱包先放一放。按原来的全部条件恢复这个品类的搜索。",
+    "我现在只想看腰带，手表和钱包先放一放。全新搜一次，只要价格不超过190美元。",
+    "腰带待会再说，先看手表，钱包也晚点挑。按原来的全部条件恢复这个品类的搜索。",
+    "腰带待会再说，先看手表，钱包也晚点挑。全新搜一次，只要价格不超过190美元。",
+    "腰带、手表都先放一边，眼下要买的是钱包。按原来的全部条件恢复这个品类的搜索。",
+    "腰带、手表都先放一边，眼下要买的是钱包。全新搜一次，只要价格不超过190美元。"
+  ]
+]

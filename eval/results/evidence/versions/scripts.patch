@@ -1,0 +1,14 @@
+--- a/scripts/check_evidence_decisions.py
++++ b/scripts/check_evidence_decisions.py
+@@ -12 +12 @@
+-from scripts.check_pointer_decisions import record
++from scripts.check_pointer_decisions import evaluate, record
+@@ -138,6 +138,2 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(evidence.ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(evidence.LATEST, "scripts.check_evidence_decisions", *action)
++    evaluate(args, parser, evidence, ARMS, intervene, NOTE)
++    check_histories(args)

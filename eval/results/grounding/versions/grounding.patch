@@ -1,0 +1,248 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -607,0 +608 @@
++            answer = []
+@@ -618,0 +620 @@
++                answer.append(replies.compare(self.request, list(positions), group))
+@@ -641,2 +643 @@
+-            # The table carries the comparison. State the winner and its margin once.
+-            answer = replies.choice(self.request, best, priority, positions)
++            answer.append(replies.choice(self.request, best, priority, positions))
+@@ -647,4 +648,2 @@
+-                answer += " " + replies.specifications(
+-                    self.request, product, include_price=priority != "price" or len(best) == 1
+-                )
+-            return self.reply("decision", answer, products or [product], selected=[winner])
++                answer.append(replies.describe(self.request, winner, product))
++            return self.reply("decision", " ".join(answer), products or [product], selected=[winner])
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -363,13 +362,0 @@
+-    # The model selects the group. A demonstrative with an explicit count
+-    # cannot silently expand to the whole page when the group is absent.
+-    if not literal and scope in {"previous", "pair", "page"}:
+-        counts = re.findall(
+-            r"\b(?:these|those) (two|three|\d+)\b|[这那]([俩两二三四五六七八九十]|\d+)(?=[件个款双副条顶只块种样把枚]|里|中|之|$)",
+-            raw.casefold(),
+-        )
+-        numbers = {"two": 2, "three": 3, "俩": 2, "两": 2, "二": 2, "三": 3}
+-        for en, zh in counts:
+-            word = en or zh
+-            expected = int(word[:6]) if word.isdecimal() else numbers.get(word)
+-            if expected != len(group):
+-                return []
+--- a/backend/shopping_responses.py
++++ b/backend/shopping_responses.py
+@@ -94,13 +93,0 @@
+-def specifications(request: Request, product: dict, *, include_price: bool) -> str:
+-    stock = {
+-        "in_stock": ("It’s in stock.", "目前有货。"),
+-        "low_stock": ("Stock is low.", "库存较少。"),
+-        "preorder": ("It’s available for preorder.", "目前可以预订。"),
+-    }.get(product.get("inventory_status"), ("Stock is unknown.", "库存未知。"))
+-    amount = f"${product['price']:.2f}"
+-    price = request.say(f"It costs {amount}. ", f"售价 {amount}。") if include_price else ""
+-    material = product.get("material")
+-    detail = request.say(f" The listed material is {material}.", f"材质为 {material}。") if material else ""
+-    return price + request.say(*stock) + detail
+-
+-
+@@ -109 +96,7 @@
+-    return label + request.say(". ", "。") + specifications(request, product, include_price=True)
++    price = f"${product['price']:.2f}"
++    stock = product.get("inventory_status", "unknown").replace("_", " ")
++    material = product.get("material") or "—"
++    return request.say(
++        f"{label} costs {price}. Catalog availability is {stock}. Material is {material}.",
++        f"{label} 售价 {price}，库存状态为 {stock}，材质为 {material}。",
++    )
+@@ -147,10 +139,0 @@
+-        )
+-    if len(ranked) == 2:
+-        if priority == "price":
+-            return request.say(
+-                f"I’d choose {label} at ${product['price']:.2f}. You save ${gap:.2f} compared with #{other}.",
+-                f"我推荐 {label}，售价 ${product['price']:.2f}，比 #{other} 便宜 ${gap:.2f}。",
+-            )
+-        return request.say(
+-            f"I’d choose {label}. It scores {product['rating']:.1f}/5, {gap:.1f} points above #{other}.",
+-            f"我推荐 {label}，评分为 {product['rating']:.1f}/5，比 #{other} 高 {gap:.1f} 分。",
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -31 +30,0 @@
+-    "旅行袋": "duffel bag",
+@@ -178,2 +176,0 @@
+-    "能现在发": "in stock",
+-    "能立刻发": "in stock",
+@@ -358,2 +354,0 @@
+-    # A short trip or deadline is not an order for shorts.
+-    text = re.sub(r"\bshort (?=(?:trip|journey|visit|walk|notice|break|flight|commute)\b)", "", text)
+@@ -362 +357 @@
+-        r"\b(?:easy|light|easier|lighter|kind|kinder|kindest) (?:on|to) (?:my|your|the) wallet\b|\bwallet[- ]friendly\b",
++        r"\b(?:easy|light|easier|lighter|kind|kinder) on (?:my|your|the) wallet\b|\bwallet[- ]friendly\b",
+@@ -399,2 +393,0 @@
+-        # References to earlier turns and questions do not identify products.
+-        text = re.sub(r"第[一二三四五六七八九十\d]+(?:条消息|个问题|轮对话|次请求|句话|次要求)", " ", text)
+@@ -414,12 +407 @@
+-        # Mark coordinated ordinals before discarding unknown Chinese words.
+-        unit = r"[个件款双副条顶只块种样把枚]"
+-        for term, ordinal in (
+-            ("最前面|最前|开头|排头|打头|最上面|最上边", "first"),
+-            ("正中间|中间|正中|居中", "middle"),
+-            ("最末尾|末尾|最后|最末|最底下|最下面|最下边", "last"),
+-        ):
+-            text = re.sub(
+-                rf"(?:{term})(?:的?那?一?{unit}|(?=和|跟|与|、|的(?:那|这)?(?:包|鞋|商品|选项|结果)|(?:做|再)?对比|比一比|比较))",
+-                f" {ordinal} one ",
+-                text,
+-            )
++        text = re.sub("中间的?那?一?[个件款双副条顶只块种样把枚]", " middle one ", text)
+@@ -451 +433 @@
+-        r"(?:on hand|on the shelf|ready to ship|(?:(?:can|could) )?(?:ship|send out|dispatch) (?:right now|now|immediately|right away))|"
++        r"(?:on hand|on the shelf|ready to ship|(?:can|could) ship (?:right )?now)|"
+@@ -491,12 +473 @@
+-    label = rf"(?:{vocabulary.article_pattern.pattern}|{families}|\b(?:options|results|numbers|listings|choices|matches|match|pairs?|items|positions|products|robes?)\b)"
+-    # Restrict vertical positions to card labels and list coordinates.
+-    text = re.sub(
+-        rf"\b({label}) (?:at|on) the (?:very )?(top|bottom)\b",
+-        lambda m: ("first " if m[2] == "top" else "last ") + m[1],
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b(?:the )?(top|bottom) (?=(?:one\b|{label}|(?:and|with|or|against|vs) (?:the )?(?:middle|first|last)\b))",
+-        lambda m: "first " if m[1] == "top" else "last ",
+-        text,
+-    )
++    label = rf"(?:{vocabulary.article_pattern.pattern}|{families}|\b(?:options|results|numbers|listings|choices|matches|match|pairs?|items|positions|products)\b)"
+@@ -510,16 +481 @@
+-    text = re.sub(rf"\bmiddle (?=(?:(?:image|photo|search) )?{label})", "middle one ", text)
+-
+-    text = re.sub(
+-        r"\b(?:the )?(two|three) (?:ones? )?at the (top|bottom)\b",
+-        lambda m: ("first " if m[2] == "top" else "last ") + m[1],
+-        text,
+-    )
+-
+-    # Expand closed ranges only for explicitly numbered cards.
+-    def expand_range(m):
+-        start, end = int(m[1][:6]), int(_index(m[2])[:6])
+-        if not 1 <= start <= end <= 3:
+-            return "#0"
+-        return " and ".join(f"#{i}" for i in range(start, end + 1))
+-
+-    text = re.sub(rf"#(\d+) (?:through|thru) #?{number}", expand_range, text)
++    text = re.sub(rf"\bmiddle (?={label})", "middle one ", text)
+@@ -554,2 +509,0 @@
+-    clean = re.sub(r"\b(?:one thing|first things|but|before that) first\b", " ", clean)
+-    clean = re.sub(r"^first[, ]+(?=(?:can|could|would|will|may) (?:we|i|you)\b)", "", clean)
+@@ -586 +540 @@
+-        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product|pair|result|listing|and|or|with|against|vs)\b|[.,!?]|$))\b"
++        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product|pair|result|listing)\b|[.,!?]|$))\b"
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -286,2 +285,0 @@
+-        r"\b(?:ca?|au?|nz|hk|sg)\$\s*\d|\b(?:cad|aud|nzd|hkd|sgd|jpy|inr)\s*\$?\d|\d\s*(?:cad|aud|nzd|hkd|sgd|jpy|inr)\b|"
+-        r"\b(?:canadian|australian|new zealand|hong kong|singapore) dollars?\b|"
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -42 +42 @@
+-def series(*, expanded=False, planning=False, handoff=False, grounding=False, continuity=False):
++def series(*, expanded=False, planning=False, handoff=False, grounding=False):
+@@ -72,6 +71,0 @@
+-    if continuity:
+-        if not grounding:
+-            raise ValueError("Use the grounding curriculum before continuity training")
+-        from .continuity_examples import continuity_batches
+-
+-        yield from continuity_batches()
+@@ -123 +117 @@
+-def curriculum(*, expanded=False, planning=False, handoff=False, grounding=False, continuity=False):
++def curriculum(*, expanded=False, planning=False, handoff=False, grounding=False):
+@@ -127 +121 @@
+-        expanded=expanded, planning=planning, handoff=handoff, grounding=grounding, continuity=continuity
++        expanded=expanded, planning=planning, handoff=handoff, grounding=grounding
+@@ -228 +222 @@
+-    batches = list(curriculum(expanded=True, planning=True, handoff=True, grounding=True, continuity=True))
++    batches = list(curriculum(expanded=True, planning=True, handoff=True, grounding=True))
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -94,5 +94 @@
+-        return self.name == "grounding" or self.continuity
+-
+-    @property
+-    def continuity(self):
+-        return self.name == "continuity"
++        return self.name == "grounding"
+@@ -102,5 +98 @@
+-            expanded=self.expanded,
+-            planning=self.planning,
+-            handoff=self.handoff,
+-            grounding=self.grounding,
+-            continuity=self.continuity,
++            expanded=self.expanded, planning=self.planning, handoff=self.handoff, grounding=self.grounding
+@@ -115,2 +107 @@
+-CONTINUITY = Study("continuity")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING, CONTINUITY)
++STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING)
+@@ -122 +112,0 @@
+-    "fifth-context": GROUNDING,
+@@ -174,4 +164 @@
+-    # Each new sample depends on the complete earlier chain of training
+-    # generators, frozen requests, code deltas and prediction checkpoints.
+-    for current, earlier in zip(STUDIES[1 : STUDIES.index(study) + 1], STUDIES):
+-        prefix = f"results/{earlier.name}/versions"
++    if study.expanded:
+@@ -180,3 +167,3 @@
+-                f"{current.name}_examples.py",
+-                f"{prefix}/{earlier.name}.patch",
+-                f"{prefix}/context_policy.npz",
++                "followup_examples.py",
++                "results/context/versions/context.patch",
++                "results/context/versions/context_policy.npz",
+@@ -185,3 +172,2 @@
+-        key = "initial" if earlier == INITIAL else earlier.name
+-        result[key + "_sha256"] = sha(earlier.tasks)
+-        result[key + "_protocol_sha256"] = sha(earlier.protocol)
++        result["initial_sha256"] = sha(TASKS)
++        result["initial_protocol_sha256"] = sha(PROTOCOL)
+@@ -189 +175,10 @@
+-        files.append("context_tokens.py")
++        files.extend(
++            (
++                "planning_examples.py",
++                "context_tokens.py",
++                "results/followup/versions/followup.patch",
++                "results/followup/versions/context_policy.npz",
++            )
++        )
++        result["followup_sha256"] = sha(FOLLOWUP.tasks)
++        result["followup_protocol_sha256"] = sha(FOLLOWUP.protocol)
+@@ -191 +186,22 @@
+-        files.extend(("planning_ablation.py", "planning_combinations.py", "policy_ablation.py"))
++        files.extend(
++            (
++                "handoff_examples.py",
++                "planning_ablation.py",
++                "planning_combinations.py",
++                "policy_ablation.py",
++                "results/planning/versions/planning.patch",
++                "results/planning/versions/context_policy.npz",
++            )
++        )
++        result["planning_sha256"] = sha(PLANNING.tasks)
++        result["planning_protocol_sha256"] = sha(PLANNING.protocol)
++    if study.grounding:
++        files.extend(
++            (
++                "grounding_examples.py",
++                "results/handoff/versions/handoff.patch",
++                "results/handoff/versions/context_policy.npz",
++            )
++        )
++        result["handoff_sha256"] = sha(HANDOFF.tasks)
++        result["handoff_protocol_sha256"] = sha(HANDOFF.protocol)
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -43,2 +42,0 @@
+-    "fifth-context": "Fifth context policy",
+-    "fifth-heads": "Fifth adapter, new executor",

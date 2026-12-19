@@ -1,0 +1,95 @@
+--- a/eval/interruption_protocol.py
++++ b/eval/interruption_protocol.py
+@@ -4,0 +5 @@
++import re
+@@ -14 +15 @@
+-from backend.shopping_language import normalize
++from backend.shopping_language import _ZH, _ZH_ITEMS, normalize
+@@ -42,0 +44 @@
++HAN = re.compile("[\\u4e00-\\u9fff]")
+@@ -209,0 +212,48 @@
++def wording_mask(vocab, labels):
++    """Keep Chinese clauses that the retrieval tokenizer deliberately discards."""
++    entities = {zh.casefold(): "_category_" for _, zh in labels.values()}
++    entities.update(dict.fromkeys(_ZH_ITEMS, "_category_"))
++    for term, value in _ZH.items():
++        if vocab.color_pattern.fullmatch(value):
++            entities[term] = "_color_"
++        elif vocab.brand_pattern.fullmatch(value):
++            entities[term] = "_brand_"
++    pattern = re.compile("|".join(map(re.escape, sorted(entities, key=len, reverse=True))))
++
++    def mask(text):
++        if not HAN.search(text):
++            return audit.phrase_form(vocab, normalize(text))
++        # The archive retains canonical inputs, including Chinese, without
++        # punctuation. Apply exactly the same mapping to both sides.
++        text = pattern.sub(lambda m: entities[m[0]], normalized(text.replace("#", "0")))
++        return re.sub(r"[一二三四五六七八九十两百千万]+|#", "_amount_", text)
++
++    return mask
++
++
++def reservation_checks(protocol):
++    """Only the wording audit and its presentation changed before sealing."""
++    if "audit_revision" not in protocol:
++        return
++    before = ARCHIVE / "reservation.json"
++    change = protocol["audit_revision"]
++    if (
++        sha(before) != change["reservation"]
++        or sha(ARCHIVE / "wording.patch") != change["patch"]
++        or sha(TASKS) != change["main"]
++        or sha(budgets.TASKS) != change["prices"]
++    ):
++        raise ValueError("Changed reservation, wording audit or pre-audit inputs")
++    original = json.loads(before.read_text())
++    files = original.pop("study_sha256")
++    altered = {
++        f
++        for f in files.keys() | protocol["study_sha256"].keys()
++        if files.get(f) != protocol["study_sha256"].get(f)
++    }
++    if altered != {"interruption_protocol.py", "interruption_study.py"} or any(
++        protocol[k] != v for k, v in original.items()
++    ):
++        raise ValueError("The original draw, planner, metrics and baselines must remain frozen")
++
++
+@@ -210,0 +261 @@
++    reservation_checks(protocol)
+@@ -222 +273 @@
+-    def mask(text):
++    def compressed(text):
+@@ -223,0 +275,2 @@
++
++    mask = wording_mask(vocab, labels)
+@@ -239 +292 @@
+-    forms, _ = audit.prior_forms(mask, {str(p["id"]): p for p in products}, vocab)
++    forms, _ = audit.prior_forms(compressed, {str(p["id"]): p for p in products}, vocab)
+@@ -243 +296 @@
+-            forms.add(mask(row.message))
++            forms.add(compressed(row.message))
+@@ -250 +303,4 @@
+-                forms.add(mask(turn["say"]))
++                forms.add(compressed(turn["say"]))
++    # Check all raw Chinese inputs, including supervised messages, before
++    # the retrieval vocabulary drops most of the conversational context.
++    forms.update(mask(text) for text in past if HAN.search(text))
+@@ -272,0 +329,4 @@
++        "compressed_probe_matches": sum(compressed(t) in forms for t in prompts),
++        "compressed_price_matches": sum(compressed(t) in forms for t in all_prompts - prompts),
++        "distinct_probes": len(prompts),
++        "distinct_price_probes": len(all_prompts - prompts),
+--- a/eval/interruption_study.py
++++ b/eval/interruption_study.py
+@@ -201,0 +202,9 @@
++                ),
++                (
++                    "We corrected the Chinese wording check before any test runs. The retrieval tokenizer discarded surrounding clauses, "
++                    "reducing all 24 Chinese phrasings at each interruption to a single category token. "
++                    f"Under that lossy check, {protocol['compressed_probe_matches']}/{protocol['distinct_probes']} distinct final requests "
++                    f"and {protocol['compressed_price_matches']}/{protocol['distinct_price_probes']} budget requests matched earlier forms. "
++                    "The corrected check masks Chinese catalog terms and numbers while retaining other words in order. "
++                    "The [original draw](reservation.json), planner, inputs and scoring stayed fixed. "
++                    "The [audit change](wording.patch) is recorded separately."

@@ -1,0 +1,675 @@
+[
+  [
+    ". Compare #2 with #1.",
+    "Exclude prices",
+    "and including",
+    "but not including",
+    "down to",
+    "{} dollars"
+  ],
+  [
+    ". Open #2.",
+    "Show me socks.",
+    "down to $38.50 exclusive",
+    "down to and including $38.50",
+    "exclude prices up to and including $38.50",
+    "filter out items down to but excluding 38.50 dollars",
+    "up to but not including $38.50",
+    "up to, and including, USD 38.50",
+    "价格下限这回提高至38.50美元",
+    "价格低过38.50美金",
+    "别便宜过38.50美元",
+    "单价不能贵过38.50美元",
+    "单价高过38.50美元",
+    "售价到38.50美金都能接受",
+    "我至多能付到38.50美元",
+    "预算现在改到38.50美元"
+  ],
+  [
+    "32美元及以下的搁在一边吧，单价别贵过64.50美元。",
+    "32美元跟更便宜的都先放一边，高过64.50美金的也不要。",
+    "Exclude items up to and including $32. Skip anything over $64.50."
+  ],
+  [
+    "Change the price by up to and including $15.",
+    "The delivery fee is up to $15 inclusive.",
+    "Up to and including $15 off.",
+    "Up to but excluding two dollars.",
+    "We haven't agreed to pay up to and including $15.",
+    "别把最低价格现在改到15美金。",
+    "最高给到15美元左右。",
+    "没说最高付到15美金。",
+    "这次运费最高出到15美元。",
+    "邮费价格到15美金也可以。"
+  ],
+  [
+    "No items above $38.50."
+  ],
+  [
+    "Please use a budget up to and including $38.50."
+  ],
+  [
+    "Up to, and including, USD 38.50 please."
+  ],
+  [
+    "I can spend up to $38.50, inclusive."
+  ],
+  [
+    "Up to but including 38.50 dollars is fine."
+  ],
+  [
+    "No pricier than $38.50."
+  ],
+  [
+    "Nothing more expensive than $38.50."
+  ],
+  [
+    "Give me options no higher than $38.50."
+  ],
+  [
+    "My price limit is $38.50 inclusive."
+  ],
+  [
+    "Look for products at most $38.50 inclusive."
+  ],
+  [
+    "不可以贵过38.50美元。"
+  ],
+  [
+    "就找不能贵过38.50美元的。"
+  ],
+  [
+    "这回最高出到38.50美金。"
+  ],
+  [
+    "售价到38.50美金都行。"
+  ],
+  [
+    "价格能到38.50美元也可以。"
+  ],
+  [
+    "我至多愿意给到38.50美金。"
+  ],
+  [
+    "现在最多付到38.50美元。"
+  ],
+  [
+    "预算现在提高至38.50美元。"
+  ],
+  [
+    "请把最高价这次调为38.50美金。"
+  ],
+  [
+    "我想把价格上限这回设成38.50美元。"
+  ],
+  [
+    "价格上限当前改成38.50美元。"
+  ],
+  [
+    "最高价现在先设定为38.50美元。"
+  ],
+  [
+    "定价别高过38.50美元。"
+  ],
+  [
+    "Up to but not including $38.50."
+  ],
+  [
+    "Show me a selection up to, but excluding USD 38.50."
+  ],
+  [
+    "Keep this up to 38.50 US dollars exclusive."
+  ],
+  [
+    "No more options at $38.50, I need up to $38.50 exclusive."
+  ],
+  [
+    "我只想要售价低过38.50美元的。"
+  ],
+  [
+    "单价便宜过38.50美金才行。"
+  ],
+  [
+    "Exclude prices down to and including $38.50."
+  ],
+  [
+    "Down to and including $38.50."
+  ],
+  [
+    "I can look down to $38.50, inclusive."
+  ],
+  [
+    "At least $38.50 inclusive."
+  ],
+  [
+    "No cheaper than $38.50."
+  ],
+  [
+    "No less expensive than $38.50."
+  ],
+  [
+    "Do not show items up to but excluding $38.50."
+  ],
+  [
+    "最低价这次设为38.50美元。"
+  ],
+  [
+    "价格下限现在调整到38.50美金。"
+  ],
+  [
+    "不低过38.50美元。"
+  ],
+  [
+    "别便宜过38.50美元。"
+  ],
+  [
+    "给我排除低过38.50美元的。"
+  ],
+  [
+    "便宜过38.50美元也不要。"
+  ],
+  [
+    "Down to, but not including USD 38.50."
+  ],
+  [
+    "Down to $38.50 exclusive."
+  ],
+  [
+    "Exclude prices up to and including $38.50."
+  ],
+  [
+    "Filter out anything up to $38.50 inclusive."
+  ],
+  [
+    "我只要单价高过38.50美元的。"
+  ],
+  [
+    "要比这个贵，贵过38.50美元。"
+  ],
+  [
+    "Up to and including $38.50 off."
+  ],
+  [
+    "We haven't agreed to pay up to and including $38.50."
+  ],
+  [
+    "I never said the price was up to $38.50 inclusive."
+  ],
+  [
+    "My price is up to, but excluding £38.50."
+  ],
+  [
+    "The shipping fee can be up to and including $38.50."
+  ],
+  [
+    "Cap the delivery fee at $38.50 exclusive."
+  ],
+  [
+    "Up to and including around $38.50."
+  ],
+  [
+    "Change this by up to and including $38.50."
+  ],
+  [
+    "The limit is up to and including $38.509."
+  ],
+  [
+    "不要把最高价现在设到38.50美元。"
+  ],
+  [
+    "这次运费最高出到38.50美金。"
+  ],
+  [
+    "税费上限现在改为38.50美元。"
+  ],
+  [
+    "最多给到38.50美元左右。"
+  ],
+  [
+    "售价到38.50美元也不行。"
+  ],
+  [
+    "不能说价格到38.50美金也可以。"
+  ],
+  [
+    "最高出到38.50欧元。"
+  ],
+  [
+    "我没说最高付到38.50美元。"
+  ],
+  [
+    "只便宜38.50美元。"
+  ],
+  [
+    "Price down to but not including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including $2. Compare #2 with #1."
+  ],
+  [
+    "Price down to $2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 2 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Price down to $38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 38.50 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including $140. Compare #2 with #1."
+  ],
+  [
+    "Price down to $140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to but not including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 140 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including $2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 2 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 38.50 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including $140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to but not including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 140 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including $2. Compare #2 with #1."
+  ],
+  [
+    "Price down to $2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 2 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Price down to $38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 38.50 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Price down to USD 140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including $140. Compare #2 with #1."
+  ],
+  [
+    "Price down to $140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price down to and including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price down to 140 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including $2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 2 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 38.50 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to USD 140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including $140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to $140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to and including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices down to 140 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including $2. Compare #2 with #1."
+  ],
+  [
+    "Price up to $2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 2 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Price up to $38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 38.50 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including $140. Compare #2 with #1."
+  ],
+  [
+    "Price up to $140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to but not including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 140 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including $2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $2 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 2 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $38.50 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 38.50 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including $140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $140 exclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to but not including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 140 dollars exclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including $2. Compare #2 with #1."
+  ],
+  [
+    "Price up to $2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 2 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Price up to $38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 38.50 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Price up to USD 140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including $140. Compare #2 with #1."
+  ],
+  [
+    "Price up to $140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Price up to and including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Price up to 140 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including USD 2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including $2. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $2 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including 2 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 2 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including USD 38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including $38.50. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $38.50 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including 38.50 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 38.50 dollars inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including USD 140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to USD 140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including $140. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to $140 inclusive. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to and including 140 dollars. Compare #2 with #1."
+  ],
+  [
+    "Exclude prices up to 140 dollars inclusive. Compare #2 with #1."
+  ]
+]

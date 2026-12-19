@@ -1,0 +1,688 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -239,5 +239,4 @@
+-        # Normalization can drop the entire introduction to a request
+-        # ("use my old settings and search again" becomes "new search").
+-        # Let the planner see stored topics for a named product. An explicit
+-        # session reset, a change of shopping mode or a bare reset still wins.
+-        named_search = (
++        # Opening a different named category is a shopping decision. Keep
++        # previous topics available to the policy. An actual reset, including
++        # a bare "new search" or a request to forget, erases the whole session.
++        has_new_category = (
+@@ -245,7 +244,12 @@
+-            and state.search is not None
+-            and state.search.mode == "text"
+-            and not state.bundle
+-            and bool(request.changes.subcategories)
+-            and not request.resets_session
+-        )
+-        if not named_search:
++            and state.changes_category(request.changes)
++            and re.match(
++                r"^(?:(?:please |could you |can you )?(?:new search|start a new search)\b"
++                r"|(?:请|麻烦|帮我|给我|可以|能否|能不能|再|先|\s)*(?:重新搜索|重新找))",
++                request.raw.strip(),
++                re.IGNORECASE,
++            )
++            and not re.search(
++                r"\b(?:forget|reset|clear|erase)\b|清空|忘掉|忘记", request.raw, re.IGNORECASE
++            )
++        )
++        if not has_new_category:
+@@ -467 +471 @@
+-                            Search(filters=filters), fresh=True, restore=self.proposal.reopens_topic
++                            Search(filters=filters), fresh=True, restore=self.proposal.treatment == "recall"
+@@ -949 +953 @@
+-                    restore=bool(self.proposal and self.proposal.reopens_topic),
++                    restore=bool(self.proposal and self.proposal.treatment == "recall"),
+@@ -1133 +1137 @@
+-                search, fresh=fresh, restore=bool(self.proposal and self.proposal.reopens_topic)
++                search, fresh=fresh, restore=bool(self.proposal and self.proposal.treatment == "recall")
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -16 +16 @@
+-from . import grounding, ordinal, review
++from . import ordinal, review
+@@ -400,2 +399,0 @@
+-        self.groundings = []
+-        self.purpose = None
+@@ -428,13 +425,0 @@
+-                self.groundings = self._load_spans(extra, seeds, "grounding.", ("request",), grounding.TAGS)
+-                if "groundings" in extra and not self.groundings:
+-                    raise ValueError("Missing grounding classifier")
+-                if self.groundings or "purposes" in extra:
+-                    if not {"purpose_weight", "purpose_labels", "purposes", "purpose_sha256"} <= set(
+-                        extra.files
+-                    ):
+-                        raise ValueError("Missing description classifier")
+-                    names = extra["purpose_labels"].tolist()
+-                    weight = extra["purpose_weight"].astype(np.float32)
+-                    if len(set(names)) != len(names) or weight.ndim != 2 or weight.shape[1] != len(names):
+-                        raise ValueError("Invalid description classifier")
+-                    self.purpose = (names, weight)
+@@ -651,5 +635,0 @@
+-            # A single-item request is also possible after a category
+-            # change. Score a tentative bundle against the same two votes
+-            # used on the first turn, without running Qwen again.
+-            if max(result["goal"], key=result["goal"].get) == "bundle":
+-                review.opening(result, program, req, REFERENCE_MARGIN)
+@@ -867,8 +847 @@
+-        from .qwen_policy import transfer_source
+-
+-        own_fields = (
+-            "source" in result
+-            and len(vocabulary.topic_order(req.text, req.changes.subcategories)) == 1
+-            and transfer_source(result, treatment, "") == "saved"
+-        )
+-        if treatment == "recall" or own_fields:
++        if treatment == "recall":
+@@ -946,17 +918,0 @@
+-        if self.purpose is not None and not req.changes.subcategories:
+-            names, weight = self.purpose
+-            purpose = grounding.mean_features(vectors)[0] @ weight[:-1] + weight[-1]
+-            result["purpose"] = dict(zip(names, purpose.tolist(), strict=True))
+-        if self.groundings:
+-            import torch
+-
+-            reading = grounding.read(
+-                self.groundings,
+-                message,
+-                offsets,
+-                prefix,
+-                torch.from_numpy(tokens),
+-                torch.from_numpy(lengths),
+-            )
+-            if reading:
+-                grounding.combine(result, reading, context, req, vocabulary, margin=REFERENCE_MARGIN)
+--- a/backend/feedback.py
++++ b/backend/feedback.py
+@@ -56,3 +56 @@
+-                r"(?:都不喜欢|都不合适|^都不要)(?:了|啦|啊)?[。！!]*$"
+-                r"|隐藏第|不喜欢第|不要第|第.{1,4}不太喜欢",
+-                req.raw.strip(),
++                r"都不喜欢|都不合适|隐藏第|不喜欢第|不要第|第.{1,4}不太喜欢|^都不要[了。！!]*$", req.raw
+--- a/backend/memory.py
++++ b/backend/memory.py
+@@ -19,3 +19 @@
+-    r"|送人|送给|帮别人买"
+-    r"|(?:作为|当作|买|挑|选)(?:一份|一个|个)?礼物(?!卡|盒)"
+-    r"|礼物(?=(?:我|我们)?(?:想|要|打算|准备|希望|需要)?(?:选|挑|买|找))|(?:给|帮)(?:妈妈|爸爸|朋友|女友|男友|女朋友|男朋友|别人)买"
++    r"|送人|送给|帮别人买|(?:给|帮)(?:妈妈|爸爸|朋友|女友|男友|女朋友|男朋友|别人)买"
+@@ -91,4 +89 @@
+-        not re.search(
+-            r"\b(?:not|isn't|don't)\s*$|(?:不是|不想|不需要|不用|不要|不打算|没有|别|不)$",
+-            text[: m.start()],
+-        )
++        not re.search(r"\b(?:not|isn't|don't)\s*$|(?:不是|不想|不)$", text[: m.start()])
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -8 +7,0 @@
+-from . import grounding
+@@ -201,6 +199,0 @@
+-    if plan.treatment == "target_clause":
+-        named = grounding.target_clause(req, vocabulary)
+-        if named is None:
+-            return replace(req, missing_topic=True)
+-        req = named
+-    req = grounding.availability(req, plan.availability)
+@@ -218,8 +210,0 @@
+-    # A new price can replace the old one without losing decisions on this exact category.
+-    if plan.treatment == "criteria_only" and (
+-        not priced
+-        or req.resets_session
+-        or req.carry
+-        or not any(t.filters.subcategories == changes.subcategories for t in state.topics)
+-    ):
+-        return replace(req, missing_topic=True)
+@@ -370,10 +354,0 @@
+-    # A page operation still needs a bound product when there is no
+-    # usable list. Do not fall through to a catalog-wide search after a
+-    # failed topic lookup, even if the model proposes "new".
+-    if (
+-        state.pending in {"topic", "product"}
+-        and not state.search
+-        and not req.changes.subcategories
+-        and (state.pending == "topic" or (not plan.article and (req.refs or not req.topic)))
+-    ):
+-        return Action("ask_clarification", {"field": state.pending})
+@@ -440,12 +414,0 @@
+-    if plan.anchors:
+-        if not grounding.accept(plan.anchors, req.raw, literal, 3):
+-            return None
+-        # The full page alone cannot distinguish "third" from "last".
+-        # Reject an expression that would silently substitute a product
+-        # after a budget correction yields a smaller result.
+-        for count in (1, 2):
+-            if grounding.coordinates(plan.anchors, count) and not grounding.accept(
+-                plan.anchors, req.raw, positions(req.text, count), count
+-            ):
+-                return None
+-        return Continuation(plan.goal, "positions", plan.anchors, plan.review)
+@@ -514,2 +476,0 @@
+-    if plan.anchors:
+-        return grounding.accept(plan.anchors, req.raw, literal, len(state.visible))
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -15 +14,0 @@
+-LITERAL_LISTS = frozenset({"target_clause", "criteria_only"})
+@@ -90,2 +88,0 @@
+-        "target_clause",
+-        "criteria_only",
+@@ -123,5 +119,0 @@
+-    # The local model proposes selectors before the retrieved page size is known.
+-    anchors: tuple[Annotated[int, Field(ge=1, le=3)] | Literal["last", "penultimate", "middle"], ...] = (
+-        Field(default=(), max_length=2)
+-    )
+-    availability: Literal["", "require", "release"] = ""
+@@ -158,9 +149,0 @@
+-        if self.anchors and (
+-            self.scope != "mentioned"
+-            or self.goal not in {"details", "compare", "rating", "price", "unsure"}
+-            or len(set(self.anchors)) != len(self.anchors)
+-            or len(self.anchors) != (1 if self.goal == "details" else 2)
+-        ):
+-            raise ValueError("A product action needs distinct selectors in order")
+-        if self.availability and (self.route not in {"edit", "new"} or self.goal == "bundle"):
+-            raise ValueError("Availability requires a catalog search")
+@@ -182,2 +164,0 @@
+-        if self.treatment in LITERAL_LISTS and (self.route != "new" or self.goal != "list" or self.article):
+-            raise ValueError("A new filter set requires a named literal list")
+@@ -190,5 +170,0 @@
+-    @property
+-    def reopens_topic(self) -> bool:
+-        """Restore criterion memory for a full return or the target's own saved fields."""
+-        return self.treatment in {"recall", "criteria_only"} or self.source == "saved"
+-
+@@ -198,4 +173,0 @@
+-        if self.anchors:
+-            data["anchors"] = list(self.anchors)
+-        if self.availability:
+-            data["availability"] = self.availability
+@@ -312,4 +283,0 @@
+-    schema["properties"].pop("anchors")
+-    schema["properties"].pop("availability")
+-    for name in LITERAL_LISTS:
+-        schema["properties"]["treatment"]["enum"].remove(name)
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -13,5 +13 @@
+-    r"|cap on (?:cost|price|spending)"
+-    r"|(?:(?:my|the|our) new|revised|previous|earlier|old|updated) cap(?= (?:for|on) (?!\$|usd|\d))"
+-    r"|(?:new )?cap(?= of (?:strictly )?(?:under|below|at most|less than|up to) (?:\$|usd|\d))"
+-    r"|top end(?= (?:up |down )?to (?:strictly |at |less |more |under |over |\$|usd|\d))"
+-    r"|top price|top(?= out at (?:\$|usd|\d)))\b",
++    r"|cap on (?:cost|price|spending)|top price|top(?= out at (?:\$|usd|\d)))\b",
+@@ -609 +605 @@
+-_OMIT_STOCK = r"(?:先|就|都|全都|全部|一律)?(?:不要|不看|跳过|不考虑|略过|(?:不用|别|不要)(?:显示|列出?|放进来|算进去|给我看|推荐))"
++_OMIT_STOCK = r"(?:就|都|全都|全部|一律)?(?:不要|不看|跳过|不考虑|略过|(?:不用|别|不要)(?:显示|列出?|放进来|算进去|给我看|推荐))"
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -108 +107,0 @@
+-    from . import grounding
+@@ -114 +112,0 @@
+-        LITERAL_LISTS,
+@@ -159 +156,0 @@
+-            and (name not in LITERAL_LISTS or route == "new")
+@@ -179,2 +175,0 @@
+-            if strategy in LITERAL_LISTS and goal != "list":
+-                continue
+@@ -185,4 +179,0 @@
+-    # A first choice cannot inherit a missing priority. Both classifiers
+-    # have to support asking, and the page scope still comes from the model.
+-    if route == "current" and goal in {"price", "rating"} and scores.get("uncertain_priority"):
+-        goal = "unsure"
+@@ -199 +189,0 @@
+-    anchors = ()
+@@ -209,14 +199 @@
+-            proposed = scores.get("anchors", ())
+-            count = len(state.visible) if page else 3
+-            # Older comparisons and ranked searches have their own coordinate
+-            # systems. Complete only a missing page-local card reference.
+-            if (
+-                not saved_rank
+-                and goal in grounding.INSPECTIONS
+-                and len(proposed) == (1 if goal == "details" else 2)
+-                and len(literal) < len(proposed)
+-                and grounding.accept(proposed, req.raw, literal, count)
+-            ):
+-                anchors = proposed
+-                available = {"mentioned"}
+-            elif literal:
++            if literal:
+@@ -228,18 +205,2 @@
+-    articles = scores["article"]
+-    # Only blend the two catalog predictions for a fresh, unlabelled
+-    # search. A saved topic, transfer or explicit type has its own binding.
+-    if (
+-        "purpose" in scores
+-        and route == "new"
+-        and goal == "list"
+-        and treatment in {"literal", "description"}
+-        and not (req.changes.subcategories or req.carry or req.clear or req.refs)
+-    ):
+-        articles = {key: (value + scores["purpose"][key]) / 2 for key, value in articles.items()}
+-    article = max(articles, key=articles.get)
+-    if (
+-        route in {"current", "next"}
+-        or goal == "bundle"
+-        or treatment in LITERAL_LISTS
+-        or articles[article] < 0.16
+-    ):
++    article = best("article")
++    if route in {"current", "next"} or goal == "bundle" or scores["article"][article] < 0.16:
+@@ -265,4 +225,0 @@
+-        anchors=anchors,
+-        availability=scores.get("availability", "")
+-        if route in {"new", "edit"} and goal != "bundle"
+-        else "",
+@@ -289,7 +245,0 @@
+-        if self.context.purpose is not None:
+-            names, weights = self.context.purpose
+-            if (
+-                names != self.readout.heads["article"][0]
+-                or weights.shape[0] != self.readout.center.size // 2 + 1
+-            ):
+-                raise ValueError("Description classifier and catalog labels do not match")
+@@ -306 +255,0 @@
+-        independent = scores["goal"]
+@@ -319,4 +267,0 @@
+-        if context.size and not context.criterion and not context.waiting:
+-            from .grounding import uncertain_priority
+-
+-            scores["uncertain_priority"] = uncertain_priority(independent, scores["goal"])
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -190,3 +190 @@
+-    # An unresolved saved rank can leave only a clarification list.
+-    # There is no competing goal to refine in that case.
+-    if not program or req.invalid_budget or len(scores["goal"]) < 2:
++    if not program or req.invalid_budget:
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -315,11 +314,0 @@
+-# An absence of obligation is not positive evidence of availability.
+-# This mask alone never authorizes relaxing a saved filter.
+-STOCK_CONCESSION = re.compile(
+-    r"\b(?:(?:need not|needn't|(?:do not|don't|does not|doesn't) (?:need|have) to) be "
+-    r"(?:in[ -]stock|available)|(?:do not|don't) require (?:them to be )?(?:in[ -]stock|availability)"
+-    r"|without (?:checking|considering|filtering (?:by|on)) (?:the )?(?:availability|stock))\b"
+-    r"|(?:(?:不用|不必|无需|不需要)(?:再)?(?:查|查询|看|检查|都有|都是)(?:现货|库存)|"
+-    r"(?:库存|现货)(?:要求|条件|限制|筛选)(?:这次|现在)?(?:可以)?不用了|"
+-    r"(?:不要|别|不必|不用)(?:再|另外)?(?:加|加上|带上|附加|设置|设)(?:现货|库存|有货)(?:条件|限制|筛选|要求))",
+-    re.IGNORECASE,
+-)
+@@ -429,21 +417,0 @@
+-    # A trailing, inclusive stock range can modify a shopping question.
+-    # A question about permission to change a filter must still stop here.
+-    if len(parts) == 1 and parts[0].endswith("?"):
+-        query, sep, tail = parts[0][:-1].rpartition(",")
+-        if (
+-            sep
+-            and re.match(
+-                r"(?:can|could|may) (?:i|we|you) (?:please )?(?:see|get|shop for|find|list|browse|show)\b",
+-                query,
+-                re.IGNORECASE,
+-            )
+-            and not re.search(
+-                r"\b(?:stock|availability|available|sold out|change|drop|remove|if|unless|maybe|should|or)\b",
+-                query,
+-                re.IGNORECASE,
+-            )
+-            and re.fullmatch(
+-                r"(?:any availability|all stock statuses|any stock status)", tail.strip(), re.IGNORECASE
+-            )
+-        ):
+-            return parts[0][:-1]
+@@ -455 +423 @@
+-            r"(?:can|could|may) (?:we|i|you) (?:please )?(?:find|see|show|search|revisit|reopen|return|go back|pull up|shop for)\b",
++            r"(?:can|could|may) (?:we|i|you) (?:please )?(?:find|see|show|search|revisit|reopen|return|go back)\b",
+@@ -463,3 +431 @@
+-        and re.fullmatch(
+-            r"(?:(?:just|only) (?:that|the) (?:price )?limit,? )?" + _CLEAR["stock"], normalize(parts[1])
+-        )
++        and re.fullmatch(_CLEAR["stock"], normalize(parts[1]))
+@@ -591 +557 @@
+-        rf"(?:倒数)?第{number}(?:个|项|次|份|条)?(?:最近|保存|存下|搁下|暂停|保留|离开|先前|之前|关闭|关掉|收起|挂起|暂存|搁置|封存|的|来|我|已){{0,7}}"
++        rf"(?:倒数)?第{number}(?:个|项|次|份|条)?(?:最近|保存|存下|搁下|暂停|保留|离开|先前|之前|的|来|我|已){{0,7}}"
+@@ -660 +626 @@
+-            r"\b(?:from|limit (?:them|these|(?:the )?results) to) (?:the )?available stock\b",
++            r"\bfrom (?:the )?available stock\b",
+@@ -664,8 +629,0 @@
+-    # A concession is not a positive stock filter. The planning and
+-    # consent layers still have to authorize an actual release.
+-    text = re.sub(
+-        r"\beven if (?:(?:they're|they are|it's|it is) )?not in stock\b",
+-        "even if unavailable",
+-        text,
+-    )
+-    text = STOCK_CONCESSION.sub(" optional availability ", text)
+@@ -829,7 +786,0 @@
+-        # A reverse position has to survive a change in result count.
+-        # Numbered searches and page names were removed above.
+-        text = re.sub(
+-            r"倒数第([一二12])(?![一二三四五六七八九十\d])",
+-            lambda m: " last " if m[1] in "一1" else " penultimate ",
+-            text,
+-        )
+@@ -923,24 +873,0 @@
+-_BARE_RESTART = re.compile(
+-    r"(?:请|麻烦|帮我|给我|再|先|我想|\s)*(?:重新搜索|重新找)(?:一下|一遍|吧|下|。|！|!|\s)*"
+-)
+-_NEW_SESSION = re.compile(
+-    r"^(?:(?:请|麻烦|帮我|给我|先|\s)*(?:算了|不找了|换个任务|重新开始|忘掉|忘记|清空)"
+-    r"|(?:please )?(?:forget|reset|clear|erase|start over)\b)",
+-    re.IGNORECASE,
+-)
+-
+-
+-def scope_restart(raw: str, text: str) -> str:
+-    """An abbreviated Chinese translation cannot grant permission to reset memory."""
+-    if (
+-        not text.startswith("new search")
+-        or not re.search("重新搜索|重新找", raw)
+-        or _BARE_RESTART.fullmatch(raw.strip())
+-        or _NEW_SESSION.match(raw.strip())
+-    ):
+-        return text
+-    # Additional words can identify a named or numbered saved search,
+-    # even when no translated token survives. The model sees the original.
+-    return text.removeprefix("new ")
+-
+-
+@@ -973,2 +900 @@
+-        rf"\b({label}|one|item|option|result|listing|card|choice) (?:(?:that's|that is|which is) )?"
+-        r"(?:in the (?:very )?middle|between the other two)\b",
++        rf"\b({label}|one|item|option|result|listing|card|choice) (?:in the (?:very )?middle|between the other two)\b",
+@@ -995,5 +920,0 @@
+-    text = re.sub(
+-        rf"\bset {number} (and|or|vs|versus|against|with) set {number}",
+-        lambda m: f"set #{_index(m[1])} {m[2]} set #{_index(m[3])}",
+-        text,
+-    )
+@@ -1109 +1030 @@
+-        r"\b(?:as (?:a |one )?last thing|on second thoughts?)\b|\b(?:come|comes|came|go|goes|went|back) (?:first|last)(?=[,.!?;]|$| and\b)"
++        r"\bon second thoughts?\b|\b(?:come|comes|came|go|goes|went|back) (?:first|last)(?=[,.!?;]|$| and\b)"
+@@ -1112 +1032,0 @@
+-        r"|\b(?:my|our) (?:first|last) (?:[a-z-]+ ){1,3}(?:preference|criterion|priority)\b"
+@@ -1120 +1040 @@
+-    rank = r"(?:first|second|third|fourth|fifth|sixth|last|penultimate|#?\d+(?:st|nd|rd|th)?)"
++    rank = r"(?:first|second|third|fourth|fifth|sixth|last|#?\d+(?:st|nd|rd|th)?)"
+@@ -1259 +1179 @@
+-        rf"\b({ordinals}|last|penultimate|former|latter|middle(?= (?:one|item|option|product|pair|result|listing|and|or|with|against|vs)\b|[.,!?]|$))\b"
++        rf"\b({ordinals}|last|former|latter|middle(?= (?:one|item|option|product|pair|result|listing|and|or|with|against|vs)\b|[.,!?]|$))\b"
+@@ -1275,2 +1194,0 @@
+-        elif word == "penultimate":
+-            result.append(max(count - 1, 0))
+@@ -1285,11 +1202,0 @@
+-    # A demonstrative in an earlier sentence can name the same card as
+-    # a later explicit ordinal. Duplicate coordinates in a pair stay invalid.
+-    if (
+-        len(result) == 2
+-        and result[0] == result[1]
+-        and result[0] > 0
+-        and len(re.findall(r"\b(?:former|latter)\b", clean)) == 1
+-        and re.search(r"\b(?:former|latter)\b[^.!?]*[.!?]\s+\S", clean)
+-        and not _COMPARE.search(clean)
+-    ):
+-        result.pop()
+@@ -1486 +1393 @@
+-            text = mark_positions(scope_restart(raw, text), vocabulary)
++            text = mark_positions(text, vocabulary)
+@@ -1581,4 +1487,0 @@
+-    @property
+-    def resets_session(self) -> bool:
+-        return bool(_NEW_SESSION.match(self.raw.strip()))
+-
+--- a/eval/chat_sessions.py
++++ b/eval/chat_sessions.py
+@@ -99 +99 @@
+-def novelty(cases, products, *, extra=()):
++def novelty(cases, products):
+@@ -152 +151,0 @@
+-    texts.update(extra)
+@@ -174 +173 @@
+-source, output = map(Path, sys.argv[1:3])
++source, output = map(Path, sys.argv[1:])
+@@ -178,18 +177 @@
+-cases=load_queries(source)
+-capture=sys.argv[4]=="category"
+-if capture:
+-    import json
+-    from backend.qwen_policy import QwenPolicy
+-    decide=QwenPolicy.decide
+-    proposed={}
+-    def track(self, state, text):
+-        plan=decide(self,state,text)
+-        if text in proposed:
+-            raise ValueError("The category probe requires unique requests")
+-        proposed[text]=plan.article
+-        return plan
+-    QwenPolicy.decide=track
+-record(sys.argv[3], output, cases, sha(source))
+-if capture:
+-    labels=[proposed.get(t["say"]) for c in cases for t in c["turns"]]
+-    (output / "observed-categories").write_text(json.dumps(labels))
++record("qwen", output, load_queries(source), sha(source))
+@@ -200 +182 @@
+-def record(folder, versions, tasks, service, *, capture_categories=False):
++def record(folder, versions, tasks, service):
+@@ -216 +197,0 @@
+-            arm = "rules" if version == "rules" else "qwen"
+@@ -225,2 +205,0 @@
+-                    arm,
+-                    "category" if capture_categories else "",
+@@ -243 +222 @@
+-            observations = load_queries(Path(working) / f"{arm}.jsonl")
++            observations = load_queries(Path(working) / "qwen.jsonl")
+@@ -245,4 +223,0 @@
+-            if capture_categories:
+-                labels = json.loads((Path(working) / "observed-categories").read_bytes())
+-                for row, label in zip(observations[1:], labels, strict=True):
+-                    row["article"] = label
+@@ -266,2 +240,0 @@
+-        arm = "rules" if version == "rules" else "qwen"
+-        fields = [k for k in FIELDS if arm == "qwen" or k not in {"readout_sha256", "revision"}]
+@@ -269 +242 @@
+-            (arm == "qwen" and meta["threads"] != 1)
++            meta["threads"] != 1
+@@ -274 +247 @@
+-            or meta["arm"] != arm
++            or meta["arm"] != "qwen"
+@@ -276 +249 @@
+-            or any(meta[key] != source[key] for key in fields)
++            or any(meta[key] != source[key] for key in FIELDS)
+@@ -282 +255 @@
+-        runs[version] = replay(arm, cases, rows, catalog, expectation=ProgramExpected)
++        runs[version] = replay("qwen", cases, rows, catalog, expectation=ProgramExpected)
+--- a/eval/journeys.py
++++ b/eval/journeys.py
+@@ -3,0 +4 @@
++import json
+@@ -9,0 +11 @@
++from datetime import UTC, datetime
+@@ -22 +24 @@
+-from scripts.inspect_navigation import changes, counts
++from scripts.inspect_navigation import changes, counts, inspect
+@@ -52,0 +55,3 @@
++    if name == "itineraries":
++        yield TASKS.parents[1]
++        return
+@@ -70,2 +75,2 @@
+-def control_version(name, *, provider=service):
+-    with provider(name) as root:
++def control_version(name):
++    with service(name) as root:
+@@ -357 +362 @@
+-def design(tasks=TASKS, *, prior=EARLIER, extra=()):
++def design():
+@@ -360 +365 @@
+-    cases, products = load_queries(tasks), load_catalog()
++    cases, products = load_queries(TASKS), load_catalog()
+@@ -362 +367 @@
+-    earlier = [case for path in prior for case in load_queries(path)]
++    earlier = [case for path in EARLIER for case in load_queries(path)]
+@@ -376 +381 @@
+-        "task_sha256": sha(tasks),
++        "task_sha256": sha(TASKS),
+@@ -379 +384 @@
+-        "prior_messages": chat.novelty(cases, products, extra=extra),
++        "prior_messages": chat.novelty(cases, products),
+@@ -723,10 +728,31 @@
+-    if args.freeze or args.seal:
+-        parser.error("The earlier study is already sealed")
+-    if args.decisions:
+-        return replay_module("itineraries", "scripts.check_journey_decisions")
+-    if args.memory:
+-        return replay_module(
+-            "itineraries",
+-            "scripts.record_itinerary_memory",
+-            "--record",
+-            args.memory.resolve(),
++    if args.decisions or args.memory:
++        parser.error("Use the matching check target for this study")
++    version = args.version or "itineraries"
++    if version not in VERSIONS:
++        parser.error("Select a service available for this sample")
++    path = ARCHIVE / "protocol.json"
++    if args.freeze:
++        if path.exists() or TASKS.exists():
++            parser.error("Freeze before drafting the sample")
++        data = signature()
++        data["frozen"] = datetime.now(UTC).isoformat()
++        ARCHIVE.mkdir(parents=True, exist_ok=True)
++        with path.open("x") as f:
++            json.dump(data, f, indent=2)
++        print(data["versions"], data["frozen"])
++        return
++    meta = json.loads(path.read_bytes())
++    if any(meta.get(k) != v for k, v in signature().items()):
++        raise ValueError("Changed service or evaluator")
++    if args.seal:
++        if "sealed" in meta or any(ARCHIVE.glob("*.gz")):
++            raise FileExistsError("Already sealed or recorded")
++        meta.update(design(), sealed=datetime.now(UTC).isoformat())
++        path.write_text(json.dumps(meta, indent=2) + "\n")
++        print(meta["turns"], meta["prior_messages"], meta["sealed"])
++        return
++    if (
++        not (
++            datetime.fromisoformat(chat.protocol("references")["sealed"])
++            < datetime.fromisoformat(meta["frozen"])
++            < datetime.fromisoformat(meta["sealed"])
+@@ -733,0 +760,6 @@
++        or sha(TASKS) != meta["task_sha256"]
++    ):
++        raise ValueError("Invalid session seal")
++    if args.verify and any(meta[k] != v for k, v in design().items()):
++        raise ValueError("Changed tasks or exclusion set")
++    folder = args.run or ARCHIVE
+@@ -735 +767,11 @@
+-        cmd = ["--run", args.run.resolve()]
++        chat.record(folder, VERSIONS, TASKS, service)
++        chat.record(folder / "development", UPDATES, REFERENCES, service)
++    runs = chat.grade(folder, meta, versions=VERSIONS, tasks=TASKS)
++    result = report(meta, runs, development(folder / "development", meta["versions"]))
++    output = folder / "README.md"
++    if args.run:
++        output.write_text(result)
++    elif output.read_text() != result:
++        raise ValueError("Report does not match archived responses")
++    if args.replicas:
++        chat.replicas(folder, TASKS, "itineraries")
+@@ -737,3 +779,5 @@
+-        cmd = ["--inspect", args.inspect]
+-        if args.version:
+-            cmd.extend(["--version", args.version])
++        for episode in runs[version]:
++            if episode.case["id"] == args.inspect:
++                inspect(episode)
++                return
++        parser.error("Unknown session")
+@@ -741,4 +785 @@
+-        cmd = ["--verify" if args.verify else "--replicas"]
+-    replay_module("itineraries", "eval.journeys", "--itineraries", *cmd)
+-    if args.verify:
+-        replay_module("itineraries", "scripts.check_journey_decisions", "--verify")
++        print(result)
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -47 +46,0 @@
+-        "backend/grounding.py",
+--- a/eval/train_review.py
++++ b/eval/train_review.py
+@@ -8 +7,0 @@
+-from backend import grounding
+@@ -33 +31,0 @@
+-from .pointer_examples import dataset as grounding_dataset
+@@ -155,36 +152,0 @@
+-def fit_purpose(cache):
+-    """Fit two balanced ridge regressions, then average their weights for serving."""
+-    from backend.qwen_policy import Readout, features
+-
+-    from .purpose_examples import dataset as descriptions
+-    from .train_policy import embeddings
+-
+-    rows, labels = descriptions()
+-    raw = embeddings(rows, cache / "usage")
+-    readout = Readout()
+-    names = readout.heads["article"][0]
+-    vectors = features(raw, readout.center, readout.scale)
+-    x = grounding.mean_features(vectors)
+-    y = np.eye(len(names), dtype=np.float32)[[names.index(r.article) for r in rows]]
+-
+-    def fit(x, y):
+-        # Same centering, unpenalized intercept and regularization as
+-        # the first catalog model. Use the smaller of the two systems.
+-        center, prior = x.mean(0), y.mean(0)
+-        x, y = x - center, y - prior
+-        dual = len(x) < x.shape[1]
+-        gram = x @ x.T if dual else x.T @ x
+-        gram.flat[:: len(gram) + 1] += 0.15
+-        w = x.T @ np.linalg.solve(gram, y) if dual else np.linalg.solve(gram, x.T @ y)
+-        return np.vstack((w, prior - center @ w))
+-
+-    recipient = np.array([target[1] for target in labels.values()])
+-    weight = (fit(x[recipient], y[recipient]) + fit(x, y)) / 2
+-    return {
+-        "purposes": len(labels),
+-        "purpose_sha256": fingerprint(labels),
+-        "purpose_labels": names,
+-        "purpose_weight": weight.astype(np.float16),
+-    }
+-
+-
+@@ -198 +159,0 @@
+-    grounding_batches, groundings = grounding_dataset()
+@@ -213,2 +173,0 @@
+-        "groundings": len(groundings),
+-        "grounding_sha256": fingerprint(groundings),
+@@ -226 +184,0 @@
+-        ("grounding.", groundings, ("request",), grounding.TAGS, grounding_batches, grounding.SIZES),
+@@ -252,2 +209,0 @@
+-    values.update(fit_purpose(cache))
+-    print("purpose inputs", values["purposes"], values["purpose_sha256"], flush=True)
+--- a/eval/transfer_report.py
++++ b/eval/transfer_report.py
+@@ -74,9 +74 @@
+-            if set(plan) - {
+-                "review",
+-                "target",
+-                "source",
+-                "saved_rank",
+-                "history_ordinal",
+-                "anchors",
+-                "availability",
+-            } != {
++            if set(plan) - {"review", "target", "source", "saved_rank", "history_ordinal"} != {
+@@ -90,3 +82 @@
+-            # The immutable selector tuple travels as a JSON array. Keep
+-            # strict validation of the other fields and the plan shape.
+-            Plan.model_validate_json(json.dumps({**plan, "article": "", "positions": [], "bound": "none"}))
++            Plan.model_validate({**plan, "article": "", "positions": [], "bound": "none"})
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -38 +37,0 @@
+-    "itineraries": "references",
+@@ -143 +141,0 @@
+-            "itineraries",

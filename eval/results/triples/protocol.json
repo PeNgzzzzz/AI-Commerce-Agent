@@ -1,0 +1,145 @@
+{
+  "base": "c18526e75a8c2492e4e01296eae8af77ee2a7fd879fe50380288ecda2aae8d88",
+  "scorer": "0aee0a6d7d9eca9d3bba9ab7f231646ad1dc70e2eb0cd9a416ea2ecdfc0e1908",
+  "audit": "2eb3aca2eaa8c774a26d8b831a76c84e746ce9acfbd69b88deb42f1f501f1ab2",
+  "arms": [
+    "sixth-context",
+    "ninth-context",
+    "context",
+    "without-history",
+    "recent-only"
+  ],
+  "possible": 64824,
+  "unobserved": 510,
+  "eligible": 509,
+  "triples": [
+    [
+      "salwar",
+      "socks",
+      "heels"
+    ],
+    [
+      "shorts",
+      "lounge_shorts",
+      "stoles"
+    ],
+    [
+      "pendant",
+      "camisoles",
+      "watches"
+    ],
+    [
+      "mobile_pouch",
+      "briefs",
+      "boxers"
+    ],
+    [
+      "kurtis",
+      "trunk",
+      "jeggings"
+    ],
+    [
+      "shoe_accessories",
+      "suspenders",
+      "clutches"
+    ],
+    [
+      "sweaters",
+      "tracksuits",
+      "cufflinks"
+    ],
+    [
+      "tshirts",
+      "accessory_gift_set",
+      "ties"
+    ],
+    [
+      "duffel_bag",
+      "jewellery_set",
+      "casual_shoes"
+    ],
+    [
+      "bracelet",
+      "patiala",
+      "gloves"
+    ],
+    [
+      "necklace_and_chains",
+      "sunglasses",
+      "sandals"
+    ],
+    [
+      "tunics",
+      "leggings",
+      "caps"
+    ],
+    [
+      "ring",
+      "innerwear_vests",
+      "bra"
+    ],
+    [
+      "messenger_bag",
+      "bangle",
+      "dupatta"
+    ],
+    [
+      "flats",
+      "mufflers",
+      "jeans"
+    ],
+    [
+      "stockings",
+      "flip_flops",
+      "bath_robe"
+    ],
+    [
+      "kurtas",
+      "kurta_sets",
+      "capris"
+    ],
+    [
+      "nightdress",
+      "sweatshirts",
+      "churidar"
+    ],
+    [
+      "sports_sandals",
+      "skirts",
+      "handbags"
+    ],
+    [
+      "sarees",
+      "shorts",
+      "tops"
+    ],
+    [
+      "jackets",
+      "patiala",
+      "night_suits"
+    ],
+    [
+      "camisoles",
+      "track_pants",
+      "earrings"
+    ],
+    [
+      "backpacks",
+      "flip_flops",
+      "lounge_pants"
+    ],
+    [
+      "belts",
+      "laptop_bag",
+      "cufflinks"
+    ]
+  ],
+  "categories": 67,
+  "frozen": "2026-12-17T02:39:19.753539+00:00",
+  "task_sha256": "f25888b9d8a561cf7e00e112f148403e2d61584aba6f13811d43dfb8e222e8e1",
+  "messages": 768,
+  "previous_forms": 173635,
+  "episodes": 384,
+  "turns": 3072,
+  "sealed": "2026-12-17T02:42:05.287881+00:00"
+}

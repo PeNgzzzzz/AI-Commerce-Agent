@@ -142,12 +142,17 @@ class Expected:
                 winner = best(candidates, key=lambda pid: catalog[pid][priority])
                 index = self.visible.index(winner) + 1
                 checks["decision"] = (
-                    ids == [winner]
+                    (ids == [winner] if first not in SEARCH else winner in ids)
                     and meta["focus"] == index
                     and meta["selected"] == [index]
                     and meta["steps"][-1].get("priority") == priority
                     and meta["compared"] == positions
+                    and meta["steps"][-1].get("positions") == positions
                 )
+        if "scope" in case:
+            checks["scope"] = meta["compared"] == case["scope"]
+        if "statuses" in case:
+            checks["observations"] = [s["status"] for s in meta["steps"]] == case["statuses"]
         checks["context"] = (
             meta["filters"] == self.slots
             and meta["pending"] == pending
@@ -225,6 +230,7 @@ def agent_client(profile: str, *, personalize: bool = True, planner=None, clarif
             "embedding_cache_size": 0,
             "enable_personalization": personalize,
             "use_mock_openai": True,
+            "local_planner": "rules",
             "enable_background_warmup": False,
             "enable_llm_reranking": False,
             "auto_build_indexes": False,

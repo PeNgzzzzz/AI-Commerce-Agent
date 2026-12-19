@@ -1,0 +1,48 @@
+{
+  "implementation_frozen_utc": "2026-12-16T13:47:37.957692+00:00",
+  "tasks_frozen_utc": "2026-12-16T13:54:32.423844+00:00",
+  "planner_sha256": "0a6960cc00da50ef38c098b5cc129bab8ed27311513b99a1ff4108e0ddb01f83",
+  "ranker_sha256": "aa705f2d48c02df152d1dae8b8f6c944629ccb93b70771a9b23cb7106de5d0d8",
+  "clip": "openai/clip-vit-base-patch32",
+  "engine": "numpy",
+  "catalog_sha256": "6869f5b5d46823a3db858c42bf26e2f13867b9bc7d1e07d950ec8e524d28af82",
+  "task_sha256": "20504382ac9c7160188756699fa4c5ccd42597af5b81fb1df9faee4b2b3a3990",
+  "scorer_sha256": "2635d2e510a2a31d1752130c3c940858576e64430506bade0641892902380066",
+  "runner_sha256": "0183f429c3ca9645dfc75cc0cac03d4b9aa377f88a6c2ca1dd6165e77323084d",
+  "inputs_sha256": {
+    "planner_dialogues.jsonl": "d780730c3f6aeb508e0ffde77708558614b1ebc2658e55f8c0f1c046a19d64dd",
+    "planner_audit.jsonl": "a7d3aed99f572c62b713256707affe56db82bd1e773899dc77c57bb5d64a8ea4",
+    "planner_decisions.jsonl": "938c3c3f492a215296fbc138a05e1299a3107f20b025e8581daf832ae97cba8f",
+    "planner_validation.jsonl": "5e12088e0ae75970229837129018c8bbae2ce596072d85ec44e75c86686a3f90",
+    "agent_dialogues.jsonl": "c7d84cfa92573ac8e93209aebe37f38ac8bfa90f4fa113b5c82c7ab5401e44f6",
+    "benchmark.jsonl": "bb42009e79254d6fd6eecf9bb0fe83b4e245f6c5a743689cfa7c1c9479722034",
+    "planner_benchmark.py": "7d6fe36c96f885642bf3894b759033bc74cec386e2306f9ec07b0f62d35b8937",
+    "planner_report.py": "96f55dde0258b7d8a0e3b365c8bc341b409c00a5ac598a4bd7fb7638a264e4ee"
+  },
+  "photo_sha256": {
+    "11154": "b124e358ff4e318b824026b299abf3653368c875cf8fa86817ce2066978c491e",
+    "2823": "16a95a24784327852d8b5df949f0cfd0e4433bc2942555f6320367b94b61e76d",
+    "8395": "c70fe54c69b8c0997f649ae04961e3095393db125f54c010900484e8c8c129cd",
+    "8485": "6fb4e78cbcaa3640bd942c7adf505644775a5998bbe58a594f08c72556887c07"
+  },
+  "policies": [
+    "local",
+    "selective",
+    "hybrid",
+    "model"
+  ],
+  "profile": "ltr-guarded",
+  "model": "Qwen/Qwen3-0.6B",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "goals": 48,
+  "episodes": 192,
+  "planned_turns": 332,
+  "primary": "All planned turns must pass every applicable check from the unchanged Expected.score. A rejected proposal with recovery disabled fails the episode. Keep every episode, including failed setup and empty results.",
+  "secondary": [
+    "Paired completion by wording and language for the same goals. Group paired uncertainty by goal.",
+    "Final turn after a passing setup. Count tool, state, decision, reference, implicit category and budget errors separately.",
+    "Count model calls, fallback turns and paired gains or losses versus local.",
+    "Independently compare actual item prices with the numeric bounds in the fixture, including strict endpoints. Count requests with any violating item, not individual products."
+  ],
+  "scope": "Authored offline. Each goal has four variants. Use the same isolated client settings as the previous benchmark. No serving changes or label revisions after inspecting outcomes."
+}

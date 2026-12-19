@@ -1,0 +1,18 @@
+{
+  "task_sha256": "2aa468188dd70d97087db6fd5770fcd9fcbfb62f581a81ae3d8208d6d030bf6f",
+  "study_sha256": "cb45dc5dd42d6c9c0898d4ce0b61d011616659213b1dc83e1c1175aea323218c",
+  "protocols": {
+    "boundaries": "2a6782f3dec9c7843afb9ed23f3b97548e200f73f620034f8d5d842281e63e70",
+    "switches": "799f55293e18f4b3a7e353930cc435e0f4ae0cdd78d19972f049c78288a5b401"
+  },
+  "episodes": 24,
+  "turns": 207,
+  "prior_messages": 291104,
+  "scoring_sha256": {
+    "context_policy_report.py": "872960b2ad5c63f787c137ae03c31507c020199af42f46881ae5222466a4ea1c",
+    "eval_agent.py": "2635d2e510a2a31d1752130c3c940858576e64430506bade0641892902380066",
+    "transfer_report.py": "f80838b972cd845e74f59c7a04efbf70fd75ce8bca91966558e63002bbfc1e4b",
+    "transfer.py": "ff22c80fe513354682aab880bac8b8e39288badec3024b6bc42e5798da983b0a"
+  },
+  "sealed": "2026-12-18T05:58:34.989949+00:00"
+}

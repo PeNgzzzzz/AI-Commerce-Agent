@@ -1,0 +1,318 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -42 +42 @@
+-from .plan_execution import bind_filters, inspect_action, needs_budget, search_action
++from .plan_execution import bind_filters, inspect_action, search_action
+@@ -676,2 +675,0 @@
+-        if needs_budget(self.state, self.request, action):
+-            return self.clarify("budget")
+--- a/backend/feedback.py
++++ b/backend/feedback.py
+@@ -41 +41 @@
+-    """Only explicit controls can confirm, reject or replace a visual reference."""
++    """Confirm a pending category or an explicit hide request before changing stored feedback."""
+@@ -46,2 +45,0 @@
+-    if state.search.image_embedding is not None and _CATEGORY_ERROR.fullmatch(req.raw.strip().casefold()):
+-        return Action("ask_clarification", {"field": "category"})
+@@ -54 +51,0 @@
+-            or re.fullmatch(r"i like #\d+", req.text)
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -14,30 +14 @@
+-from .shopping_language import (
+-    Alternative,
+-    Request,
+-    filter_reply,
+-    has_description,
+-    positions,
+-)
+-
+-
+-def needs_budget(state: Conversation, req: Request, action: Action) -> bool:
+-    """An unresolved price must not turn into a search with no bound on the next turn."""
+-    if state.pending != "budget" or action.name in {"start_over", "read_only", "help"}:
+-        return False
+-    if req.invalid_budget:
+-        return True
+-    changes = req.changes
+-    if changes.min_price is not None or changes.max_price is not None:
+-        return False
+-    if "budget" in req.clear and filter_reply(req.raw, req.clear) not in {"decline", "uncertain"}:
+-        return False
+-    if state.filters.min_price is not None or state.filters.max_price is not None:
+-        # A failed edit can leave an earlier, valid bound in place.
+-        return False
+-    return not (
+-        action.name == "search_products"
+-        and state.filters.subcategories
+-        and changes.subcategories
+-        and changes.subcategories.isdisjoint(state.filters.subcategories)
+-        and not req.carry
+-    )
++from .shopping_language import Alternative, Request, has_description, positions
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -115,2 +114,0 @@
+-    if state.pending == "budget" and state.search:
+-        return "budget"
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -70,4 +69,0 @@
+-_DEFERRED_EXCLUSION = re.compile(
+-    r"\b(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)|keep(?:ing)?|cut(?:ting)?) "
+-    r"(?:(?:all|any|each) of )?(?:it|them|those|these|that|such)(?: ones?| items?| options?| products?)? out\b"
+-)
+@@ -170,7 +166 @@
+-    normalized = normalize_prices(raw)
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalized):
+-        # A trailing rejection can refer back across a comma. Do not infer
+-        # which side to keep from an amount alone.
+-        if _BOUND.search(sentence) and _DEFERRED_EXCLUSION.search(sentence):
+-            return True
+-    for clause in re.split(r"[!?,;，。！？；]|\.(?!\d)", normalized):
++    for clause in re.split(r"[!?,;，。！？；]|\.(?!\d)", normalize_prices(raw)):
+--- a/eval/policy_examples.py
++++ b/eval/policy_examples.py
+@@ -317 +317 @@
+-def _curriculum(seed, expanded):
++def _curriculum(seed):
+@@ -1193,209 +1193,2 @@
+-    if expanded:
+-        yield from _revisions(rng, pairs, colors, brands, both)
+-
+-
+-def _revisions(rng, products, colors, brands, both):
+-    """Contrast edits with fresh searches, and changes of criterion with changes of scope."""
+-    for i, (en, zh) in enumerate(products):
+-        other, alt = rng.choice([p for p in products if p != (en, zh)])
+-        state = rng.choice(BROWSING)
+-        a, b = rng.sample(colors, 2)
+-        brand, label = rng.choice(brands)
+-        amount = rng.randint(24, 175)
+-        # The same pair of articles can be a correction or a change of subject.
+-        fixes = [
+-            (f"I meant {en}, not {other}", f"说错了，我指的是{zh}而不是{alt}"),
+-            (f"Actually the picture shows {en} rather than {other}", f"照片里明明是{zh}，不是{alt}啊"),
+-            (f"Please correct the type to {en}", f"品类错了，改回{zh}"),
+-            (f"You got the category wrong. Those are {en}", f"弄错类别啦，这是{zh}呀"),
+-            (f"Keep looking with the photo, but use {en}", f"还是照这张图找，类别换成{zh}"),
+-            (f"Oops, I was asking about {en} instead of {other}", f"我想表达的是{zh}，你理解成{alt}了"),
+-        ]
+-        for words in (fixes[i % len(fixes)], fixes[(i + 3) % len(fixes)]):
+-            yield from both("photo", words, "edit")
+-        yield from both(state, fixes[i % len(fixes)], "edit")
+-        yield from both(
+-            "photo",
+-            rng.choice(
+-                [
+-                    (f"Forget the photo and look up {en} now", f"不用这张图了，另外找{zh}"),
+-                    (f"New search for {other}, exclude {en}", f"重新搜索{alt}，排除{zh}"),
+-                    (f"Moving on, I need {en} now", f"下一样我要买的是{zh}"),
+-                ]
+-            ),
+-            "new",
+-        )
+-        yield from both(
+-            state,
+-            rng.choice(
+-                [
+-                    (f"Do you have {en} within that same spending limit?", f"再看看{zh}，预算照旧行吗"),
+-                    (f"Take the price limit over to {en} only", f"只把上次的价格要求带到{zh}上"),
+-                    (f"How about {en}? My budget stays put", f"钱还是那么多，这次找{zh}吧"),
+-                ]
+-            ),
+-            "new",
+-            treatment="carry_budget",
+-        )
+-        yield from both(
+-            state,
+-            (f"Switch to {en} with every condition carried over", f"想看{zh}，之前的要求一条也别去掉"),
+-            "new",
+-            treatment="carry_filters",
+-        )
+-        # An excluded brand doesn't negate the color. Switching colors doesn't
+-        # establish an ordered fallback, even when both colors are mentioned.
+-        yield from both(
+-            "start",
+-            (
+-                f"I'm looking for {a[0]} {en} under ${amount}, anything but {brand}",
+-                f"我看中{a[1]}的{zh}，单价低于{amount}美元的，{label}除外",
+-            ),
+-            "new",
+-            bound="lt",
+-        )
+-        yield from both(
+-            "list",
+-            (
+-                f"I still need {en}. Replace {a[0]} with {b[0]} for me",
+-                f"{zh}还是要的，把{a[1]}改为{b[1]}行吧",
+-            ),
+-            "edit",
+-            treatment="change_color",
+-        )
+-        yield from both(
+-            state,
+-            (
+-                f"Stick with my other requirements, remove {brand} and show me what's left in {a[0]}",
+-                f"剩下的条件都要，牌子排除{label}，给我看看{a[1]}的吧",
+-            ),
+-            "edit",
+-        )
+-        yield from both(
+-            state,
+-            (
+-                f"I was hoping for {a[0]} this time. If that gets no hits, see if {b[0]} works",
+-                f"这回先查{a[1]}款，实在找不到再改查{b[1]}款也成",
+-            ),
+-            "edit",
+-            treatment="backup",
+-        )
+-        yield from both(
+-            state,
+-            (
+-                f"Are there any more {en} besides the ones you've shown already?",
+-                f"刚刚那批{zh}看过了，能不能翻页看看剩下的呀",
+-            ),
+-            "current",
+-            "more",
+-        )
+-
+-    groups = {
+-        "page": ("all the current matches", "屏幕上所有的候选"),
+-        "pair": ("the pair from the comparison", "拿出来对比过的那一对"),
+-        "outer": ("the two left if we ignore the middle one", "去掉中间那项以后余下的两个"),
+-        "last_two": ("the pair after the first item", "除去头一个以外剩的两个"),
+-        "first_two": ("the two before the final item", "排除最末一个后剩的两个"),
+-        "mentioned": ("the third result and the first result", "第三款跟第一款"),
+-    }
+-    objectives = {
+-        "price": [
+-            ("skip the reviews and find the best deal", "不管好评，花得最少就行"),
+-            ("which would hurt my wallet the least?", "哪个最不费钱啊"),
+-            (
+-                "if I wanted to spend as little as possible, which one should I take?",
+-                "以省钱为准，帮我决定",
+-            ),
+-            ("pick on cost even if customers preferred another one", "评价差点也行，选便宜那件就好"),
+-        ],
+-        "rating": [
+-            ("put price aside and see which has the strongest reviews", "先别算谁便宜，按评分来挑"),
+-            ("if buyers' opinions were decisive, which one would win?", "论口碑是谁占上风呀"),
+-            ("go for the one that customers rated highest", "哪个买家打分更高我就想选哪个"),
+-            ("forget the bargain, I want the most stars", "贵点无所谓，我就想要星星最多的"),
+-        ],
+-        "compare": [
+-            ("how do those stack up against each other?", "它们放一起比较差别在哪里"),
+-            ("put their key features side by side", "并排列列它们的要点"),
+-            ("can we see a breakdown of their differences?", "这几个具体区别能比比吗"),
+-            ("give me a comparison table", "做个对比表给我看看行吗"),
+-        ],
+-    }
+-    for scope, (group, cn) in groups.items():
+-        for goal, phrases in objectives.items():
+-            for action, verb in phrases:
+-                for state in ["pair"] if scope == "pair" else BROWSING:
+-                    en, zh = rng.choice(products)
+-                    yield from both(
+-                        state,
+-                        (
+-                            f"Reconsidering those {en}. For {group}, {action}",
+-                            f"刚才的{zh}我又想了想，就在{cn}里面，{verb}",
+-                        ),
+-                        "current",
+-                        goal,
+-                        scope,
+-                    )
+-                if scope == "pair":
+-                    continue
+-                en, zh = rng.choice(products)
+-                yield from both(
+-                    "start",
+-                    (
+-                        f"Bring up {en} in stock. For {group}, {action}",
+-                        f"帮我搜点有现货的{zh}，再看看{cn}，{verb}",
+-                    ),
+-                    "new",
+-                    goal,
+-                    scope,
+-                )
+-                color, shade = rng.choice(colors)
+-                yield from both(
+-                    rng.choice(BROWSING),
+-                    (
+-                        f"Limit it to {color} options and then out of {group}, {action}",
+-                        f"先筛出{shade}款，筛完以后只看{cn}，{verb}",
+-                    ),
+-                    "edit",
+-                    goal,
+-                    scope,
+-                )
+-
+-    # Model the distinction between naming a new topic and correcting one.
+-    # Sample alternate types so the transition can be checked on other names.
+-    for en, zh in products[::2]:
+-        color, shade = rng.choice(colors)
+-        for state in BROWSING:
+-            yield from both(state, (en, zh), "new")
+-            yield from both(
+-                state,
+-                rng.choice(
+-                    [
+-                        (f"Let's look at {en} next", f"接下来看一下{zh}"),
+-                        (f"Get me some {color} {en}", f"给我查查{shade}的{zh}"),
+-                        (f"Now I need {en} for a trip", f"再找点旅行用的{zh}"),
+-                    ]
+-                ),
+-                "new",
+-            )
+-            yield from both(
+-                state,
+-                rng.choice(
+-                    [
+-                        (f"Actually I meant {en}", f"我是说{zh}才对"),
+-                        (f"Same filters, it's {en}", f"条件不变，类别更正为{zh}"),
+-                        (f"Change just the product type to {en}", f"只把种类改成{zh}吧"),
+-                    ]
+-                ),
+-                "edit",
+-            )
+-    # An answer can be just an amount. The executor validates it independently.
+-    for amount in rng.sample(range(15, 196), 24):
+-        yield from both("budget", (str(amount), f"{amount}美元"), "edit", bound="le")
+-        yield from both("budget", ("Below $" + str(amount), f"要小于{amount}美元的"), "edit", bound="lt")
+-        yield from both("budget", (f"At most USD {amount}", f"上限改成{amount}美元"), "edit", bound="le")
+-    for words in [("No price filter then", "先不限制价格了"), ("Remove the price limit", "取消限价")]:
+-        yield from both("budget", words, "edit")
+-
+-
+-def samples(seed=731, *, expanded=True):
++
++def samples(seed=731):
+@@ -1404 +1197 @@
+-    for row in _curriculum(seed, expanded):
++    for row in _curriculum(seed):
+--- a/eval/train_policy.py
++++ b/eval/train_policy.py
+@@ -85,8 +85 @@
+-    # Keep the original batches stable when extending the curriculum. Old
+-    # cached encodings then agree with a cold rebuild using the same libraries.
+-    initial = list(samples(expanded=False))
+-    if examples[: len(initial)] != initial:
+-        raise ValueError("The revision set must extend the original curriculum")
+-    encoded = np.concatenate(
+-        [embeddings(initial, args.cache), embeddings(examples[len(initial) :], args.cache / "revisions")]
+-    )
++    encoded = embeddings(examples, args.cache)
+--- a/eval/transfer_protocol.py
++++ b/eval/transfer_protocol.py
+@@ -85,2 +85,2 @@
+-def prior_inputs(*, expanded=True):
+-    seen = {canonical(s.message) for s in samples(expanded=expanded)}
++def prior_inputs():
++    seen = {canonical(s.message) for s in samples()}
+@@ -102 +102 @@
+-def validate_tasks(tasks, *, expanded=False):
++def validate_tasks(tasks):
+@@ -105 +105 @@
+-    prior, photos = prior_inputs(expanded=expanded)
++    prior, photos = prior_inputs()

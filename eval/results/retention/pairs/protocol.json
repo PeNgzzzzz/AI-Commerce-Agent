@@ -1,0 +1,15 @@
+{
+  "pairs": 17,
+  "also_absent_from_saved_state": 0,
+  "arms": [
+    "sixth-context",
+    "seventh-context",
+    "context",
+    "without-history"
+  ],
+  "tasks": "752027209544d7a2e00d1e6199f5ae314a43be43be6ca35181a608bce42b7c58",
+  "main_protocol": "0e91757b3d89e59b98ff409caa0e096f5166be61a5e4a1701654af7102b119d4",
+  "analysis": "57f6c57271eed01fe5ceccf05341f8cb3c37fd3cd06517219478d971ee17151b",
+  "coverage": "e273c8d2573be1f62f3cfa8ee6de70317cb66e11334ba016a02965eea46b4c55",
+  "sealed": "2026-12-17T00:14:29.069025+00:00"
+}

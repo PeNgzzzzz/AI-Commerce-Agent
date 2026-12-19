@@ -1,0 +1,568 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -178 +178 @@
+-        result = {
++        return {
+@@ -182,14 +181,0 @@
+-        # The network predicts whether the shopper gave an absolute criterion
+-        # or pointed to the previous decision. Resolve learned references only
+-        # against the information supplied to this forward (including in ablations).
+-        resolve_criterion(result["goal"], context.criterion)
+-        return result
+-
+-
+-def resolve_criterion(scores, criterion):
+-    """Retain the best scoring expression for each executable criterion."""
+-    other = {"price": "rating", "rating": "price"}
+-    for reference, target in (("reuse", criterion), ("switch", other.get(criterion))):
+-        if reference in scores:
+-            key = target or "unsure"
+-            scores[key] = max(scores[key], scores.pop(reference))
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -48,2 +48,2 @@
+-    r"(?:\b(?:skip(?:ping)?|exclud(?:e|ing)|except(?: for)?|avoid(?:ing)?|omit(?:ting)?|reject(?:ing)?|"
+-    r"(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)|cut(?:ting)?|knock(?:ing)?|screen(?:ing)?) out|pass on|"
++    r"(?:\b(?:skip(?:ping)?|exclud(?:e|ing)|avoid(?:ing)?|omit(?:ting)?|reject(?:ing)?|"
++    r"(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)) out|pass on|"
+@@ -52 +52 @@
+-    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过|略过|忽略)(?:价格|售价|单价|标价)?在?\s*)"
++    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过)(?:价格|售价|单价|标价)?在?\s*)"
+@@ -63,4 +62,0 @@
+-_ZH_OMIT = (
+-    r"(?:略过(?:去)?|跳过|忽略|排除|剔除|去掉|过滤掉|不考虑|不看|不要|不用|免了|不行|算了|别(?:看|推荐|给我看))"
+-    r"(?:给我看|给我推荐|给我|再看|掉)?(?:了|吧|啊|呀|哈|啦|哦)*(?![\u4e00-\u9fff])"
+-)
+@@ -70 +66 @@
+-    rf"|\s*的?(?:那些|这些)?\s*(?:我(?:们)?|咱们|请(?:帮我)?)?(?:全都|都|就|也)?(?:先|直接|一律)?{_ZH_OMIT})"
++    r"|的?(?:都|就)?(?:先)?(?:不要|别|不看|不考虑|免了|不行|算了|略过|跳过|排除))"
+@@ -75,2 +71 @@
+-    r"\b(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)|keep(?:ing)?|cut(?:ting)?|"
+-    r"count(?:ing)?|knock(?:ing)?|screen(?:ing)?) "
++    r"\b(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)|keep(?:ing)?|cut(?:ting)?) "
+@@ -83,12 +78 @@
+-    # Normalize monetary comparisons before looking for a trailing
+-    # rejection. Relative product references like "比二号便宜" remain intact.
+-    for adjective, comparison, inverse in (("便宜", "低于", "at least"), ("贵", "高于", "at most")):
+-        phrase = r"比\s*" + AMOUNT + rf"\s*(?:美元|美金|元)(?:还|更)?{adjective}"
+-        text = re.sub(_NEGATION + r"\s*" + phrase, rf" {inverse} \1 ", text)
+-        text = re.sub(phrase, rf"{comparison}\1美元", text)
+-    for comparison, inverse in (
+-        ("不足|不到|低于|小于|少于", "at least"),
+-        ("高于|大于|超过", "at most"),
+-        ("至少|不低于|不少于", "under"),
+-        ("至多|最多|不高于|不超过", "over"),
+-    ):
++    for comparison, inverse in (("低于|小于|少于", "at least"), ("高于|大于|超过", "at most")):
+@@ -96,5 +79,0 @@
+-        text = re.sub(
+-            rf"(?<!不)(?:{comparison})\s*" + AMOUNT + r"\s*(?:美元|美金|元)?" + _REJECT_PRICE,
+-            rf" {inverse} \1 ",
+-            text,
+-        )
+@@ -125 +104,6 @@
+-    return text
++    text = re.sub(
++        r"(?:低于|不到|少于)" + AMOUNT + r"(?:美元|美金|元)?" + _REJECT_PRICE, r" at least \1 ", text
++    )
++    return re.sub(
++        r"(?:高于|超过|大于)" + AMOUNT + r"(?:美元|美金|元)?" + _REJECT_PRICE, r" at most \1 ", text
++    )
+@@ -179 +163 @@
+-    text = re.sub(rf"{_NEGATION}\s*比\s*{AMOUNT}\s*贵", r" at most \1 ", text)
++    text = re.sub(rf"{_NEGATION}\s*比\s*{AMOUNT}\s*(?:美元|美金|元)?贵", r" at most \1 ", text)
+@@ -216,2 +200 @@
+-        bound = _BOUND.search(sentence)
+-        if bound and (_DEFERRED_EXCLUSION.search(sentence) or re.search(_ZH_OMIT, sentence[bound.end() :])):
++        if _BOUND.search(sentence) and _DEFERRED_EXCLUSION.search(sentence):
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -14 +14 @@
+-_ZH_ITEMS = {
++_ZH = {
+@@ -85,3 +84,0 @@
+-}
+-_ZH = {
+-    **_ZH_ITEMS,
+@@ -207 +203,0 @@
+-_SHORT_COLOR = re.compile(r"(?<!网)([红黄蓝黑白绿棕粉灰紫])(?=的|" + "|".join(_ZH_ITEMS) + ")")
+@@ -209,2 +204,0 @@
+-_CARDINALS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+-_INDEX = r"(?:\d+|" + "|".join(_CARDINALS) + r")\b"
+@@ -292,6 +285,0 @@
+-    # A spending idiom does not add a second article to a shopping list.
+-    text = re.sub(
+-        r"\b(?:easy|light|easier|lighter|kind|kinder) on (?:my|your|the) wallet\b|\bwallet[- ]friendly\b",
+-        "affordable",
+-        text,
+-    )
+@@ -300,2 +287,0 @@
+-        # Keep the boundary between 一下 and 单价. 下单 is a protected action.
+-        text = text.replace("一下单价", "一下 单价")
+@@ -303 +289 @@
+-        text = _SHORT_COLOR.sub(r"\1色", text)
++        text = re.sub(r"([红黄蓝黑白绿棕粉灰紫])(?=的)", r"\1色", text)
+@@ -307,2 +293 @@
+-        text = re.sub("(?:最后|最末|末尾|压轴)的?那?一?[个件款双副条顶只块种样把枚]", " last one ", text)
+-        text = re.sub("(?:开头|最前)的?那?一?[个件款双副条顶只块种样把枚]", " first one ", text)
++        text = re.sub("最后的?那?一?[个件款双副条顶只块种样把枚]", " last one ", text)
+@@ -310,5 +294,0 @@
+-        text = re.sub(
+-            r"按([一二三四五六七八九十\d])、([一二三四五六七八九十\d])(?:的)?顺序",
+-            lambda m: f" #{_number(m[1])} #{_number(m[2])} ",
+-            text,
+-        )
+@@ -335,2 +315,2 @@
+-        rf"\b(?:number|item|option|product|position|slot|place|result|listing) ({_INDEX})",
+-        lambda m: "#" + _index(m[1]),
++        r"\b(?:number|item|option|product|position|slot|place) (one|two|three)\b",
++        lambda m: "#" + str(("one", "two", "three").index(m[1]) + 1),
+@@ -349,13 +328,0 @@
+-def _index(word: str) -> str:
+-    return str(_CARDINALS.index(word) + 1) if word in _CARDINALS else word
+-
+-
+-def mark_positions(text: str, vocabulary: CatalogVocabulary) -> str:
+-    """Mark named item numbers and ordered pairs. Leave money and quantities untouched."""
+-    label = rf"(?:{vocabulary.article_pattern.pattern}|\b(?:options|results|numbers|listings|choices|matches|items|positions|products)\b)"
+-    number = rf"({_INDEX})(?!\.\d| (?:usd|dollars?|euros?|pounds?|stars?|pairs?|sizes?|packs?)\b)"
+-    text = re.sub(rf"({label}) {number}", lambda m: m[1] + " #" + _index(m[2]), text)
+-    text = re.sub(rf"(#\d+ (?:and|or|vs|then|with) ){number}", lambda m: m[1] + "#" + _index(m[2]), text)
+-    return text
+-
+-
+@@ -368,2 +334,0 @@
+-    if re.search(r"#\s*\d+\.\d+", clean):
+-        return [0]
+@@ -382,5 +346,0 @@
+-    clean = re.sub(r"\b(?:look|check|see|read|start) first (?:at|with|about)\b", " ", clean)
+-    clean = re.sub(r"\b(?:one|item|result|option) (?:right )?at the (?:very )?bottom\b", "last", clean)
+-    clean = re.sub(r"\b(?:one|item|result|option) (?:right )?at the (?:very )?top\b", "first", clean)
+-    clean = re.sub(r"\b(?:one|item|result|option) in the middle\b", "middle one", clean)
+-    clean = re.sub(r"\b(?:all )?(\d+) and (\d+)\b(?!\s*(?:dollars?|stars?)\b)", r"#\1 and #\2", clean)
+@@ -389 +349 @@
+-    group = re.search(r"\b(top|first|last|bottom|final) (two|three|\d+)\b", clean)
++    group = re.search(r"\b(top|first|last) (two|three|\d+)\b", clean)
+@@ -395 +355 @@
+-        start = count - n + 1 if group[1] in {"last", "bottom", "final"} else 1
++        start = count - n + 1 if group[1] == "last" else 1
+@@ -518,2 +477,0 @@
+-        if not interpret:
+-            text = mark_positions(text, vocabulary)
+--- a/eval/context_examples.py
++++ b/eval/context_examples.py
+@@ -409 +409 @@
+-def _reuse(rng, items, *, relative=False):
++def _reuse(rng, items):
+@@ -453,2 +452,0 @@
+-            if relative:
+-                goal = "switch" if swap else "reuse"
+@@ -1354 +1352 @@
+-def examples(group="orders", seed=4903, *, relative=False):
++def examples(group="orders", seed=4903):
+@@ -1360 +1358 @@
+-        "reuse": lambda rng, items: _reuse(rng, items, relative=relative),
++        "reuse": _reuse,
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -15,0 +16,2 @@
++    ARCHIVE,
++    ARMS,
+@@ -17 +18,0 @@
+-    INITIAL,
+@@ -21 +21,0 @@
+-    select_study,
+@@ -33 +32,0 @@
+-    "first-context": "First context policy",
+@@ -142,4 +141,4 @@
+-def runs(directory, study=INITIAL):
+-    archived = directory.resolve() == study.archive.resolve()
+-    protocol = json.loads(study.protocol.read_text())
+-    tasks = load_queries(study.tasks)
++def runs(directory):
++    archived = directory.resolve() == ARCHIVE.resolve()
++    protocol = json.loads(PROTOCOL.read_text())
++    tasks = load_queries(TASKS)
+@@ -147,2 +146 @@
+-        protocol[k] != v
+-        for k, v in validate(tasks, recorded_photos=protocol["photo_sha256"], study=study).items()
++        protocol[k] != v for k, v in validate(tasks, recorded_photos=protocol["photo_sha256"]).items()
+@@ -157 +155 @@
+-    common = {"task_sha256": sha(study.tasks)}
++    common = {"task_sha256": sha(TASKS)}
+@@ -159 +157 @@
+-    for name in study.arms:
++    for name in ARMS:
+@@ -191,6 +189 @@
+-            name == "first-context"
+-            and header["planner_sha256"] != json.loads(PROTOCOL.read_text())["planner_sha256"]
+-        ):
+-            raise ValueError("Wrong first context policy")
+-        if (
+-            name not in {"previous", "first-context"}
++            name != "previous"
+@@ -229,2 +222,2 @@
+-def contrasts(run, source=TASKS):
+-    groups = {x["id"]: x["contrast"] for x in load_queries(source) if "contrast" in x}
++def contrasts(run):
++    groups = {x["id"]: x["contrast"] for x in load_queries(TASKS) if "contrast" in x}
+@@ -240 +233 @@
+-def grouped_delta(left, right, source=TASKS):
++def grouped_delta(left, right):
+@@ -242 +235 @@
+-    groups = {x["id"]: x["contrast"] for x in load_queries(source) if "contrast" in x}
++    groups = {x["id"]: x["contrast"] for x in load_queries(TASKS) if "contrast" in x}
+@@ -255 +248 @@
+-def render(scores, study=INITIAL):
++def render(scores):
+@@ -278,14 +270,0 @@
+-    if study.expanded:
+-        for label, test in (
+-            ("All multi-turn sessions", lambda e: len(e.rows) > 1),
+-            ("At least three turns", lambda e: len(e.rows) > 2),
+-            ("At least two final tools", lambda e: len(e.case["turns"][-1]["tools"].split()) >= 2),
+-            ("Four final tools", lambda e: len(e.case["turns"][-1]["tools"].split()) == 4),
+-        ):
+-            groups.append([label, *[fraction([e for e in run if test(e)]) for run in scores.values()]])
+-        groups.append(
+-            [
+-                "All four forms of a goal",
+-                *[f"{totals(run)['robust']}/{len(run) // 4}" for run in scores.values()],
+-            ]
+-        )
+@@ -295,4 +274 @@
+-            *[
+-                passed([all(e.passed for e in pair) for pair in contrasts(run, study.tasks)])
+-                for run in scores.values()
+-            ],
++            *[passed([all(e.passed for e in pair) for pair in contrasts(run)]) for run in scores.values()],
+@@ -306,3 +282 @@
+-            comparisons.append(
+-                [NAMES[name], key, *grouped_delta(episodes, slices["context"][key], study.tasks)]
+-            )
++            comparisons.append([NAMES[name], key, *grouped_delta(episodes, slices["context"][key])])
+@@ -326 +300 @@
+-        pair = contrasts(series, study.tasks)
++        pair = contrasts(series)
+@@ -366 +340 @@
+-                    f"The backend and weights were frozen before the [new shopping requests](../../{study.tasks.name}). "
++                    "The backend and weights were frozen before the [new shopping requests](../../context_tasks.jsonl). "
+@@ -411,6 +385 @@
+-                    (
+-                        "First context policy runs the archived service from the [first sample](../context/scores.md). "
+-                        if study.expanded
+-                        else ""
+-                    )
+-                    + "Previous Qwen runs the restored service. The old adapter on the new executor uses the earlier Qwen readout and decoder "
++                    "Previous Qwen runs the restored service. The old adapter on the new executor uses the earlier Qwen readout and decoder "
+@@ -462 +431 @@
+-    parser.add_argument("--dir", type=Path)
++    parser.add_argument("--dir", type=Path, default=ARTIFACT)
+@@ -464,3 +433,3 @@
+-    args, study = select_study(parser)
+-    directory = study.archive if args.verify else args.dir or ARTIFACT.with_name(study.name)
+-    report = render(runs(directory, study), study)
++    args = parser.parse_args()
++    directory = ARCHIVE if args.verify else args.dir
++    report = render(runs(directory))
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -5 +4,0 @@
+-import argparse
+@@ -9 +7,0 @@
+-from dataclasses import dataclass
+@@ -49,41 +46,0 @@
+-
+-
+-@dataclass(frozen=True)
+-class Study:
+-    """Both samples use the same response oracle, families and disjointness checks."""
+-
+-    name: str
+-
+-    @property
+-    def tasks(self):
+-        return SOURCE / f"{self.name}_tasks.jsonl"
+-
+-    @property
+-    def archive(self):
+-        return SOURCE / "results" / self.name
+-
+-    @property
+-    def protocol(self):
+-        return self.archive / "protocol.json"
+-
+-    @property
+-    def arms(self):
+-        if self.name == "followup":
+-            return ("previous", "first-context", *ARMS[1:])
+-        return ARMS
+-
+-    @property
+-    def expanded(self):
+-        return self.name == "followup"
+-
+-
+-INITIAL = Study("context")
+-FOLLOWUP = Study("followup")
+-
+-
+-def select_study(parser):
+-    parser.add_argument("--followup", action="store_true", help="Use the independent second sample")
+-    args = parser.parse_args()
+-    return args, FOLLOWUP if args.followup else INITIAL
+-
+-
+@@ -110 +67 @@
+-def signatures(study=INITIAL):
++def signatures():
+@@ -113 +70 @@
+-    rows = list(curriculum(expanded=study.expanded))
++    rows = list(curriculum())
+@@ -128,11 +84,0 @@
+-    files = list(SOURCES)
+-    if study.expanded:
+-        files.extend(
+-            (
+-                "followup_examples.py",
+-                "results/context/versions/context.patch",
+-                "results/context/versions/context_policy.npz",
+-            )
+-        )
+-        result["initial_sha256"] = sha(TASKS)
+-        result["initial_protocol_sha256"] = sha(PROTOCOL)
+@@ -140 +86 @@
+-        arms=list(study.arms),
++        arms=list(ARMS),
+@@ -146 +92 @@
+-        study_sha256={file: sha(SOURCE / file) for file in files},
++        study_sha256={file: sha(SOURCE / file) for file in SOURCES},
+@@ -157 +103 @@
+-def validate(tasks, *, recorded_photos=None, study=INITIAL):
++def validate(tasks, *, recorded_photos=None):
+@@ -162,2 +107,0 @@
+-    if study.expanded:
+-        earlier.extend(load_queries(TASKS))
+@@ -187 +131 @@
+-    prior.update(row.message for _, batch in curriculum(expanded=study.expanded) for row, ctx in batch)
++    prior.update(row.message for _, batch in curriculum() for row, ctx in batch)
+@@ -246 +190 @@
+-        "task_sha256": sha(study.tasks),
++        "task_sha256": sha(TASKS),
+@@ -251 +195 @@
+-def freeze(study):
++def freeze():
+@@ -253,3 +197,3 @@
+-    study.archive.mkdir(parents=True, exist_ok=True)
+-    if not study.protocol.exists():
+-        if study.tasks.exists():
++    ARCHIVE.mkdir(parents=True, exist_ok=True)
++    if not PROTOCOL.exists():
++        if TASKS.exists():
+@@ -257 +201 @@
+-        payload = signatures(study)
++        payload = signatures()
+@@ -260 +204 @@
+-        payload = json.loads(study.protocol.read_text())
++        payload = json.loads(PROTOCOL.read_text())
+@@ -263 +207 @@
+-        if any(payload[k] != v for k, v in signatures(study).items()):
++        if any(payload[k] != v for k, v in signatures().items()):
+@@ -265 +209 @@
+-        payload.update(validate(load_queries(study.tasks), study=study))
++        payload.update(validate(load_queries(TASKS)))
+@@ -267,2 +211,2 @@
+-    study.protocol.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+-    print(study.protocol, payload.get("episodes", "model frozen"))
++    PROTOCOL.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
++    print(PROTOCOL, payload.get("episodes", "model frozen"))
+@@ -272,2 +216 @@
+-    _, study = select_study(argparse.ArgumentParser(description=__doc__))
+-    freeze(study)
++    freeze()
+--- a/eval/context_regression.py
++++ b/eval/context_regression.py
+@@ -12,2 +12 @@
+-from .context_policy_report import ProgramExpected
+-from .context_protocol import ARTIFACT, FOLLOWUP, INITIAL, previous, select_study
++from .context_protocol import ARCHIVE, ARTIFACT, PROTOCOL, previous
+@@ -23,3 +22 @@
+-def suites(study=INITIAL):
+-    if study.expanded:
+-        yield "first-context", expand(load_queries(INITIAL.tasks)), sha(INITIAL.tasks), INITIAL.archive
++def suites():
+@@ -32,6 +29,2 @@
+-def compare(directory, *, run=False, study=INITIAL):
+-    archive = directory.resolve() == study.archive.resolve()
+-    if not archive and any(
+-        directory.resolve().is_relative_to(s.archive.resolve()) for s in (INITIAL, FOLLOWUP)
+-    ):
+-        raise ValueError("Choose a directory outside the published studies")
++def compare(directory, *, run=False):
++    archive = directory.resolve() == ARCHIVE.resolve()
+@@ -39 +32 @@
+-    protocol = json.loads(study.protocol.read_text())
++    protocol = json.loads(PROTOCOL.read_text())
+@@ -42 +35 @@
+-    for name, cases, digest, source in suites(study):
++    for name, cases, digest, source in suites():
+@@ -49,6 +42 @@
+-        if name == "first-context":
+-            old, *a = read(source, "context")
+-            baseline = json.loads(INITIAL.protocol.read_text())
+-        else:
+-            old, *a = load_queries(source / "qwen.jsonl")
+-            baseline = previous()
++        old, *a = load_queries(source / "qwen.jsonl")
+@@ -56 +44 @@
+-        if old["task_sha256"] != digest or old["planner_sha256"] != baseline["planner_sha256"]:
++        if old["task_sha256"] != digest or old["planner_sha256"] != previous()["planner_sha256"]:
+@@ -77,3 +65,2 @@
+-        options = {"expectation": ProgramExpected} if name == "first-context" else {}
+-        before = replay("qwen", cases, a, catalog, **options)
+-        after = replay("qwen", cases, b, catalog, **options)
++        before = replay("qwen", cases, a, catalog)
++        after = replay("qwen", cases, b, catalog)
+@@ -156 +143 @@
+-    parser.add_argument("--dir", type=Path)
++    parser.add_argument("--dir", type=Path, default=ARTIFACT)
+@@ -158,2 +145,2 @@
+-    args, study = select_study(parser)
+-    directory = study.archive if args.verify else args.dir or ARTIFACT.with_name(study.name)
++    args = parser.parse_args()
++    directory = ARCHIVE if args.verify else args.dir
+@@ -161 +148 @@
+-    result = compare(directory, run=not args.verify, study=study)
++    result = compare(directory, run=not args.verify)
+--- a/eval/context_study.py
++++ b/eval/context_study.py
+@@ -23,0 +24,2 @@
++    ARCHIVE,
++    ARMS,
+@@ -25,2 +26,0 @@
+-    FOLLOWUP,
+-    INITIAL,
+@@ -30 +29,0 @@
+-    select_study,
+@@ -103,3 +102,3 @@
+-        if arm in {"previous", "previous-heads", "first-context"}:
+-            restored = stack.enter_context(snapshot("context" if arm == "first-context" else "final"))
+-        if arm in {"previous", "first-context"}:
++        if arm in {"previous", "previous-heads"}:
++            restored = stack.enter_context(snapshot("final"))
++        if arm == "previous":
+@@ -140,3 +139,2 @@
+-    elif arm in {"previous", "first-context"}:
+-        baseline = previous() if arm == "previous" else json.loads(PROTOCOL.read_text())
+-        if meta["planner_sha256"] != baseline["planner_sha256"]:
++    elif arm == "previous":
++        if meta["planner_sha256"] != previous()["planner_sha256"]:
+@@ -154,8 +152,5 @@
+-    parser.add_argument("--dir", type=Path)
+-    parser.add_argument("--arm", choices=FOLLOWUP.arms)
+-    args, study = select_study(parser)
+-    directory = args.dir or ARTIFACT.with_name(study.name)
+-    protocol = json.loads(study.protocol.read_text())
+-    if args.arm and args.arm not in study.arms:
+-        parser.error("Unknown arm for this sample")
+-    if sha(study.tasks) != protocol["task_sha256"]:
++    parser.add_argument("--dir", type=Path, default=ARTIFACT)
++    parser.add_argument("--arm", choices=ARMS)
++    args = parser.parse_args()
++    protocol = json.loads(PROTOCOL.read_text())
++    if sha(TASKS) != protocol["task_sha256"]:
+@@ -166,2 +161,2 @@
+-    archive = directory.resolve() == study.archive.resolve()
+-    if archive and any(protocol[k] != v for k, v in signatures(study).items()):
++    archive = args.dir.resolve() == ARCHIVE.resolve()
++    if archive and any(protocol[k] != v for k, v in signatures().items()):
+@@ -169,3 +164 @@
+-    if not archive and any(
+-        directory.resolve().is_relative_to(s.archive.resolve()) for s in (INITIAL, FOLLOWUP)
+-    ):
++    if not archive and args.dir.resolve().is_relative_to(ARCHIVE.resolve()):
+@@ -173,2 +166,2 @@
+-    for arm in [args.arm] if args.arm else study.arms:
+-        if archive and packed(directory, arm).exists():
++    for arm in [args.arm] if args.arm else ARMS:
++        if archive and packed(args.dir, arm).exists():
+@@ -177 +170 @@
+-        run(directory, arm, study.tasks)
++        run(args.dir, arm)
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -42 +42 @@
+-def series(*, expanded=False):
++def series():
+@@ -49,5 +49 @@
+-        yield "context/" + group, list(examples(group, relative=expanded))
+-    if expanded:
+-        from .followup_examples import additional_batches
+-
+-        yield from additional_batches()
++        yield "context/" + group, list(examples(group))
+@@ -99 +95 @@
+-def curriculum(*, expanded=False):
++def curriculum():
+@@ -102 +98 @@
+-    for directory, rows in series(expanded=expanded):
++    for directory, rows in series():
+@@ -200 +196 @@
+-    batches = list(curriculum(expanded=True))
++    batches = list(curriculum())
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -21 +20,0 @@
+-CONTEXT = SAVED.parent / "context"
+@@ -25,9 +23,0 @@
+-    if version == "context":
+-        meta = json.loads((CONTEXT / "protocol.json").read_bytes())
+-        return {
+-            **manifest("original"),
+-            **meta["code_sha256"],
+-            **{"eval/" + p: digest for p, digest in meta["study_sha256"].items()},
+-            "backend/data/policy.npz": meta["readout_sha256"],
+-            "backend/data/context_policy.npz": meta["context_sha256"],
+-        }
+@@ -68,4 +58 @@
+-            set(manifest("context"))
+-            | set(manifest("final"))
+-            | set(expected)
+-            | {"eval/transfer.py", "eval/eval_agent.py"}
++            set(manifest("final")) | set(expected) | {"eval/transfer.py", "eval/eval_agent.py"}
+@@ -76,8 +63,3 @@
+-        # Restore the first context model before walking earlier deltas.
+-        shutil.copyfile(
+-            CONTEXT / "versions" / "context_policy.npz", destination / "backend/data/context_policy.npz"
+-        )
+-        patches = [CONTEXT / "versions" / "context.patch"]
+-        if version != "context":
+-            patches.append(VERSIONS / "final.patch")
+-        if initial_heads or version not in {"original", "final", "context"}:
++        # Restore the first model-led release before walking its older deltas.
++        patches = ["final"]
++        if initial_heads or version not in {"original", "final"}:
+@@ -85,4 +67,4 @@
+-        if version not in {"original", "final", "context"}:
+-            patches.append(VERSIONS / "guard.patch")
+-        if version not in {"guard", "final", "context"}:
+-            patches.append(VERSIONS / f"{version}.patch")
++        if version not in {"original", "final"}:
++            patches.append("guard")
++        if version not in {"guard", "final"}:
++            patches.append(version)
+@@ -97 +79 @@
+-                    str(patch),
++                    str(VERSIONS / f"{patch}.patch"),
+@@ -131 +113 @@
+-        for name in ["original", *SUITES, "initial-heads", "context"]:
++        for name in ["original", *SUITES, "initial-heads"]:
+@@ -135,7 +117 @@
+-                metadata = (
+-                    CONTEXT
+-                    if version == "context"
+-                    else SAVED
+-                    if version == "original"
+-                    else SUITES[version][1]
+-                )
++                metadata = SAVED if version == "original" else SUITES[version][1]

@@ -1,0 +1,353 @@
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -221,3 +221 @@
+-    def topic_order(
+-        self, text: str, allowed: frozenset[str], *, include_rejected: bool = False
+-    ) -> tuple[str, ...]:
++    def topic_order(self, text: str, allowed: frozenset[str]) -> tuple[str, ...]:
+@@ -240,3 +238 @@
+-            if (not negated and (name in allowed or word not in self.articles)) or (
+-                negated and include_rejected
+-            ):
++            if not negated and (name in allowed or word not in self.articles):
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -570 +570 @@
+-        rf"(#\d+ (?:and|or|vs|then|with|next to|against|alongside|followed by|and then) ){number}",
++        rf"(#\d+ (?:and|or|vs|then|with|next to|against|alongside) ){number}",
+@@ -628,14 +627,0 @@
+-    # "The last two-way comparison" is a reference to a past event. It
+-    # cannot be expanded to the bottom two cards of the active page.
+-    clean = re.sub(
+-        r"\b(?:first|last|second|third) (?:two|three|2|3)[ -]way (?=comparison|matchup|decision)",
+-        "",
+-        clean,
+-    )
+-    # An ordinal modifying a named search dates the query. Preserve card
+-    # references such as "the first in my search" and "the first two".
+-    clean = re.sub(
+-        r"\b(?:my|our|that|the) (?:first|last) (?=(?:(?!in\b|of\b|from\b|for\b|two\b|three\b|one\b|and\b)[a-z]+ ){1,3}(?:search|query)\b)",
+-        "",
+-        clean,
+-    )
+@@ -644,5 +630 @@
+-    clean = re.sub(
+-        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|browsed|searched|browse|search|ask)\b",
+-        r"\1 ",
+-        clean,
+-    )
++    clean = re.sub(r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked)\b", r"\1 ", clean)
+@@ -655 +637 @@
+-        r"\b(?:last|first|second|third) (?=(?:time|page|list|query|round|matchup|choice|comparison|search|batch|"
++        r"\b(?:last|first|second|third) (?=(?:time|page|round|matchup|choice|comparison|search|batch|"
+@@ -688 +670 @@
+-    clean = re.sub(r"\b(?:look|check|see|read|start|focus) first (?:at|with|about|on)\b", " ", clean)
++    clean = re.sub(r"\b(?:look|check|see|read|start) first (?:at|with|about)\b", " ", clean)
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -250,34 +249,0 @@
+-_PRICE_REFERENCE = re.compile(
+-    r"\b(?:price|pricing|budget|cost|spending)\b|价格|价位|价钱|预算|花费", re.IGNORECASE
+-)
+-# Only price words that complete a relative comparison can be accounted
+-# for by a ranking action. A trailing "than ..." or an amount stays visible.
+-_COMPARATIVE = re.compile(
+-    r"\b(?:costs?(?: (?:me|us))? (?:less|least)|(?:lower|lowest) price)\b(?=\s*(?:[,.!?;]|$))"
+-    r"|(?:价格|价钱)(?:更|最|较)(?:低|便宜)(?:的)?(?=\s*(?:[，。！？；,.!?;]|$))",
+-    re.IGNORECASE,
+-)
+-
+-
+-def unresolved_price_reference(plan: Plan, req: Request) -> bool:
+-    """Account for a model-selected ranking without granting a budget reset."""
+-    if not _PRICE_REFERENCE.search(req.raw):
+-        return False
+-    if plan.goal != "price" or plan.treatment != "redirect" or plan.scope not in GROUP_SCOPES:
+-        return True
+-    literal = positions(req.text, 3)
+-    if len(literal) < 2 or not bind_positions(plan.scope, req.raw, None, literal, plan.positions):
+-        return True
+-    remaining = _COMPARATIVE.sub(" ", req.raw)
+-    # Any additional reference, including a limit without a monetary
+-    # noun, must still be accounted for before dropping the current cap.
+-    return bool(
+-        _PRICE_REFERENCE.search(remaining)
+-        or re.search(
+-            r"\b(?:cap|limit|ceiling|allowance|maximum|threshold)\b|上限|限额|限价",
+-            remaining,
+-            re.IGNORECASE,
+-        )
+-    )
+-
+-
+@@ -298 +264,3 @@
+-        and unresolved_price_reference(plan, req)
++        and re.search(
++            r"\b(?:price|pricing|budget|cost|spending)\b|价格|价位|价钱|预算|花费", req.raw, re.IGNORECASE
++        )
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -27,6 +26,0 @@
+-}
+-INTENT_OUTPUTS = {
+-    "target": ROLE_OUTPUTS["target"],
+-    "action": ROLE_OUTPUTS["action"],
+-    "independent": ["no", "yes"],
+-    "source": ROLE_OUTPUTS["source"],
+@@ -174,18 +168 @@
+-def role_names(req, vocabulary, treatment):
+-    """Keep rejected mentions in their spoken position but out of the executable choices."""
+-    valid = vocabulary.topic_order(req.text, req.changes.subcategories)
+-    if len(valid) == 2 and req.changes.excluded_subcategories and treatment in {"redirect", "recall"}:
+-        order = vocabulary.topic_order(req.text, req.changes.subcategories, include_rejected=True)
+-        if len(order) == 3 and set(valid).issubset(order):
+-            return order, valid
+-    return valid, valid
+-
+-
+-def project_target(logits, order, valid):
+-    if order == valid:
+-        return logits
+-    by_name = dict(zip(order, ("first", "middle", "last"), strict=True))
+-    return {"first": logits[by_name[valid[0]]], "last": logits[by_name[valid[1]]]}
+-
+-
+-def role_evidence(context, req, vocabulary, treatment, *, order=None):
++def role_evidence(context, req, vocabulary, treatment):
+@@ -193 +170 @@
+-    names = order if order is not None else role_names(req, vocabulary, treatment)[0]
++    names = vocabulary.topic_order(req.text, req.changes.subcategories)
+@@ -271,44 +248,25 @@
+-            self.roles = self._load(data, base_digest, "roles", ROLE_OUTPUTS)
+-            self.intent = self._load(data, base_digest, "intent", INTENT_OUTPUTS, seeds)
+-
+-    def _load(self, data, digest, prefix, outputs, seeds=None):
+-        """Both classifiers use the same Qwen features and ordered category facts."""
+-        import torch
+-
+-        width, _, _, token_width = data["shape"].tolist()
+-        shape = (width, 8, sum(map(len, outputs.values())), token_width)
+-        models = [network(*shape) for _ in (seeds or [0])]
+-        keys = models[0].state_dict()
+-        name = prefix + "."
+-        fields = ("version", "scale", "base", "shape", *outputs, *keys)
+-        batch = (len(seeds),) if seeds else ()
+-        if seeds:
+-            fields += ("seeds",)
+-        if (
+-            not all(name + k in data.files for k in fields)
+-            or data[name + "version"].item() != VERSION
+-            or data[name + "scale"].item() != self.scale
+-            or data[name + "base"].item() != digest
+-            or tuple(data[name + "shape"]) != shape
+-            or (seeds and data[name + "seeds"].tolist() != seeds)
+-            or any(data[name + k].shape != batch + tuple(v.shape) for k, v in keys.items())
+-            or any(data[name + k].tolist() != v for k, v in outputs.items())
+-        ):
+-            raise ValueError(f"Invalid category {prefix} checkpoint")
+-        weights = {k: torch.from_numpy(data[name + k].astype(np.float32)) for k in keys}
+-        for i, model in enumerate(models):
+-            model.load_state_dict({k: w[i] if seeds else w for k, w in weights.items()})
+-            model.eval()
+-        return models
+-
+-    @staticmethod
+-    def _scores(models, outputs, inputs):
+-        import torch
+-
+-        with torch.inference_mode():
+-            scores = torch.stack([model(*inputs)[0] for model in models]).mean(dim=0)
+-            parts = scores.split(list(map(len, outputs.values())))
+-        return {
+-            name: dict(zip(labels, part.tolist(), strict=True))
+-            for (name, labels), part in zip(outputs.items(), parts, strict=True)
+-        }
++            width, _, _, token_width = data["shape"].tolist()
++            role_shape = (width, 8, sum(map(len, ROLE_OUTPUTS.values())), token_width)
++            self.roles = network(*role_shape)
++            keys = self.roles.state_dict()
++            if (
++                not {
++                    "roles.shape",
++                    *("roles." + key for key in ROLE_OUTPUTS),
++                    "roles.version",
++                    "roles.scale",
++                    "roles.base",
++                    *("roles." + k for k in keys),
++                }.issubset(data.files)
++                or data["roles.version"].item() != VERSION
++                or data["roles.scale"].item() != self.scale
++                or data["roles.base"].item() != base_digest
++                or any(data["roles." + k].shape != v.shape for k, v in keys.items())
++                or tuple(data["roles.shape"]) != role_shape
++                or any(data["roles." + k].tolist() != v for k, v in ROLE_OUTPUTS.items())
++            ):
++                raise ValueError("Invalid category role checkpoint")
++            self.roles.load_state_dict(
++                {k: torch.from_numpy(data["roles." + k].astype(np.float32)) for k in keys}
++            )
++            self.roles.eval()
+@@ -332,5 +290 @@
+-                np.split(
+-                    scores.numpy(),
+-                    np.cumsum([len(x) for x in self.outputs.values()])[:-1],
+-                    axis=1,
+-                ),
++                np.split(scores.numpy(), np.cumsum([len(x) for x in self.outputs.values()])[:-1], axis=1),
+@@ -355,9 +309,3 @@
+-                message,
+-                vocabulary,
+-                context.size,
+-                context.mode,
+-                context.compared,
+-                interpret=False,
+-            )
+-            order, valid = role_names(req, vocabulary, treatment)
+-            facts = role_evidence(context, req, vocabulary, treatment, order=order)
++                message, vocabulary, context.size, context.mode, context.compared, interpret=False
++            )
++            facts = role_evidence(context, req, vocabulary, treatment)
+@@ -368,10 +316,14 @@
+-                inputs = (
+-                    torch.from_numpy(vectors) * self.scale,
+-                    torch.from_numpy(facts[None]),
+-                    torch.from_numpy(tokens),
+-                    torch.from_numpy(lengths),
+-                )
+-                intent = self._scores(self.intent, INTENT_OUTPUTS, inputs)
+-                if len(order) == 1:
+-                    roles = self._scores(self.roles, ROLE_OUTPUTS, inputs)
+-                    treatment = resolve_named_search(result, treatment, roles, intent, saved=bool(facts[3]))
++                with torch.inference_mode():
++                    logits = self.roles(
++                        torch.from_numpy(vectors) * self.scale,
++                        torch.from_numpy(facts[None]),
++                        torch.from_numpy(tokens),
++                        torch.from_numpy(lengths),
++                    )
++                parts = logits[0].split(list(map(len, ROLE_OUTPUTS.values())))
++                roles = {
++                    name: dict(zip(labels, part.tolist(), strict=True))
++                    for (name, labels), part in zip(ROLE_OUTPUTS.items(), parts, strict=True)
++                }
++                if facts[-1]:
++                    treatment = resolve_source(result, treatment, roles)
+@@ -379,2 +331,4 @@
+-                    result["target"] = project_target(intent["target"], order, valid)
+-                    action = max(intent["action"], key=intent["action"].get)
++                    result["target"] = roles["target"]
++                    # A position alone cannot distinguish a fresh search from
++                    # reopening its earlier filters. Use the joint model for both.
++                    action = max(roles["action"], key=roles["action"].get)
+@@ -392,18 +345,0 @@
+-
+-
+-def resolve_named_search(scores, primary, roles, intent, *, saved):
+-    """Decide what to reuse, retaining the joint score of the search action."""
+-    if saved:
+-        # The live page and an earlier search compete for the same field.
+-        # Pool the general and contrastive source estimates before choosing.
+-        source = {key: (value + intent["source"][key]) / 2 for key, value in roles["source"].items()}
+-        roles = {**roles, "source": source}
+-    treatment = resolve_source(scores, primary, roles)
+-    # An earlier errand can be mentioned while opening an unrelated search.
+-    # A genuine recall still requires a valid saved topic at execution time.
+-    independent = intent["independent"]
+-    if treatment == "recall" and independent["yes"] > independent["no"]:
+-        scores["treatment"]["redirect"] = scores["treatment"].pop(treatment)
+-        scores.pop("source")
+-        return "redirect"
+-    return treatment
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -189 +188,0 @@
+-FILTERS = Study("filters")
+@@ -201 +199,0 @@
+-    "tenth-context": FILTERS,
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -15 +15 @@
+-from .context_protocol import FILTERS, ROLES, STUDIES
++from .context_protocol import ROLES, STUDIES
+@@ -22 +22 @@
+-CONTEXTS = {study.name: study.archive for study in (*STUDIES, ROLES, FILTERS)}
++CONTEXTS = {study.name: study.archive for study in (*STUDIES, ROLES)}
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -11 +10,0 @@
+-from io import BytesIO
+@@ -315,2 +314,2 @@
+-def fit_relations(cache, prefix, batches, outputs, seeds=(SEED,)):
+-    from backend.context_policy import role_evidence
++def fit_roles(cache):
++    from backend.context_policy import ROLE_OUTPUTS, role_evidence
+@@ -318,0 +318,2 @@
++    from .filter_examples import filter_batches
++
+@@ -320 +321 @@
+-    batches = list(batches)
++    batches = list(filter_batches())
+@@ -325,4 +326,2 @@
+-        # Include independent searches as counterexamples to recall. Every
+-        # label sees the same facts, even when no earlier search exists.
+-        observed = role_evidence(ctx, req, vocabulary, "recall")
+-        if observed is None or bool(observed[-1]) == bool(row.target):
++        observed = role_evidence(ctx, req, vocabulary, row.treatment)
++        if observed is None:
+@@ -331 +330 @@
+-    data = (
++    trained = fit(
+@@ -335,3 +334,3 @@
+-    )
+-    members = [fit(*data, epochs=16, seed=seed, outputs=tuple(outputs)) for seed in seeds]
+-    trained = members[0] if len(members) == 1 else combine(members)
++        epochs=16,
++        outputs=tuple(ROLE_OUTPUTS),
++    )
+@@ -339 +338 @@
+-    return {prefix + "." + key: value for key, value in trained.items()}
++    return {"roles." + key: value for key, value in trained.items()}
+@@ -343,5 +341,0 @@
+-    from backend.context_policy import INTENT_OUTPUTS, ROLE_OUTPUTS
+-
+-    from .filter_examples import filter_batches
+-    from .intent_examples import intent_batches
+-
+@@ -352,5 +346 @@
+-    reuse = parser.add_mutually_exclusive_group()
+-    reuse.add_argument(
+-        "--intent-only", action="store_true", help="Reuse the frozen filter and retention networks"
+-    )
+-    reuse.add_argument("--roles-only", action="store_true", help="Reuse the frozen retention networks")
++    parser.add_argument("--roles-only", action="store_true", help="Reuse the frozen retention networks")
+@@ -358,2 +347,0 @@
+-    if args.output.resolve().is_relative_to(Path(__file__).with_name("results").resolve()):
+-        parser.error("Do not overwrite historical models")
+@@ -373,7 +361,6 @@
+-    if args.roles_only or args.intent_only:
+-        from .context_protocol import FILTERS, RETENTION
+-
+-        parent = FILTERS if args.intent_only else RETENTION
+-        base = parent.archive / "versions" / CHECKPOINT.name
+-        if sha(base) != json.loads(parent.protocol.read_text())["context_sha256"]:
+-            raise ValueError("Parent checkpoint changed")
++    if args.roles_only:
++        from .context_protocol import RETENTION
++
++        base = RETENTION.archive / "versions" / CHECKPOINT.name
++        if sha(base) != json.loads(RETENTION.protocol.read_text())["context_sha256"]:
++            raise ValueError("Retention checkpoint changed")
+@@ -391,10 +378 @@
+-    if args.intent_only:
+-        if params["roles.training_sha256"].item() != digest(filter_batches()):
+-            raise ValueError("The filter training set changed")
+-    else:
+-        params.update(fit_relations(args.cache, "roles", filter_batches(), ROLE_OUTPUTS))
+-    with BytesIO() as snapshot:
+-        np.savez_compressed(snapshot, **params)
+-        parent_key = hashlib.sha256(snapshot.getbuffer()).hexdigest()
+-    params.update(fit_relations(args.cache, "intent", intent_batches(), INTENT_OUTPUTS, READOUT_SEEDS))
+-    params["intent.parent"] = parent_key
++    params.update(fit_roles(args.cache))
+@@ -407 +384,0 @@
+-    print(params["intent.training_sha256"], params["intent.examples"])

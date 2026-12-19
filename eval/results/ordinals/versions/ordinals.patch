@@ -1,0 +1,479 @@
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -96 +95,0 @@
+-    "patiala pants": "patiala",
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -19 +19 @@
+-from .prices import CAP_USAGE, PRICE_NOUN, PRICE_REFERENCE
++from .prices import PRICE_REFERENCE
+@@ -279,0 +280 @@
++        PRICE_NOUN,
+@@ -289 +290 @@
+-    units = [m.span() for pattern in (PRICE_NOUN, CAP_USAGE) for m in pattern.finditer(text)]
++    units = [m.span() for m in PRICE_NOUN.finditer(text)]
+@@ -627 +627,0 @@
+-                            ordinal.reinforce_operation(result, intent, evidence, req, REFERENCE_MARGIN)
+--- a/backend/ordinal.py
++++ b/backend/ordinal.py
+@@ -192,29 +191,0 @@
+-    elif lead < margin and gap >= 2 * margin:
+-        # The full distribution also covers price transfers. When it
+-        # cannot separate those classes, use only the independent vote,
+-        # and only if the two-way ordering corroborates it. A tie,
+-        # disagreement or confident transfer cannot reinforce a reset.
+-        action, other = ("redirect", "recall") if independent == "yes" else ("recall", "redirect")
+-        if evidence.sources[action] > evidence.sources[other]:
+-            intent["action"][action] += 2 * gap
+-
+-
+-def reinforce_operation(result, intent, evidence, req, margin):
+-    """Use the monetary readout to corroborate the next step on a named search.
+-
+-    A price can describe a filter or a request to choose by price. Preserve
+-    the existing operations when the general and amount-aware predictions
+-    disagree, or the price has no usable literal.
+-    """
+-    if evidence is None or req.invalid_budget or "budget" in req.clear:
+-        return
+-    if req.changes.min_price is None and req.changes.max_price is None:
+-        return
+-    source, lead = winner(evidence.sources)
+-    goal, gap = winner(evidence.goals)
+-    if source != "literal" or lead < margin or gap < margin or goal not in GOALS:
+-        return
+-    if goal != max(result["goal"], key=result["goal"].get):
+-        return
+-    for name in GOALS:
+-        intent["operation"][name] += evidence.goals[name]
+--- a/backend/planning.py
++++ b/backend/planning.py
+@@ -168 +167,0 @@
+-    collections = r"(?:selection|range|assortment|collection|variety|catalog|list|page) of"
+@@ -170 +169 @@
+-        rf"\bcheck out (?=(?:(?:your|the|our|a) )?{collections}\b)",
++        r"\bcheck out (?=(?:(?:your|the|our|a) )?(?:selection|range|assortment|collection|variety|catalog|list) of\b)",
+@@ -172,8 +170,0 @@
+-        text,
+-    )
+-    # A postmodifier can also describe browsing a product list. Keep
+-    # other transaction verbs in the request for the guard below.
+-    text = re.sub(
+-        rf"\b({collections} (?:(?!(?:cart|order|checkout|payment)\b)[a-z-]+ ){{1,5}}for (?:me|us) to )"
+-        r"check out(?=$|[.,!?;])",
+-        r"\1browse",
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -9,7 +8,0 @@
+-# Apply the same interpretation to exact token offsets and to the
+-# normalized request. Preserve an ordinary hat or a garment.
+-PRICE_NOUN = re.compile(
+-    r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit|restriction|constraint)"
+-    r"|cap on (?:cost|price|spending)|top price)\b",
+-    re.IGNORECASE,
+-)
+@@ -18 +11 @@
+-    r"|价格|价位|价钱|预算|花费|限价|最高价|最低价|金额上限",
++    r"|价格|价位|价钱|预算|花费|限价|金额上限",
+@@ -35,7 +28,6 @@
+-_PAGE = r"(?:current |new |active )?(?:list|search|selection|results?|items?|ones?|category|page|pairs?)"
+-_LIST = rf"(?:here|(?:for|on) (?:it|them|us|(?:these|those|this|that|my|our|the)(?: {_PAGE})?))"
+-_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|maximum(?: price)?)"
+-_LOWER = r"(?:minimum(?: price)?(?: limit)?|floor|lower (?:limit|bound))"
+-_SPEND = (
+-    r"(?:most|maximum) (?:i|we)(?:'ll|'d| can| will| would| could|(?:'m|'re| am| are) willing to)"
+-    rf" (?:spend|pay|offer)(?: {_LIST})?"
++_LIST = (
++    r"(?:here|(?:for|on) (?:it|them|us|(?:these|those|this|that|my|our|the)"
++    r"(?: (?:current |new )?(?:list|search|selection|results?|items?|ones?|category|page|pairs?))?))"
++)
++_LIMIT = (
++    r"(?:budget|ceiling|(?:price |spending |upper )?limit|(?:price|spending|budget) cap|maximum(?: price)?)"
+@@ -46,2 +38,2 @@
+-    r"(?:now )?(?:(?:(?:is |be |has been )?(?:set|reset|changed|adjusted|updated|raised|lowered|moved|revised|capped) )?"
+-    r"(?:at|to)|is(?: now)?|of)"
++    r"(?:(?:(?:is |be |has been )?(?:set|reset|changed|adjusted|updated|raised|lowered|moved|revised) )?"
++    r"(?:at|to)|is|of)"
+@@ -50,2 +42,2 @@
+-    r"(?:[吧呢]?[，,]?\s*(?:能否|可否|能不能|能|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
+-    r"(?:(?:重新)?(?:更?改|调整|调|重?设[定置]?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|给到|是|为)"
++    r"(?:[，,]?\s*(?:能否|可否|能不能|能|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
++    r"(?:(?:重新)?(?:更?改|调整|调|重?设定?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|是|为)"
+@@ -54,7 +46 @@
+-# A cap can be a product. Only mask the token when it is part of
+-# a monetary expression governing a search, list or explicit price.
+-_CAP_PAGE = rf"(?:this|that|my|our|the) {_PAGE}"
+-_CAP_ASSIGN = rf"(?:cap {_CAP_PAGE} (?:at|to)|(?:my|our) cap {_LIST} {_ASSIGN})"
+-_PUT_CAP = rf"put (?:a |the )?(\$\s*\d+(?:\.\d+)?) cap (?=on {_CAP_PAGE}\b)"
+-CAP_USAGE = re.compile(rf"\b(?:{_CAP_ASSIGN} (?=(?:\$\s*|usd )\d)|{_PUT_CAP})", re.IGNORECASE)
+-_NO_ITEM = r"(?:nothing (?:is |costs |(?:can|may|should|must) (?:be |cost ))?|not |no (?:(?:items?|products?|results?|options?) )?)"
++_NO_ITEM = r"(?:nothing (?:is |costs |(?:can|may|should|must) (?:be |cost ))?|not |no )"
+@@ -62,2 +48,2 @@
+-    rf"\b{_LOWER}(?: {_LIST})? {_ASSIGN} (?=\$\s*\d)"
+-    rf"|(?:最低限价|最低价格?|最低要求|价格下限){_ZH_ASSIGN}?"
++    rf"\b(?:minimum(?: price| limit)?|floor|lower (?:limit|bound))(?: {_LIST})? {_ASSIGN} (?=\$\s*\d)"
++    rf"|(?:最低限价|最低价|价格下限){_ZH_ASSIGN}?"
+@@ -67,7 +53,4 @@
+-    rf"\b(?:{_LIMIT}(?: (?:i|we) (?:want to|will|can) use)?(?: {_LIST})? {_ASSIGN} "
+-    rf"|{_SPEND} (?:now is|is(?: now)?|would be) "
+-    rf"|(?:make|set) (?:the )?{_SPEND} (?:to )?"
+-    rf"|{_CAP_ASSIGN} |limit {_CAP_PAGE} (?:at|to) "
+-    r"|(?:cap|limit) (?:the |my |our )?(?:price|cost|budget|spending) (?:at|to) "
+-    rf"|(?:price|cost|spending) (?:is )?capped at )(?=\$\s*\d)"
+-    rf"|(?:最高价格?|限价|(?:价格|预算)?上限|预算)(?:{_ZH_ASSIGN}|(?:麻烦|请)?(?:先|就|暂时)?(?:更?改|调整|调|设定|设|定|换)?)"
++    rf"\b(?:{_LIMIT}(?: {_LIST})? {_ASSIGN} "
++    rf"|(?:most|maximum) (?:i|we)(?:'ll|'d| can| will| would| could) (?:spend|pay)(?: {_LIST})? is "
++    r"|(?:cap|limit) (?:the |my |our )?(?:price|cost|budget|spending) (?:at|to) )(?=\$\s*\d)"
++    rf"|(?:最高价|限价|(?:价格|预算)?上限|预算)(?:{_ZH_ASSIGN}|(?:麻烦|请)?(?:先|就|暂时)?(?:更?改|调整|调|设定|设|定|换)?)"
+@@ -91 +73,0 @@
+-    text = re.sub(rf"\b{_PUT_CAP}", r" at most \1 ", text)
+@@ -100 +82 @@
+-        rf"\$\s*(\d+(?:\.\d+)?) (?:(?:as|is) )?(?:my |the |our )?(?:new )?{_LIMIT}\b",
++        rf"\$\s*(\d+(?:\.\d+)?) (?:limit|ceiling|(?:as|is) (?:my |the |our )?(?:new )?{_LIMIT})\b",
+@@ -109,5 +90,0 @@
+-    text = re.sub(
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的|作(?:为)?|为)(?:价格)?下限",
+-        r" at least \1 ",
+-        text,
+-    )
+@@ -115 +92 @@
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的?预算|(?:的|作(?:为)?|为)(?:(?:价格|预算)?上限|最高价|限价|预算))",
++        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的?预算|(?:作|作为|为)(?:预算|上限))",
+@@ -267,8 +243,0 @@
+-def _dollar_literals(text: str) -> str:
+-    """Share the same supported notation for scoping, binding and checking amounts."""
+-    text = re.sub(r"\b(?:usd|us\$)\s*\$?(?=\d)", "$", text, flags=re.IGNORECASE)
+-    return re.sub(
+-        r"(?<![\d$.])(\d+(?:\.\d+)?)\s*(?:usd|(?:us )?dollars?)\b", r"$\1", text, flags=re.IGNORECASE
+-    )
+-
+-
+@@ -283 +252 @@
+-        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out|maximum|minimum|ceiling|floor|bound|limit|budget|cap)\b",
++        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out|maximum|minimum|ceiling|floor|bound|limit|budget)\b",
+@@ -288,9 +257 @@
+-    # Preserve offsets while treating a hyphenated compound exactly like
+-    # its space-separated catalog name. Never change signs or price ranges.
+-    words = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", raw.lower())
+-    units = [m.span() for m in PRICE_NOUN.finditer(words)]
+-    matches = [
+-        m
+-        for m in articles.finditer(words)
+-        if not any(start <= m.start() and m.end() <= stop for start, stop in units)
+-    ]
++    matches = list(articles.finditer(raw.lower()))
+@@ -302 +263 @@
+-        rf"\b({_LOWER}|{_LIMIT}|upper bound)(?: price)? (?:for|on) (?:(?:a|an|the|my|this|that|these|those|our) )?$",
++        r"\b(maximum|minimum|ceiling|floor|(?:upper|lower) (?:limit|bound)|budget)(?: price)? (?:for|on) (?:(?:the|my|these|those|our) )?$",
+@@ -306 +267 @@
+-    if subject and re.match(rf"\s+(?:{_ASSIGN} )?\$\s*\d", _dollar_literals(after), re.IGNORECASE):
++    if subject and re.match(r"\s+(?:(?:is|at|to) )?\$\s*\d", after, re.IGNORECASE):
+@@ -309,4 +270,6 @@
+-        limit = "minimum" if re.fullmatch(_LOWER, subject[1].lower()) else "maximum"
+-        # Keep the preposition. Deleting "budget for" would turn the
+-        # merchandise in "set my budget for a cap" into a price modifier.
+-        return before + noun[0] + " " + limit + after
++        limit = (
++            "minimum"
++            if subject[1].lower() in {"minimum", "lower limit", "lower bound", "floor"}
++            else "maximum"
++        )
++        return before[: subject.start()] + noun[0] + " " + limit + after
+@@ -355 +318,2 @@
+-    text = _dollar_literals(text)
++    text = re.sub(r"\b(?:usd|us\$)\s*\$?(?=\d)", "$", text)
++    text = re.sub(r"(?<![\d$.])(\d+(?:\.\d+)?)\s*(?:usd|(?:us )?dollars?)\b", r"$\1", text)
+@@ -459,2 +423 @@
+-            r"\b(?:\w+n't|not|never|cannot|no need to)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
+-            before,
++            r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)", before
+@@ -470,11 +432,0 @@
+-        return True
+-    raw = _dollar_literals(raw)
+-    # Approximate totals and tax adjustments do not specify an exact bound.
+-    if re.search(
+-        r"\b(?:around|roughly|about|approximately)\s+(?:a |an )?(?:\$\s*|usd )\d"
+-        r"|\$\s*\d+(?:\.\d+)?\s+(?:plus|minus)\s+(?:tax|shipping|delivery)\b"
+-        r"|(?:大概|大约|约为?|差不多)\s*\$?\s*\d+(?:\.\d+)?\s*(?:美元|美金)"
+-        r"|\d\s*(?:美元|美金)\s*(?:左右|上下)",
+-        raw,
+-        re.IGNORECASE,
+-    ):
+@@ -488,2 +439,0 @@
+-        rf"|\b(?:shipping|delivery|postage|tax) (?:cost|fee|{_LIMIT})\b[^,;.!?]{{0,64}}\$\s*\d"
+-        r"|(?:税费|运费|邮费|配送费|手续费)(?:的)?(?:预算|上限|最高价格?|限价)[^，,。！？；]{0,12}\d"
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -13 +12,0 @@
+-    PRICE_NOUN,
+@@ -528,0 +528,7 @@
++# Apply the same interpretation to exact token offsets and to the
++# normalized request. Preserve an ordinary hat or a garment.
++PRICE_NOUN = re.compile(
++    r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit|restriction|constraint)"
++    r"|cap on (?:cost|price|spending)|top price)\b",
++    re.IGNORECASE,
++)
+@@ -872 +878 @@
+-        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|looked|browsed|searched|browse|search|ask|left|changed|adjusted|revised|updated|edited|modified|saved|paused)\b",
++        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|looked|browsed|searched|browse|search|ask)\b",
+@@ -886,2 +891,0 @@
+-        r"edits?|adjustments?|revisions?|updates?|changes?|modifications?|"
+-        r"one (?:i|we|you) (?:left|paused|closed|put aside)|"
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -28 +28 @@
+-ARMS = ("pilot", *previous.ARMS)
++ARMS = previous.ARMS
+@@ -30 +30 @@
+-FAMILIES = ("named", "rank", "saved", "active", "fresh")
++FAMILIES = ("named", "rank", "saved", "active")
+@@ -32,4 +32,3 @@
+-PILOT_TASKS = SOURCE / "reopen_tasks.jsonl"
+-PILOT_PROTOCOL = SOURCE / "results/reopens/protocol.json"
+-BASE_TASKS = SOURCE / "ordinal_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/ordinals"
++REPLAYS = (*previous.REPLAYS, "bindings", "reopens")
++BASE_TASKS = SOURCE / "reopen_tasks.jsonl"
++BASE_ARCHIVE = SOURCE / "results/reopens"
+@@ -37,9 +36,4 @@
+-BRANCHED = {
+-    "bindings": (previous.TASKS, previous.PROTOCOL),
+-    "reopens": (PILOT_TASKS, PILOT_PROTOCOL),
+-    "ordinals": (BASE_TASKS, BASE_PROTOCOL),
+-}
+-REPLAYS = (*previous.REPLAYS, *BRANCHED)
+-TASKS = SOURCE / "limit_tasks.jsonl"
+-DEVELOPMENT = tuple(SOURCE / f"{name}_development.json" for name in ("reopen", "ordinal", "limit"))
+-ARCHIVE = SOURCE / "results/limits"
++TASKS = SOURCE / "ordinal_tasks.jsonl"
++DEVELOPMENT = SOURCE / "reopen_development.json"
++DIAGNOSTICS = SOURCE / "ordinal_development.json"
++ARCHIVE = SOURCE / "results/ordinals"
+@@ -61,2 +55 @@
+-        *(p.name for p in DEVELOPMENT),
+-        "results/ordinals/versions/ordinals.patch",
++        DIAGNOSTICS.name,
+@@ -63,0 +57 @@
++        DEVELOPMENT.name,
+@@ -67,6 +61 @@
+-    for name in (
+-        "replay_bindings.py",
+-        "replay_reopens.py",
+-        "replay_ordinals.py",
+-        "check_topic_replicas.py",
+-    ):
++    for name in ("replay_bindings.py", "replay_reopens.py", "check_topic_replicas.py"):
+@@ -85,8 +74,10 @@
+-    if result["ordinal_sha256"] != parent["ordinal_sha256"]:
+-        raise ValueError("The comparison must retain the frozen ordinal checkpoint")
+-    for name, (path, metadata) in BRANCHED.items():
+-        result["replays"][name] = sha(path)
+-        result[name] = sha(metadata)
+-        if result["replays"][name] != json.loads(metadata.read_bytes())["task_sha256"]:
+-            raise ValueError(f"Earlier tasks changed for {name}")
+-    result.update(count=COUNT, arms=list(ARMS), lengths=list(LENGTHS), families=list(FAMILIES))
++    result["replays"]["bindings"] = sha(previous.TASKS)
++    result["replays"]["reopens"] = sha(BASE_TASKS)
++    if sha(BASE_TASKS) != parent["task_sha256"]:
++        raise ValueError("Earlier reopening tasks changed")
++    result["reopens"] = sha(BASE_PROTOCOL)
++    if result["replays"]["bindings"] != earlier["task_sha256"]:
++        raise ValueError("Earlier swapped-history tasks changed")
++    result.update(
++        bindings=sha(previous.PROTOCOL), count=COUNT, lengths=list(LENGTHS), families=list(FAMILIES)
++    )
+@@ -129 +120 @@
+-    requests = [group for path in DEVELOPMENT for group in json.loads(path.read_bytes())]
++    requests = json.loads(DEVELOPMENT.read_text()) + json.loads(DIAGNOSTICS.read_text())
+@@ -142 +133 @@
+-        extra_scripts=tuple(path for path, _ in BRANCHED.values()), extra_requests=requests
++        extra_scripts=(previous.TASKS, BASE_TASKS), extra_requests=requests
+@@ -167 +158 @@
+-            return hashlib.sha256(f"filter-reset/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"ordinal/{i}/{key}".encode()).digest()
+@@ -187,5 +178 @@
+-        # Keep the same three names and the same destination. A new
+-        # explicit budget must differ from both prior searches and edits.
+-        lower = int(prices[names[i % 2]][0])
+-        fresh = next(k for k in range(lower + 2, lower + 12) if k not in {*caps, changed})
+-        groups.append({"names": names, "caps": caps, "revised": changed, "fresh": fresh})
++        groups.append({"names": names, "caps": caps, "revised": changed})
+@@ -218,2 +204,0 @@
+-    if family == "fresh":
+-        return filters(group["names"][index % 2], group["fresh"], stock=False)
+@@ -245,5 +230 @@
+-            if family in {"named", "fresh"}:
+-                if family == "fresh":
+-                    amounts = re.findall(r"\$(\d+)" if lang == "en" else r"(\d+)美元", text)
+-                    if amounts != [str(group["fresh"])]:
+-                        raise ValueError("New limit missing or wrong")
++            if family == "named":
+@@ -264 +244,0 @@
+-    named = {}
+@@ -281,6 +260,0 @@
+-        if family == "named":
+-            named[length, returned] = probe
+-        if family == "fresh" and returned == i % 2:
+-            restore = named[length, returned]
+-            if any(probe.get(k) != restore.get(k) for k in ("tools", "select", "among", "priority")):
+-                raise ValueError("Only the filter instruction may change the requested action")
+@@ -379 +353,4 @@
+-        t["say"] for src, _ in BRANCHED.values() for c in expand(load_queries(src)) for t in c["turns"]
++        t["say"]
++        for src in (previous.TASKS, BASE_TASKS)
++        for c in expand(load_queries(src))
++        for t in c["turns"]
+@@ -381 +358 @@
+-    for data in DEVELOPMENT:
++    for data in (DEVELOPMENT, DIAGNOSTICS):
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -22,4 +22,4 @@
+-    if tag in protocol.BRANCHED:
+-        base.collect(folder / "replay" / tag, "context", tasks=protocol.BRANCHED[tag][0])
+-    elif tag == "pilot":
+-        base.collect(folder / tag, "parent", tasks=TASKS, release="reopens")
++    if tag == "bindings":
++        base.collect(folder / "replay" / tag, "context")
++    elif tag == "reopens":
++        base.collect(folder / "replay" / tag, "context", tasks=protocol.BASE_TASKS)
+@@ -27 +27 @@
+-        base.collect(folder, tag, tasks=TASKS, release="ordinals")
++        base.collect(folder, tag, tasks=TASKS, release="reopens")
+@@ -31,4 +31 @@
+-    controls = {
+-        "parent": json.loads(protocol.BASE_PROTOCOL.read_bytes()),
+-        "pilot": json.loads(protocol.PILOT_PROTOCOL.read_bytes()),
+-    }
++    prior = json.loads(protocol.BASE_PROTOCOL.read_bytes())
+@@ -37,4 +34,4 @@
+-        directory, arm, _ = (
+-            base.location(folder / tag, "parent") if tag == "pilot" else base.location(folder, tag)
+-        )
+-        results[tag] = base.grade_branches(directory, arm, TASKS, controls.get(tag, meta), meta, common)
++        directory, arm, _ = base.location(folder, tag)
++        results[tag] = base.grade_branches(
++            directory, arm, TASKS, prior if tag == "parent" else meta, meta, common
++        )
+@@ -95,28 +91,0 @@
+-def common_setups(results):
+-    return set.intersection(
+-        *(
+-            {e.case["id"] for e in results[name] if e.setup_ok}
+-            for name in ("context", "parent", "pilot")
+-            if name in results
+-        )
+-    )
+-
+-
+-def action_contrasts(series):
+-    """Require success on both the full return and the fresh lookup of the same type."""
+-    width = 4 * len(FAMILIES)
+-    for start in range(0, len(series), width):
+-        for j in range(4):
+-            a = series[start + 4 * FAMILIES.index("named") + j]
+-            b = series[start + 4 * FAMILIES.index("fresh") + j]
+-            if (
+-                a.case["family"] != "named"
+-                or b.case["family"] != "fresh"
+-                or a.case["turns"][:-1] != b.case["turns"][:-1]
+-                or a.case["wording"] != b.case["wording"]
+-                or a.case["language"] != b.case["language"]
+-            ):
+-                raise ValueError("Unpaired search intents")
+-            yield a, b
+-
+-
+@@ -126 +95,3 @@
+-    common = common_setups(results)
++    common = {e.case["id"] for e in current if e.setup_ok} & {
++        e.case["id"] for e in results["parent"] if e.setup_ok
++    }
+@@ -156 +126,0 @@
+-                base.joint(list(action_contrasts(series))),
+@@ -187 +157 @@
+-                "# Can the shopper start over without losing the option to resume?",
++                "# Is that number a saved search or a product?",
+@@ -196 +166 @@
+-                    f"The [scripts](../../limit_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../ordinal_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -219 +189 @@
+-                    "for ten alternative endings. Each ending makes a fresh request. An early failure invalidates every path that shares it. "
++                    "for eight alternative endings. Each ending makes a fresh request. An early failure invalidates every path that shares it. "
+@@ -224,3 +194,2 @@
+-                    "The pilot runs the [earlier service](../reopens/README.md) before the number classifier. "
+-                    "The parent runs the [previous service](../ordinals/README.md) with the same transformer, readouts and ranker as the current service. "
+-                    "The comparison includes changes in combining action scores, interpreting monetary amounts and deciding which requests reach Qwen. "
++                    "The parent runs the [previous service](../reopens/README.md) with the same transformer, prior readouts and ranker. "
++                    f"The new ordinal readout learned from {meta['ordinal']['examples']:,} inputs with {meta['ordinal']['mentions']:,} labeled numbers. "
+@@ -244 +213 @@
+-                        "Resume by name",
++                        "Three names",
+@@ -248,2 +216,0 @@
+-                        "Start fresh",
+-                        "Both intents",
+@@ -256,4 +223 @@
+-                    "Both intents counts pairs where the service handles both a return by name and a fresh search correctly. "
+-                    "The two endings mention the same three categories in the same order and request the same target and follow-up. "
+-                    "A fresh search uses a newly stated price without inheriting stock restrictions, even if the older search has expired. "
+-                    "The named return and the saved price refer to different categories. Exactly one of those requests requires "
++                    "The named search and the saved price refer to different categories. Exactly one of those requests requires "
+@@ -277 +241 @@
+-                    "Common setups keeps only paths where all service versions passed all earlier turns. "
++                    "Common setups keeps only paths where both full services passed all earlier turns. "
+@@ -306,3 +270,7 @@
+-    current = results["context"]
+-    shared = common_setups(results)
+-    common = [i for i, e in enumerate(current) if e.case["id"] in shared]
++    parent, current = results["parent"], results["context"]
++    common = []
++    for i, (a, b) in enumerate(zip(parent, current, strict=True)):
++        if a.case != b.case:
++            raise ValueError("Unmatched decisions")
++        if a.setup_ok and b.setup_ok:
++            common.append(i)
+@@ -356 +324 @@
+-                    f"All three service versions completed every earlier action on {len(common):,} paths. The table keeps exactly those inputs for every policy. "
++                    f"Both full services completed every earlier action on {len(common):,} paths. The table keeps exactly those inputs for every policy. "
+@@ -410 +377,0 @@
+-            ("Before number model", results["pilot"], BLUE),
+@@ -416 +383 @@
+-        f"{protocol.COUNT} unseen category triples   ·   revised prices   ·   five endings   ·   English and Chinese",
++        f"{protocol.COUNT} unseen category triples   ·   revised prices   ·   four endings   ·   English and Chinese",
+@@ -428,4 +395,9 @@
+-        if name in protocol.BRANCHED:
+-            source, path = protocol.BRANCHED[name]
+-            recording = old_folder if path == protocol.BASE_PROTOCOL else old_folder / "replay" / name
+-            spec = json.loads(path.read_bytes())
++        if name in ("bindings", "reopens"):
++            if name == "bindings":
++                recording = old_folder / "replay" / name
++                spec = json.loads(protocol.previous.PROTOCOL.read_bytes())
++                source = protocol.previous.TASKS
++            else:
++                recording = old_folder
++                spec = prior
++                source = protocol.BASE_TASKS
+@@ -474,2 +446,2 @@
+-                    "The last three rows replay [swapped histories](../bindings/README.md), the "
+-                    "[first reopening study](../reopens/README.md) and [numbered searches](../ordinals/README.md). They reuse observed prefixes under their original "
++                    "The last two rows replay [swapped histories](../bindings/README.md) and the "
++                    "[first reopening study](../reopens/README.md). Both reuse observed prefixes under their original "
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -26 +25,0 @@
+-CONTEXTS["ordinals"] = ROOT / "eval/results/ordinals"
+@@ -44,5 +42,0 @@
+-            **(
+-                {"backend/data/ordinal_policy.npz": meta["ordinal_sha256"]}
+-                if "ordinal_sha256" in meta
+-                else {}
+-            ),
+@@ -93,3 +87,3 @@
+-        # The last three versions share the context checkpoint. The
+-        # ordinal readout has its own digest and loads only where declared.
+-        if version not in {"bindings", "reopens", "ordinals"}:
++        # These two services share the serving context checkpoint. Neither
++        # imports the later, separately fingerprinted ordinal readout.
++        if version not in {"bindings", "reopens"}:

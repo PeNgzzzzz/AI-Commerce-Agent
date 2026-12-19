@@ -1,0 +1,530 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -16 +16 @@
+-from . import ordinal, review
++from . import ordinal
+@@ -391 +390,0 @@
+-        self.review = []
+@@ -401,6 +399,0 @@
+-            with np.load(review.CHECKPOINT, allow_pickle=False) as extra:
+-                if extra["parent"].item() != hashlib.sha256(ordinal.CHECKPOINT.read_bytes()).hexdigest():
+-                    raise ValueError("Review classifier requires the matching ordinal checkpoint")
+-                self.review = self._load_spans(extra, seeds, "review.", ("request",), review.TAGS)
+-                if not self.review:
+-                    raise ValueError("Missing review classifier")
+@@ -684,18 +676,0 @@
+-        route = max(result["route"], key=result["route"].get)
+-        goal = max(result["goal"], key=result["goal"].get)
+-        # The comparison readout sees references to previous pairs.
+-        # A new group of page positions has a separate scope prediction.
+-        on_pair = (
+-            route == "current"
+-            and len(context.compared) == 2
+-            and max(result["scope"], key=result["scope"].get) in {"pair", "previous", "opening"}
+-            and not req.refs
+-        )
+-        switching = route == "new" and treatment in {"redirect", "recall", "carry_budget"}
+-        if self.review and (on_pair or switching) and goal in {"price", "rating"}:
+-            import torch
+-
+-            votes = review.predict(
+-                self.review, message, offsets, prefix, torch.from_numpy(tokens), torch.from_numpy(lengths)
+-            )
+-            review.refine(result, votes, on_pair=on_pair, margin=REFERENCE_MARGIN)
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -37 +37 @@
+-_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|top price|maximum(?: price)?)"
++_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|maximum(?: price)?)"
+@@ -51 +51 @@
+-    r"(?:(?:重新)?(?:更?改|调整|调|重?设[定置]?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|给到|放在|是|为)"
++    r"(?:(?:重新)?(?:更?改|调整|调|重?设[定置]?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|给到|是|为)"
+@@ -71,2 +70,0 @@
+-    rf"|(?:make|set) (?:the |my |our )?{_LIMIT} {_LIST} (?:to |at )?"
+-    r"|(?:cap|limit) what (?:i|we) (?:pay|spend) (?:at|to) "
+@@ -93,8 +90,0 @@
+-    # Require an allocation by the shopper. A claim about an item's price
+-    # ("this can go as high as ...") does not set a spending limit.
+-    text = re.sub(
+-        r"\b(?:(?:i|we)(?:'ve| have)? (?:set|put) aside|"
+-        r"(?:let's|let us|(?:i|we) (?:will|can|could)|(?:i|we)'ll) (?:only )?go as high as) (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+@@ -134,2 +124,2 @@
+-    r"|(?:最多|至多|最高)(?:我(?:们)?|咱们)?(?:能|可以?|愿意)?(?:接受|支付|付|承受|出|花|给)(?:到|至)?"
+-    r"|(?:可以|能|最多)(?:花|出|给|付|支付)?到(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
++    r"|(?:最多|至多|最高)(?:能|可以?|愿意)?(?:接受|支付|付|承受|出|花|给)(?:到|至)?"
++    r"|(?:可以|能|最多)(?:花|出|给)?到(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
+@@ -177 +167 @@
+-    r"|\s*(?:美元|美金|元)?(?:及?以上|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)贵))"
++    r"|\s*(?:美元|美金|元)?(?:及?以上|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)贵))"
+@@ -181 +171 @@
+-    r"|\s*(?:美元|美金|元)?(?:及?以下|以内|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
++    r"|\s*(?:美元|美金|元)?(?:及?以下|以内|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
+@@ -388,2 +377,0 @@
+-    text = re.sub(r"(?:低于|小于|少于)或(?:者)?等于" + _ZH_MONEY, " at most ", text)
+-    text = re.sub(r"(?:高于|大于|多于)或(?:者)?等于" + _ZH_MONEY, " at least ", text)
+@@ -476,18 +463,0 @@
+-def _polarity_text(raw: str) -> str:
+-    """Keep negations of earlier settings separate from a newly supplied price."""
+-    text = normalize_prices(raw)
+-    text = re.sub(
+-        r"\b(?:leave out|omit|ignore|discard|exclude|skip) (?:the |my |our )?"
+-        r"(?:previous|old|earlier|prior) (?:filters|settings|constraints)"
+-        r"(?=\s+(?:and|but) (?:use|set|keep|apply|add|limit)\b)",
+-        " ",
+-        text,
+-    )
+-    return re.sub(
+-        r"(?:之前|先前|以前|原来|上次|旧)的?(?:筛选(?:条件)?|条件|设置)"
+-        r"(?:这回|这次|现在)?(?:全都|都|一律|全部)?(?:不用|不要|不留|作废)(?:了|吧)?(?=[，,。.!！？?]|$)",
+-        " ",
+-        text,
+-    )
+-
+-
+@@ -496 +466 @@
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", _polarity_text(raw)):
++    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalize_prices(raw)):
+@@ -506 +476 @@
+-    normalized = _polarity_text(raw)
++    normalized = normalize_prices(raw)
+@@ -521,7 +490,0 @@
+-        # A clause-opening ability question contains a grammatical negative.
+-        # Strip just that question, leaving any actual negation of the edit.
+-        clause = re.sub(
+-            r"^\s*(?:请问(?:一下)?|麻烦问下)?(?:你(?:们)?|我(?:们)?)?(?:能不能够?|可不可以)",
+-            "",
+-            clause,
+-        )
+@@ -532,7 +495,3 @@
+-        if (
+-            re.search(r"\bno\s*$", before)
+-            or re.search(_EXCLUDE, before)
+-            or re.search(
+-                r"\b(?:\w+n't|not|never|cannot|no need to)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
+-                before,
+-            )
++        if re.search(_EXCLUDE, before) or re.search(
++            r"\b(?:\w+n't|not|never|cannot|no need to)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
++            before,
+@@ -556 +515 @@
+-        r"|(?:税费|运费|邮费|配送费|手续费)(?:的)?(?:预算|上限|最高|最低|最多|限价|价格|下限|[低高大小多少]于)[^，,。！？；]{0,12}\d",
++        r"|(?:税费|运费|邮费|配送费|手续费)(?:的)?(?:预算|上限|最高|最低|最多|限价|价格|下限)[^，,。！？；]{0,12}\d",
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -57,2 +56,0 @@
+-        "backend/data/review_policy.npz",
+-        "backend/review.py",
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -7 +6,0 @@
+-import os
+@@ -9,3 +7,0 @@
+-import shutil
+-import subprocess
+-import sys
+@@ -13 +8,0 @@
+-from contextlib import contextmanager
+@@ -21 +15,0 @@
+-from backend.review import CHECKPOINT as REVIEW
+@@ -34,2 +28,2 @@
+-ARMS = ("parent", "parser", "context", "no-spans", "recent-only")
+-LENGTHS = (11, 31)
++ARMS = ("pilot", "parent", "context")
++LENGTHS = (9, 29)
+@@ -38,2 +32,4 @@
+-BASE_TASKS = SOURCE / "interval_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/intervals"
++PILOT_TASKS = SOURCE / "reopen_tasks.jsonl"
++PILOT_PROTOCOL = SOURCE / "results/reopens/protocol.json"
++BASE_TASKS = SOURCE / "limit_tasks.jsonl"
++BASE_ARCHIVE = SOURCE / "results/limits"
+@@ -43 +39 @@
+-    "reopens": (SOURCE / "reopen_tasks.jsonl", SOURCE / "results/reopens/protocol.json"),
++    "reopens": (PILOT_TASKS, PILOT_PROTOCOL),
+@@ -45,2 +41 @@
+-    "limits": (SOURCE / "limit_tasks.jsonl", SOURCE / "results/limits/protocol.json"),
+-    "intervals": (BASE_TASKS, BASE_PROTOCOL),
++    "limits": (BASE_TASKS, BASE_PROTOCOL),
+@@ -48,2 +43,2 @@
+-REPLAYS = ("intervals",)
+-TASKS = SOURCE / "review_tasks.jsonl"
++REPLAYS = ("limits",)
++TASKS = SOURCE / "interval_tasks.jsonl"
+@@ -51 +46 @@
+-    SOURCE / f"{name}_development.json" for name in ("reopen", "ordinal", "limit", "interval", "review")
++    SOURCE / f"{name}_development.json" for name in ("reopen", "ordinal", "limit", "interval")
+@@ -53 +48 @@
+-ARCHIVE = SOURCE / "results/reviews"
++ARCHIVE = SOURCE / "results/intervals"
+@@ -55,25 +49,0 @@
+-
+-
+-@contextmanager
+-def price_control():
+-    """Apply just the new price grammar to a verified copy of the preceding service."""
+-    from scripts.replay_filter_release import supply_inputs
+-
+-    from .transfer_snapshot import snapshot
+-
+-    with snapshot("intervals") as root:
+-        supply_inputs(SOURCE, root / "eval")
+-        (root / "scripts").symlink_to(SOURCE.parent / "scripts", target_is_directory=True)
+-        shutil.copyfile(SOURCE.parent / "backend/prices.py", root / "backend/prices.py")
+-
+-        def run(code, *args):
+-            return subprocess.run(
+-                [sys.executable, "-c", code, *args],
+-                cwd=root,
+-                check=True,
+-                env=dict(os.environ, PYTHONPATH=".", PYTHONDONTWRITEBYTECODE="1"),
+-                stdout=None if args else subprocess.PIPE,
+-                text=True,
+-            )
+-
+-        yield run
+@@ -90,12 +60,2 @@
+-    if (
+-        changed != {"backend/prices.py", "backend/context_policy.py", "eval/planner_benchmark.py"}
+-        or parent["code_sha256"].keys() != result["code_sha256"].keys()
+-    ):
+-        raise ValueError(f"Unexpected changes to the earlier service: {changed}")
+-    result["code_sha256"]["backend/review.py"] = sha(SOURCE.parent / "backend/review.py")
+-    with price_control() as run:
+-        result["parser_sha256"] = run(
+-            "from eval.planner_benchmark import planner_digest; print(planner_digest())"
+-        ).stdout.strip()
+-    if len({result["planner_sha256"], parent["planner_sha256"], result["parser_sha256"]}) != 3:
+-        raise ValueError("Expected separate programs for all three versions")
++    if changed != {"backend/prices.py"} or parent["code_sha256"].keys() != result["code_sha256"].keys():
++        raise ValueError(f"Only the price parser can change in this comparison, found {changed}")
+@@ -109,3 +68,0 @@
+-        "train_review.py",
+-        "review_examples.py",
+-        "results/intervals/versions/intervals.patch",
+@@ -125 +81,0 @@
+-        "replay_intervals.py",
+@@ -141,10 +96,0 @@
+-    result["review_sha256"] = sha(REVIEW)
+-    with np.load(REVIEW, allow_pickle=False) as data:
+-        if (
+-            data["parent"].item() != result["ordinal_sha256"]
+-            or data["review.seeds"].tolist() != result["readout_seeds"]
+-        ):
+-            raise ValueError("Review readout belongs to another model")
+-        result["review"] = {
+-            k: data[k].item() for k in ("examples", "training_sha256", "programs", "epochs")
+-        }
+@@ -166,19 +112,2 @@
+-    # Every positional return also names a product. The four other
+-    # tasks each exercise all operations for both targets at each distance.
+-    if family == "rank":
+-        return ACTIONS[1 + (index // 6 + index % 2 + rank(index) - 1) % 3]
+-    return ACTIONS[(index // 6 + index % 2 + rank(index) + FAMILIES.index(family)) % 4]
+-
+-
+-def choice(index):
+-    """The same pair is referenced again. Half the groups request a new comparison."""
+-    pair = list(((1, 2), (3, 1), (2, 3))[index % 3])
+-    repeat = (index // 2 + index % 2 + index // 12) % 2
+-    return (
+-        {"tools": "compare_products", "select": pair},
+-        {
+-            "tools": ("compare_products " if repeat else "") + "choose_product",
+-            "priority": ("price", "rating")[(index // 3) % 2],
+-            "among": pair,
+-        },
+-    )
++    # For both targets at each rank, exercise all four follow-ups.
++    return ACTIONS[(index // 6 + index % 2 + rank(index) + FAMILIES.index(family)) % len(ACTIONS)]
+@@ -210,12 +138,0 @@
+-    from .train_review import dataset as review_dataset
+-
+-    reviews, plans = review_dataset()
+-    with np.load(REVIEW, allow_pickle=False) as data:
+-        if (
+-            len(plans) != int(data["examples"])
+-            or fingerprint(plans) != data["training_sha256"].item()
+-            or sum(label[1] >= 0 for _, label in plans.values()) != int(data["programs"])
+-        ):
+-            raise ValueError("Review training inputs changed")
+-    # The scheduled batch belongs to the earlier intent training set.
+-    # The new batch has only an unnamed pair or a single product type.
+@@ -234,4 +150,0 @@
+-    for row, _ in chain.from_iterable(batch for name, batch in reviews if name != "scheduled"):
+-        if len(named_spans(row.message, vocabulary)) > 1:
+-            raise ValueError("Review training supplied a category combination")
+-        requests.append([row.message])
+@@ -264 +177 @@
+-            return hashlib.sha256(f"reviews/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"intervals/{i}/{key}".encode()).digest()
+@@ -272 +185 @@
+-        increasing = (i // 6 + i % 2) % 2 == 0
++        increasing = (i // 12 + i % 2) % 2 == 0
+@@ -389,8 +302,2 @@
+-            for step, expected_step in zip(setup[-2:], choice(i), strict=True):
+-                if {k: v for k, v in step.items() if k not in {"en", "zh", "protect"}} != expected_step:
+-                    raise ValueError("The choice must refer to the same pair with the scheduled review")
+-            searches = [t for t in setup[:-2] if "filters" in t]
+-            if (
+-                searches + setup[-2:] != setups[LENGTHS[0], which]
+-                or setup[: pos + 2] != searches[: pos + 2]
+-            ):
++            searches = [t for t in setup if "filters" in t]
++            if searches != setups[LENGTHS[0], which] or setup[: pos + 2] != searches[: pos + 2]:
+@@ -403 +310 @@
+-            check_inspections(setup[:-2])
++            check_inspections(setup)
+@@ -405 +312 @@
+-                inspections = Counter(t["tools"] for t in setup[:-2] if "filters" not in t)
++                inspections = Counter(t["tools"] for t in setup if "filters" not in t)
+@@ -476,8 +383 @@
+-        # ProgramExpected checks both intermediate comparison positions
+-        # and the single winning card. Its "select" denotes the final
+-        # selection, so only the inventory checker needs the compared pair.
+-        steps = [
+-            {**t, "select": t["among"]} if t["tools"] == "compare_products choose_product" else t
+-            for t in row["setup"]
+-        ]
+-        check_script({**row, "setup": steps}, products)
++        check_script(row, products)
+@@ -493,2 +392,0 @@
+-    from .review_examples import contrasts, prior_comparisons, step_pairs
+-
+@@ -496 +393,0 @@
+-    additions.extend(row.message for row in chain(contrasts(), step_pairs(), prior_comparisons()))
+@@ -507,12 +403,0 @@
+-    # A single repeated choice in many groups can make one misread
+-    # phrase look like many independent failures. Keep each setup
+-    # expression and each ending inside one category group.
+-    owners = {}
+-    for row in rows:
+-        for item in [*row["setup"], row["probe"]]:
+-            for lang in ("en", "zh"):
+-                expressions = [item[lang]] if isinstance(item[lang], str) else item[lang]
+-                for text in expressions:
+-                    key = mask(text)
+-                    if owners.setdefault(key, row["contrast"]) != row["contrast"]:
+-                        raise ValueError(f"Same masked request in two groups: {text}")
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -23,10 +23,2 @@
+-    elif tag == "parser":
+-        if base.packed(folder / tag, "context").exists():
+-            raise FileExistsError("Choose a fresh directory for a new recording")
+-        with protocol.price_control() as run:
+-            run(
+-                "from eval.branch_replay import record; from pathlib import Path; import sys; "
+-                "record(Path(sys.argv[1]), 'context', Path(sys.argv[2]))",
+-                str((folder / tag).resolve()),
+-                str(TASKS.resolve()),
+-            )
++    elif tag == "pilot":
++        base.collect(folder / tag, "parent", tasks=TASKS, release="reopens")
+@@ -34 +26 @@
+-        base.collect(folder, tag, tasks=TASKS, release="intervals")
++        base.collect(folder, tag, tasks=TASKS, release="limits")
+@@ -40 +32 @@
+-        "parser": {**meta, "planner_sha256": meta["parser_sha256"]},
++        "pilot": json.loads(protocol.PILOT_PROTOCOL.read_bytes()),
+@@ -45 +37 @@
+-            (folder / tag, "context", TASKS) if tag == "parser" else base.location(folder, tag)
++            base.location(folder / tag, "parent") if tag == "pilot" else base.location(folder, tag)
+@@ -48,4 +39,0 @@
+-    if "no-spans" in results:
+-        base.check_local_intervention(results["context"], results["no-spans"], ordinal=True)
+-    if "recent-only" in results:
+-        base.check_intervention(results["context"], results["recent-only"], "recent-only")
+@@ -96,2 +84,2 @@
+-                t for t in b.case["turns"][:-3] if "filters" in t
+-            ] + b.case["turns"][-3:]:
++                t for t in b.case["turns"][:-1] if "filters" in t
++            ] + [b.case["turns"][-1]]:
+@@ -106 +94 @@
+-            for name in ("context", "parent", "parser")
++            for name in ("context", "parent", "pilot")
+@@ -130,16 +118,13 @@
+-def progress(before, after):
+-    pairs = list(zip(before, after, strict=True))
+-    if any(a.case != b.case for a, b in pairs):
+-        raise ValueError("The intervention must retain identical tasks")
+-    shared = [(a, b) for a, b in pairs if a.setup_ok and b.setup_ok]
+-    return [
+-        sum(not a.setup_ok and b.passed for a, b in pairs),
+-        sum(a.passed and not b.setup_ok for a, b in pairs),
+-        fraction([a for a, _ in shared]),
+-        fraction([b for _, b in shared]),
+-    ]
+-
+-
+-def decision_effect(results):
+-    rows = []
+-    for name, series in results.items():
++def price_effect(results):
++    """Hold the model fixed and separate shared setup errors from final-turn changes."""
++    if "parent" not in results:
++        return ""
++    before, now = results["parent"], results["context"]
++    paired = list(zip(before, now, strict=True))
++    if any(a.case != b.case for a, b in paired):
++        raise ValueError("A price comparison needs the same input on both sides")
++    common = [(a, b) for a, b in paired if a.setup_ok and b.setup_ok]
++    recovered = sum(not a.setup_ok and b.passed for a, b in paired)
++    lost = sum(a.passed and not b.setup_ok for a, b in paired)
++    details = []
++    for name, series in (("parent", before), ("context", now)):
+@@ -147,8 +132,3 @@
+-        available = [e for e in starts if all(t["passed"] for t in e.rows[:-2])]
+-
+-        def outcome(tools, available=available):
+-            subset = [e for e in available if e.case["turns"][-2]["tools"] == tools]
+-            return f"{sum(e.rows[-2]['passed'] for e in subset)}/{len(subset)}"
+-
+-        long = [e for e in starts if len(e.rows) == LENGTHS[1]]
+-        rows.append(
++        errors = [next(r for r in e.rows if not r["passed"]) for e in starts if not e.setup_ok]
++        questions = sum(r["response"]["agent"]["pending"] == "budget" for r in errors)
++        details.append(
+@@ -157,4 +137,4 @@
+-                len(available),
+-                outcome("choose_product"),
+-                outcome("compare_products choose_product"),
+-                f"{sum(base.settings_match(e) for e in long)}/{len(long)}",
++                len(starts) - len(errors),
++                questions,
++                len(errors) - questions,
++                fraction([a if name == "parent" else b for a, b in common]),
+@@ -165,2 +145 @@
+-            "## Citing a comparison or requesting another one",
+-            "Immediately before the last request, all shoppers refer to a pair the service has just compared. Half request another comparison before choosing. The other half ask for a choice alone. Both cases require the exact candidates, criterion, winner and ordered actions.",
++            "## Where did the price parser change the outcome?",
+@@ -170,4 +149,4 @@
+-                    "Reached choice",
+-                    "Choose only",
+-                    "Compare then choose",
+-                    "Stored state on long histories",
++                    "Correct setups",
++                    "Budget question first",
++                    "Other setup errors",
++                    "Complete given both setups",
+@@ -175 +154 @@
+-                rows,
++                details,
+@@ -177,17 +156,3 @@
+-            "The first three columns count distinct setups once, keeping only those that passed through the first comparison. The last column includes every long setup, even after earlier errors. It checks the saved category order, filters and decision criteria before the final request.",
+-            table(
+-                [
+-                    "Comparison",
+-                    "Gains after a setup repair",
+-                    "Losses during setup",
+-                    "Before on common setups",
+-                    "After on common setups",
+-                ],
+-                [
+-                    [label, *progress(results[a], results[b])]
+-                    for label, a, b in [
+-                        ("Price grammar", "parent", "parser"),
+-                        ("Step classifier", "parser", "context"),
+-                        ("Both", "parent", "context"),
+-                    ]
+-                ],
++            (
++                "These two services have identical model weights. Each setup counts once in the first three columns. A budget error here means that asking for the price was the first failed check. "
++                f"The final column keeps the {len(common):,} paths on which both passed every earlier step. The current version completed {recovered:,} paths on which the parent failed during setup. The reverse happened on {lost:,} paths."
+@@ -195 +159,0 @@
+-            "The first two counts require one service to complete the entire path while the other fails before the final request. The remaining columns compare the same final inputs when both services passed the setup. Each setup has ten endings.",
+@@ -264 +228 @@
+-                "# Can the agent use a comparison and still recover a prior search?",
++                "# How often does a price expression break a multi-turn search?",
+@@ -273 +237 @@
+-                    f"The [scripts](../../review_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../limit_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -275 +239 @@
+-                    "earlier requests from this project. No two groups share a masked request. The base model's pretraining data are unknown."
++                    "earlier requests from this project. The base model's pretraining data are unknown."
+@@ -284,2 +248,2 @@
+-                        "11 turns",
+-                        "31 turns",
++                        "9 turns",
++                        "29 turns",
+@@ -301,5 +265,4 @@
+-                    "The parent runs the [previous service](../intervals/README.md). The parser control uses that same service "
+-                    "with just the [new price grammar](../../../backend/prices.py). The context service also runs a [step classifier](../../../backend/review.py) on the same Qwen states. "
+-                    "No-spans removes the local category, source and ordinal classifiers for the final request while retaining the new step classifier. "
+-                    "Recent-only takes the context service and removes saved searches and related decision state at the final step. "
+-                    "The [protocol](../../reopen_protocol.py) checks the sources, model weights and control builds."
++                    "The pilot runs the [earlier service](../reopens/README.md) before the number classifier. "
++                    "The parent runs the [previous service](../limits/README.md). Its model, classifiers, decision code, session storage and ranker "
++                    "are identical to the current service. The [protocol](../../reopen_protocol.py) checks that the only serving code change is "
++                    "in the [price parser](../../../backend/prices.py). The earlier study separately tests removal of memory and local predictions."
+@@ -317 +280 @@
+-                decision_effect(results),
++                price_effect(results),
+@@ -354 +317 @@
+-                    "just before the last decision on successful 31-turn setups. State is measured before any intervention. "
++                    "just before the last decision on successful 29-turn setups. State is measured before any intervention. "
+@@ -426 +389 @@
+-        if [len(p) for p in parts] != [protocol.COUNT * 4] * 4:
++        if [len(p) for p in parts] != [72] * 4:
+@@ -457 +420 @@
+-                    "In the recency task the model distinguishes saved search positions from product numbers. In a named task it predicts the destination and the owner of the filters. "
++                    "In the recency task, only the ordinal readout applies. In a named task the local models can also predict the destination and the owner of the filters. "
+@@ -462 +425 @@
+-                    "These 384 paths address a saved search by position and then use product positions. "
++                    "These 288 paths address a saved search by position and then use product positions. "
+@@ -484,0 +448,5 @@
++    common = common_setups({k: results[k] for k in ("parent", "context")})
++
++    def matched(name):
++        return [e for e in results[name] if e.case["id"] in common]
++
+@@ -486 +454 @@
+-        (COLUMNS[0], ("11 turns", lambda e: len(e.rows) == 11), ("31 turns", lambda e: len(e.rows) == 31)),
++        (COLUMNS[0], ("9 turns", lambda e: len(e.rows) == 9), ("29 turns", lambda e: len(e.rows) == 29)),
+@@ -488,5 +456,5 @@
+-            ("Previous service", results["parent"], SLATE),
+-            ("New price parser", results["parser"], BLUE),
+-            ("Full service", results["context"], GREEN),
+-            ("Full service", results["context"], GREEN),
+-            ("Recent state only", results["recent-only"], SLATE),
++            ("Before number model", results["pilot"], SLATE),
++            ("Previous service", results["parent"], BLUE),
++            ("Updated price parser", results["context"], GREEN),
++            ("Previous service", matched("parent"), BLUE),
++            ("Updated price parser", matched("context"), GREEN),
+@@ -494,3 +462,3 @@
+-        f"{protocol.COUNT} unseen category triples   ·   prior comparisons   ·   five endings   ·   English and Chinese",
+-        "Effect of removing saved state for the last request",
+-        "One earlier search changes per matched pair. Every action and product choice must pass.",
++        f"{protocol.COUNT} unseen category triples   ·   revised prices   ·   five endings   ·   English and Chinese",
++        "Final requests when both services passed every setup step",
++        "Only one earlier name changes per matched pair. Every required action on every turn must pass.",
+@@ -506 +474 @@
+-        folder / "replay" / "intervals",
++        folder / "replay" / "limits",
+@@ -518 +486 @@
+-            "[Earlier price test](../intervals/README.md)",
++            "[Earlier price test](../limits/README.md)",
+@@ -532 +500 @@
+-                    "The preceding test exposed unnecessary comparisons and gaps in price parsing. Its prompts, histories and named triples are excluded from the fresh sample. "
++                    "The earlier test exposed gaps in price parsing. Its prompts, histories and named triples are excluded from the fresh sample. "
+@@ -539,9 +507 @@
+-                table(
+-                    [
+-                        "Gains after a setup repair",
+-                        "Losses during setup",
+-                        "Previous on common setups",
+-                        "Current on common setups",
+-                    ],
+-                    [progress(old, new)],
+-                ),
++                price_effect({"parent": old, "context": new}),
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -28 +27,0 @@
+-CONTEXTS["intervals"] = ROOT / "eval/results/intervals"
+@@ -97 +96 @@
+-        if version not in {"bindings", "reopens", "ordinals", "limits", "intervals"}:
++        if version not in {"bindings", "reopens", "ordinals", "limits"}:

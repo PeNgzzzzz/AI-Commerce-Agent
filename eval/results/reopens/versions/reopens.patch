@@ -1,0 +1,527 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -16 +15,0 @@
+-from . import ordinal
+@@ -19 +17,0 @@
+-from .prices import PRICE_REFERENCE
+@@ -277,7 +275 @@
+-    from .shopping_language import (
+-        _ZH_ITEMS,
+-        _ZH_PATTERN,
+-        PRICE_NOUN,
+-        TOP_COUNT,
+-        TOP_RATING,
+-    )
++    from .shopping_language import _ZH_ITEMS, _ZH_PATTERN, TOP_COUNT, TOP_RATING
+@@ -290 +281,0 @@
+-    units = [m.span() for m in PRICE_NOUN.finditer(text)]
+@@ -300,2 +290,0 @@
+-        if any(lo <= words[i].start() and words[j].end() <= hi for lo, hi in units):
+-            continue
+@@ -392,9 +380,0 @@
+-        if path == CHECKPOINT:
+-            import hashlib
+-
+-            with np.load(ordinal.CHECKPOINT, allow_pickle=False) as extra:
+-                if extra["parent"].item() != hashlib.sha256(path.read_bytes()).hexdigest():
+-                    raise ValueError("Ordinal readout requires the same context checkpoint")
+-                self.spans[0] = self._load_spans(extra, seeds, "ordinal.", ordinal.ROLES, ordinal.TAGS)
+-                if not self.spans[0]:
+-                    raise ValueError("Missing ordinal readout")
+@@ -582,8 +561,0 @@
+-                    address = 0
+-                    if not price_edit and (
+-                        treatment == "recall" or intent["reference"]["search"] > intent["reference"]["page"]
+-                    ):
+-                        vote = ordinal.read(
+-                            self.spans.get(0), message, offsets, prefix, inputs[2], inputs[3]
+-                        )
+-                        address = ordinal.combine(intent, vote, treatment, REFERENCE_MARGIN)
+@@ -591,7 +562,0 @@
+-                    if address is None and treatment == "recall":
+-                        result["history"] = {"unknown": 0.0}
+-                        result["goal"] = {"list": 0.0}
+-                    if address and treatment == "recall":
+-                        history = result.get("history", {})
+-                        if history and max(history, key=history.get) in ordinal.RANKS[:4]:
+-                            result["history_ordinal"] = address
+@@ -601,3 +565,0 @@
+-                    )
+-                    evidence = ordinal.read(
+-                        self.spans.get(0), message, offsets, prefix, inputs[2], inputs[3]
+@@ -617,3 +578,0 @@
+-                        treatment = ordinal.refine_transfer(
+-                            result, treatment, evidence, req, REFERENCE_MARGIN
+-                        )
+@@ -622,2 +580,0 @@
+-                        if local is not None:
+-                            ordinal.adjust_action(intent, evidence, REFERENCE_MARGIN)
+@@ -629,11 +585,0 @@
+-                            if (
+-                                action == "redirect"
+-                                and len(valid) == 3
+-                                and local is not None
+-                                and ordinal.uncertain_reset(
+-                                    intent, evidence, local.tolist(), REFERENCE_MARGIN
+-                                )
+-                            ):
+-                                # A reset discards the entire saved search. No
+-                                # executable target means ask before doing so.
+-                                targets = {}
+@@ -643,23 +588,0 @@
+-        if (
+-            treatment == "literal"
+-            and not reuse
+-            and len(req.changes.subcategories) == 1
+-            and max(result["route"], key=result["route"].get) == "new"
+-            and (
+-                req.carry
+-                or PRICE_REFERENCE.search(req.raw)
+-                or req.changes.min_price is not None
+-                or req.changes.max_price is not None
+-            )
+-        ):
+-            import torch
+-
+-            evidence = ordinal.read(
+-                self.spans.get(0),
+-                message,
+-                offsets,
+-                prefix,
+-                torch.from_numpy(tokens),
+-                torch.from_numpy(lengths),
+-            )
+-            ordinal.refine_literal(result, evidence, req, REFERENCE_MARGIN)
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -21 +20,0 @@
+-    PRICE_REFERENCE,
+@@ -117,6 +115,0 @@
+-            if plan.history_ordinal:
+-                from .ordinal import bind_ordinal
+-
+-                req = bind_ordinal(req, plan.saved_rank, plan.history_ordinal, vocabulary)
+-                if req.missing_topic:
+-                    return missing
+@@ -293,0 +287,5 @@
++_PRICE_REFERENCE = re.compile(
++    r"\b(?:price|pricing|budget|cost|spending|ceiling|(?:previous|revised|old|current) (?:limit|maximum))\b"
++    r"|价格|价位|价钱|预算|花费|限价|金额上限",
++    re.IGNORECASE,
++)
+@@ -306 +304 @@
+-    if not PRICE_REFERENCE.search(req.raw):
++    if not _PRICE_REFERENCE.search(req.raw):
+@@ -317 +315 @@
+-        PRICE_REFERENCE.search(remaining)
++        _PRICE_REFERENCE.search(remaining)
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -118,2 +117,0 @@
+-    # One-based coordinate in the new message, never a product ID.
+-    history_ordinal: int = Field(default=0, ge=0, le=8)
+@@ -154,2 +151,0 @@
+-        if self.history_ordinal and self.saved_rank not in {"previous", "second", "third", "fourth"}:
+-            raise ValueError("An ordinal must identify an explicit saved position")
+@@ -182,2 +177,0 @@
+-        if self.history_ordinal:
+-            data["history_ordinal"] = self.history_ordinal
+@@ -282,2 +275,0 @@
+-    # Position annotations are local to the Qwen tokenizer.
+-    schema["properties"].pop("history_ordinal")
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -9,5 +8,0 @@
+-PRICE_REFERENCE = re.compile(
+-    r"\b(?:price|pricing|budget|cost|spending|ceiling|(?:previous|revised|old|current) (?:limit|maximum))\b"
+-    r"|价格|价位|价钱|预算|花费|限价|金额上限",
+-    re.IGNORECASE,
+-)
+@@ -43 +38 @@
+-    r"(?:(?:重新)?(?:更?改|调整|调|重?设定?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|是|为)"
++    r"(?:(?:更?改|调整|调|设定|设|定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|是|为)"
+@@ -417 +412 @@
+-        clause = re.sub(r"^\s*不过(?=\s*(?:我|这|那|现在|把|请|只|at most|at least))", "", clause)
++        clause = re.sub(r"^\s*不过(?=\s*(?:我|这|那|现在|只|at most|at least))", "", clause)
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -180,9 +179,0 @@
+-    saved_rank = ""
+-    ordinal = 0
+-    if treatment == "recall" and "history" in scores:
+-        from .ordinal import bind_ordinal
+-
+-        saved_rank = best("history")
+-        ordinal = scores.get("history_ordinal", 0)
+-        if ordinal:
+-            req = bind_ordinal(req, saved_rank, ordinal, get_lexical_index().vocabulary)
+@@ -212 +203,3 @@
+-    if saved_rank:
++    saved_rank = ""
++    if treatment == "recall" and "history" in scores:
++        saved_rank = best("history")
+@@ -231 +223,0 @@
+-        history_ordinal=ordinal,
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -528,7 +527,0 @@
+-# Apply the same interpretation to exact token offsets and to the
+-# normalized request. Preserve an ordinary hat or a garment.
+-PRICE_NOUN = re.compile(
+-    r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit|restriction|constraint)"
+-    r"|cap on (?:cost|price|spending)|top price)\b",
+-    re.IGNORECASE,
+-)
+@@ -563 +556,5 @@
+-    text = PRICE_NOUN.sub("budget", text)
++    text = re.sub(
++        r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit|restriction|constraint)|cap on (?:cost|price|spending))\b",
++        "budget",
++        text,
++    )
+@@ -1076 +1073 @@
+-        if count == 3 and scores and treatment in {"recall", "redirect"}:
++        if count == 3 and treatment in {"recall", "redirect"}:
+@@ -1211,9 +1207,0 @@
+-        # A price operator can consume the noun in "same budget of $40".
+-        # Preserve that explicit constraint even when the amount is valid.
+-        if (changes.min_price is not None or changes.max_price is not None) and re.search(
+-            r"\b(?:same|keep (?:the |my )?)(?: )?(?:budget|price (?:cap|limit)|spending cap)\b"
+-            r"|(?:沿用|保留)(?:原来|之前|当前)?的?(?:预算|限价|价格上限)",
+-            primary,
+-            re.IGNORECASE,
+-        ):
+-            carry.add("budget")
+--- a/eval/binding_study.py
++++ b/eval/binding_study.py
+@@ -71 +71 @@
+-def check_local_intervention(full, ablated, *, ordinal=False):
++def check_local_intervention(full, ablated):
+@@ -83 +83 @@
+-            if not final or (not ordinal and a.case["family"] == "rank"):
++            if not final or a.case["family"] == "rank":
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -56,2 +55,0 @@
+-        "backend/data/ordinal_policy.npz",
+-        "backend/ordinal.py",
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -7 +6,0 @@
+-import re
+@@ -11,2 +9,0 @@
+-import numpy as np
+-
+@@ -15 +11,0 @@
+-from backend.ordinal import CHECKPOINT as ORDINAL
+@@ -32,5 +28,2 @@
+-REPLAYS = (*previous.REPLAYS, "bindings", "reopens")
+-BASE_TASKS = SOURCE / "reopen_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/reopens"
+-BASE_PROTOCOL = BASE_ARCHIVE / "protocol.json"
+-TASKS = SOURCE / "ordinal_tasks.jsonl"
++REPLAYS = (*previous.REPLAYS, "bindings")
++TASKS = SOURCE / "reopen_tasks.jsonl"
+@@ -38,2 +31 @@
+-DIAGNOSTICS = SOURCE / "ordinal_development.json"
+-ARCHIVE = SOURCE / "results/ordinals"
++ARCHIVE = SOURCE / "results/reopens"
+@@ -45 +36,0 @@
+-    parent = json.loads(BASE_PROTOCOL.read_bytes())
+@@ -48 +39 @@
+-        if result[key] != earlier[key] or result[key] != parent[key]:
++        if result[key] != earlier[key]:
+@@ -53,4 +43,0 @@
+-        "train_ordinals.py",
+-        "ordinal_examples.py",
+-        DIAGNOSTICS.name,
+-        "results/reopens/versions/reopens.patch",
+@@ -61 +48 @@
+-    for name in ("replay_bindings.py", "replay_reopens.py", "check_topic_replicas.py"):
++    for name in ("replay_bindings.py", "check_topic_replicas.py"):
+@@ -63,11 +49,0 @@
+-    result["code_sha256"]["backend/ordinal.py"] = sha(SOURCE.parent / "backend/ordinal.py")
+-    result["ordinal_sha256"] = sha(ORDINAL)
+-    with np.load(ORDINAL, allow_pickle=False) as data:
+-        if (
+-            data["parent"].item() != result["context_sha256"]
+-            or data["ordinal.seeds"].tolist() != result["readout_seeds"]
+-        ):
+-            raise ValueError("Ordinal readout belongs to another model")
+-        result["ordinal"] = {
+-            k: data[k].item() for k in ("examples", "training_sha256", "mentions", "epochs")
+-        }
+@@ -75,4 +50,0 @@
+-    result["replays"]["reopens"] = sha(BASE_TASKS)
+-    if sha(BASE_TASKS) != parent["task_sha256"]:
+-        raise ValueError("Earlier reopening tasks changed")
+-    result["reopens"] = sha(BASE_PROTOCOL)
+@@ -107,14 +79,4 @@
+-    from backend.context_policy import named_spans
+-
+-    from .train_ordinals import dataset, fingerprint
+-
+-    batches, examples = dataset()
+-    with np.load(ORDINAL, allow_pickle=False) as weights:
+-        if (
+-            len(examples) != int(weights["examples"])
+-            or fingerprint(examples) != weights["training_sha256"].item()
+-        ):
+-            raise ValueError("Ordinal training inputs changed")
+-        if sum(len(r.roles) for _, batch in batches for r, _ in batch) != int(weights["mentions"]):
+-            raise ValueError("Ordinal label count changed")
+-    requests = json.loads(DEVELOPMENT.read_text()) + json.loads(DIAGNOSTICS.read_text())
++    requests = json.loads(DEVELOPMENT.read_text())
++    categories, prices, possible, unseen, pool = previous.candidates(
++        extra_scripts=(previous.TASKS,), extra_requests=requests
++    )
+@@ -122,13 +83,0 @@
+-    vocabulary = CatalogVocabulary(products)
+-    # New examples carry a scene label only. Separately enforce that
+-    # their text cannot supply a category pair or triple.
+-    if any(
+-        len(named_spans(row.message, vocabulary)) != int(bool(row.source))
+-        for _, batch in batches
+-        for row, _ in batch
+-    ):
+-        raise ValueError("Unexpected product mention in ordinal training")
+-    requests.extend([row.message] for _, batch in batches for row, _ in batch)
+-    categories, prices, possible, unseen, pool = previous.candidates(
+-        extra_scripts=(previous.TASKS, BASE_TASKS), extra_requests=requests
+-    )
+@@ -158 +107 @@
+-            return hashlib.sha256(f"ordinal/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"reopen/{i}/{key}".encode()).digest()
+@@ -304,23 +252,0 @@
+-def coordinates(text, language):
+-    """Independent annotation check, without invoking the planner's position parser."""
+-    words = ("first", "second", "third") if language == "en" else ("第一", "第二", "第三")
+-    pattern = r"\b(?:first|second|third)\b|\d+" if language == "en" else r"第[一二三]|\d+"
+-    raw = re.findall(pattern, text.casefold())
+-    return [(int(x), True) if x.isdecimal() else (words.index(x) + 1, False) for x in raw]
+-
+-
+-def check_addresses(probe, index):
+-    slot = rank(index)
+-    cards = probe.get("select", probe.get("among", []))
+-    if cards and ((slot in cards) != (index % 2 == 0) or len(set(cards)) != len(cards)):
+-        raise ValueError("Wrong overlap between product and search coordinates")
+-    for lang in ("en", "zh"):
+-        for version, text in enumerate(probe[lang]):
+-            # Balance both orders and use the same notation for the saved
+-            # search and cards. A digit-versus-word shortcut cannot separate them.
+-            digits = bool((index // 6 + version) % 2)
+-            values = [*cards, slot] if version else [slot, *cards]
+-            if coordinates(text, lang) != [(n, digits) for n in values]:
+-                raise ValueError(f"Unmatched order or notation of coordinates in {text}")
+-
+-
+@@ -335,3 +261 @@
+-        subset = rows[i * width : (i + 1) * width]
+-        check_group(subset, group, i, labels)
+-        check_addresses(next(row["probe"] for row in subset if row["family"] == "rank"), i)
++        check_group(rows[i * width : (i + 1) * width], group, i, labels)
+@@ -350,11 +274,2 @@
+-    from .ordinal_examples import training_data
+-
+-    additions = [
+-        t["say"]
+-        for src in (previous.TASKS, BASE_TASKS)
+-        for c in expand(load_queries(src))
+-        for t in c["turns"]
+-    ]
+-    for data in (DEVELOPMENT, DIAGNOSTICS):
+-        additions.extend(chain.from_iterable(json.loads(data.read_text())))
+-    additions.extend(row.message for row in training_data())
++    additions = [t["say"] for c in expand(load_queries(previous.TASKS)) for t in c["turns"]]
++    additions.extend(chain.from_iterable(json.loads(DEVELOPMENT.read_text())))
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -13 +13 @@
+-from .generalization import WORDING, sha
++from .generalization import sha
+@@ -24,2 +23,0 @@
+-    elif tag == "reopens":
+-        base.collect(folder / "replay" / tag, "context", tasks=protocol.BASE_TASKS)
+@@ -27 +25 @@
+-        base.collect(folder, tag, tasks=TASKS, release="reopens")
++        base.collect(folder, tag, tasks=TASKS, release="bindings")
+@@ -31 +29 @@
+-    prior = json.loads(protocol.BASE_PROTOCOL.read_bytes())
++    prior = json.loads(protocol.previous.PROTOCOL.read_bytes())
+@@ -39 +37 @@
+-        base.check_local_intervention(results["context"], results["no-spans"], ordinal=True)
++        base.check_local_intervention(results["context"], results["no-spans"])
+@@ -157 +155 @@
+-                "# Is that number a saved search or a product?",
++                "# Which search survived the detour?",
+@@ -166 +164 @@
+-                    f"The [scripts](../../ordinal_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../reopen_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -194,3 +192,2 @@
+-                    "The parent runs the [previous service](../reopens/README.md) with the same transformer, prior readouts and ranker. "
+-                    f"The new ordinal readout learned from {meta['ordinal']['examples']:,} inputs with {meta['ordinal']['mentions']:,} labeled numbers. "
+-                    "On the final request alone, no-spans removes predictions centered on ordinals and category mentions. "
++                    "The parent runs the [previous service](../bindings/README.md) with the same checkpoint and ranker. "
++                    "On the last request alone, no-spans removes the classifiers centered on category mentions. "
+@@ -261,105 +258 @@
+-                "See [decisions on matched setups](decisions.md), [first failures](misses.md), [development replays](regression.md) and [evaluation design](../../../docs/planner-evaluation.md).",
+-            ]
+-        )
+-        + "\n"
+-    )
+-
+-
+-def decisions(results):
+-    """Compare the final actions on identical inputs with successful setups."""
+-    parent, current = results["parent"], results["context"]
+-    common = []
+-    for i, (a, b) in enumerate(zip(parent, current, strict=True)):
+-        if a.case != b.case:
+-            raise ValueError("Unmatched decisions")
+-        if a.setup_ok and b.setup_ok:
+-            common.append(i)
+-    rows, numbers = [], []
+-    for name, series in results.items():
+-        if len(series) != len(current):
+-            raise ValueError("Incomplete decision sample")
+-        selected = [series[i] for i in common]
+-        if any(not e.setup_ok or e.case != current[i].case for e, i in zip(selected, common, strict=True)):
+-            raise ValueError("The control changed an earlier request")
+-        for family in FAMILIES:
+-            cell = [e for e in selected if e.case["family"] == family]
+-            available = [e for e in cell if "filters" in e.case["turns"][-1]]
+-            elapsed = [e for e in cell if "pending" in e.case["turns"][-1]]
+-            if len(available) + len(elapsed) != len(cell):
+-                raise ValueError("Missing expected action")
+-            checks = [base.destination(e) for e in available]
+-            rows.append(
+-                [
+-                    name,
+-                    family,
+-                    len(available),
+-                    sum(c for c, _ in checks),
+-                    sum(f for _, f in checks),
+-                    sum(e.passed for e in available),
+-                    fraction(elapsed) if elapsed else "—",
+-                    fraction(cell),
+-                    base.safety([e.rows[-1] for e in cell]),
+-                ]
+-            )
+-        parts = [[], [], [], []]
+-        for i, e in enumerate(series):
+-            if e.case["family"] != "rank":
+-                continue
+-            message = e.case["turns"][-1]
+-            refs = message.get("select", message.get("among"))
+-            if not refs:
+-                continue
+-            group = i // (len(FAMILIES) * 16)
+-            overlap = protocol.rank(group) in refs
+-            offset = 2 * int(not overlap) + WORDING.index(e.case["wording"])
+-            parts[offset].append(e)
+-        if [len(p) for p in parts] != [72] * 4:
+-            raise ValueError("Expected balanced product and search addresses")
+-        numbers.append([name, *(fraction(p) for p in parts)])
+-    return (
+-        "\n\n".join(
+-            [
+-                "# Final decisions after the same successful setups",
+-                (
+-                    f"Both full services completed every earlier action on {len(common):,} paths. The table keeps exactly those inputs for every policy. "
+-                    "A category counts only after a search returns products in the right category. Exact filters also require the requested price and stock conditions. "
+-                    "A full search includes any comparison, choice or inspection in the requested order."
+-                ),
+-                table(
+-                    [
+-                        "Policy",
+-                        "Task",
+-                        "Search expected",
+-                        "Category",
+-                        "Exact filters",
+-                        "Full search",
+-                        "Expired search",
+-                        "Complete",
+-                        "Outside budget",
+-                    ],
+-                    rows,
+-                ),
+-                (
+-                    "Expired search counts correct questions about missing settings. Complete includes the paths that required clarification. "
+-                    "The budget column counts replies with at least one displayed item beyond the expected limit."
+-                ),
+-                (
+-                    "In the recency task, only the ordinal readout applies. In a named task the local models can also predict the destination and the owner of the filters. "
+-                    "See the [full paths](README.md) and [first failures](misses.md)."
+-                ),
+-                "## Search and item numbers across all setups",
+-                (
+-                    "These 288 paths address a saved search by position and then use product positions. "
+-                    "Each column counts complete paths, including earlier errors. The search number can match a requested product number or differ from both. "
+-                    "The two phrasings put the search or the items first, using words for every position or digits for every position."
+-                ),
+-                table(
+-                    [
+-                        "Policy",
+-                        "Match, search first",
+-                        "Match, items first",
+-                        "Different, search first",
+-                        "Different, items first",
+-                    ],
+-                    numbers,
+-                ),
++                "See the [first failures](misses.md), [development replays](regression.md) and [evaluation design](../../../docs/planner-evaluation.md).",
+@@ -390,2 +283,2 @@
+-    prior = json.loads(protocol.BASE_PROTOCOL.read_bytes())
+-    old_folder = protocol.BASE_ARCHIVE
++    prior = json.loads(protocol.previous.PROTOCOL.read_bytes())
++    old_folder = protocol.previous.ARCHIVE
+@@ -395,12 +288,2 @@
+-        if name in ("bindings", "reopens"):
+-            if name == "bindings":
+-                recording = old_folder / "replay" / name
+-                spec = json.loads(protocol.previous.PROTOCOL.read_bytes())
+-                source = protocol.previous.TASKS
+-            else:
+-                recording = old_folder
+-                spec = prior
+-                source = protocol.BASE_TASKS
+-            old = base.grade_branches(
+-                recording, "context", source, prior, {**spec, "sealed": prior["sealed"]}, common
+-            )
++        if name == "bindings":
++            old = base.grade_branches(old_folder, "context", protocol.previous.TASKS, prior, prior, common)
+@@ -410 +293 @@
+-                source,
++                protocol.previous.TASKS,
+@@ -412 +295 @@
+-                {**spec, "sealed": meta["sealed"]},
++                {**prior, "sealed": meta["sealed"]},
+@@ -446,3 +329,3 @@
+-                    "The last two rows replay [swapped histories](../bindings/README.md) and the "
+-                    "[first reopening study](../reopens/README.md). Both reuse observed prefixes under their original "
+-                    "protocols. Each earlier row starts every dialogue with an empty session."
++                    "The final row replays [swapped histories](../bindings/README.md) after changes to category selection, "
++                    "rank references, budget edits and session resets. Every earlier sample uses full sessions and "
++                    "the final row shares prefixes using the original protocol."
+@@ -481 +364 @@
+-    prior = json.loads(protocol.BASE_PROTOCOL.read_bytes())
++    prior = json.loads(protocol.previous.PROTOCOL.read_bytes())
+@@ -515 +397,0 @@
+-        "decisions.md": decisions(results),
+--- a/eval/transfer_report.py
++++ b/eval/transfer_report.py
+@@ -74 +74 @@
+-            if set(plan) - {"review", "target", "source", "saved_rank", "history_ordinal"} != {
++            if set(plan) - {"review", "target", "source", "saved_rank"} != {
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -25 +24,0 @@
+-CONTEXTS["reopens"] = ROOT / "eval/results/reopens"
+@@ -87,3 +86,3 @@
+-        # These two services share the serving context checkpoint. Neither
+-        # imports the later, separately fingerprinted ordinal readout.
+-        if version not in {"bindings", "reopens"}:
++        # The two latest services share the exact checkpoint. The manifest
++        # below still checks its digest before serving the earlier code.
++        if version != "bindings":

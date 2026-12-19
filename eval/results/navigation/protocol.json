@@ -1,0 +1,96 @@
+{
+  "versions": {
+    "boundaries": "731e30498ea8b7d04c9f48fb1f1f55ae70291aeac07aec8e83ed687ee6f94276",
+    "switches": "22d326c78d011bb4e76464861cec5bfce739ad0fd13080f3a08ee9a898c71c2a",
+    "parser": "1a8e93c392ad5f8fe6e1d9029c14c568de520e05e1eb4ccc560e840b21cf97cb",
+    "positions": "8142e66e359adf5622f0d75b92867cd33d535e9ebd6858e8bc08a14b82c48cfe",
+    "navigation": "0e89cb8714553053d5f3e41e5f96e1acc7a6e697d127c66d5ee6a8a5a3328a47"
+  },
+  "code_sha256": {
+    "backend/__init__.py": "8203ecdb83d2bfa0582df37032bb0d490596d37d85fba10f7206e18f1f073c10",
+    "backend/agent.py": "17f7c76dacfdddd29c02a9951bdaa1c503099344424b827115f04da8abaa5573",
+    "backend/build_indexes.py": "5d522c5bb704effd69ad224ef2018a2de6cd4447f8034235d5442da820196868",
+    "backend/bundle.py": "e63a74e2e91129d9d23be797c78da0dd47778d951afd6069419415ef612c2faf",
+    "backend/bundle_agent.py": "77c9b077a20da04d1d580c63797656321e09629c8659e39959e33241e031087d",
+    "backend/bundle_language.py": "042c36261e62e2be6ace15a867e92393d80ed713d6f4c62bc99dee5fa31fab19",
+    "backend/clarification.py": "435c0e7587facd9bda15b5fd3f3afc8b996370524295f0cb342913f5b0ed8635",
+    "backend/config.py": "23566e36d5b7c0ff64ecc3c17441cbe75752e20f27dd80490708de40263ba519",
+    "backend/constraints.py": "65df857c79bc489b0eecdaeba0d3f19e4f56518b1a383d67a1511de454396d26",
+    "backend/context_policy.py": "a21152db9a62504a1680b39874185b957567755747affc49bed939c685f6adc7",
+    "backend/decisions.py": "b07fc096c42d6621b852739306b9a6d9d5d1ce1ca49a6e4e5c842d22b7812c43",
+    "backend/dialogue.py": "b39f8b8c45cdf09fa1427f9248be67adb34ccbf358cc7597de63783dbad2d701",
+    "backend/embeddings.py": "29861dbcf27644a24209ee15e8384463f4b32a051ef1fe8d4516b9eaf68b2cce",
+    "backend/feedback.py": "7d1043fd6bb1e65ae9a9d8bf617d8c38963efd4fabd8a8fb33800854596d4170",
+    "backend/http_service.py": "ee792968e3e2923d57b7f8efef71a8a97ee89805eb8e3b3b9742b9e8f552a1d8",
+    "backend/ltr.py": "a9f0bb8c215418d9e0400b1628bce92ebde0d9146bf4dd0879f8f0a95ef0fadf",
+    "backend/ltr_features.py": "f92be7746274877e7c827bf0772833bdeae1d47de4fc349166036f5230102b32",
+    "backend/main.py": "d7870e34744bdb15eaaf36196402b1fecd4e7188e1c03023e3bfbded750e186d",
+    "backend/memory.py": "f3c03731a202f553b78fd437294676c4cd0cc45bd6330ea87ee8c4c4674447da",
+    "backend/metrics.py": "86b5b51f92e9784553fffe07bd1ad1d12f68eec23b2dcf4a6df30c3d1db295d0",
+    "backend/personalization.py": "4aeb5e7aae549672dc193a2e30f6ee09ecf2d19fd708d513d6b356b8fdb0b5f0",
+    "backend/plan_execution.py": "868d2be2a7ae0e30436836ed088867a49d016bccd0716c6ae1f6dd9e0d9bb362",
+    "backend/planning.py": "4a2bad2fd31eb1ac8f4f2b43fc969edb6121e0774480f352aa201fd7780b5d81",
+    "backend/policy.py": "abecb8a017801681a32b2c5079c59017e984c39937e07e9ecb9478afd83af7bd",
+    "backend/prepare_kaggle_catalog.py": "c22e0cccbcf3bf7825cc1f186d45036cff2754b2c9a4dd84b9381414101cc6bd",
+    "backend/prices.py": "bb83e5fcce7d1abe534e36906dfd4923782a3b55b466ed5137fbaaa8cc78e89f",
+    "backend/qwen.py": "b74ba2011e1add4e0ebf736173111a62d155164e3153e5797118ec46a5f41805",
+    "backend/qwen_policy.py": "c0561702ad39105afa95a4a0d6e81c6a9a3b9bba658cbc9fe7a036a5872a5838",
+    "backend/reranking.py": "1651afb3fa7ed77ca923e5df21521957df7a3747633ae4c1883cea8ebb49e982",
+    "backend/retrieval.py": "3c96e92a5e47c549a05902f4f2aa870b028cd4f4ae87821a9d8724158ec71d17",
+    "backend/shared_session.py": "072c7e416f3a38bf5b74a4675ad980c47184ad5ce938cef6d9706e9560c909b2",
+    "backend/shopping_language.py": "667fff5cf981885ffd77f036d49006b0bc69fc6b185cdf1d9b9f53327a522488",
+    "backend/shopping_responses.py": "90a05d9a1cf536507c4296ce09845245879a1608c1dbeab82f67c486196c16e2",
+    "backend/taste.py": "17dcd3426892116b8d6bfe11a1b8d95b88c434615062faddac565f7e849aff96",
+    "backend/vector_cache.py": "7d3fc6a7ea352d5c1e2200da969914b88faa85abc0912e6f31f718b18a7595f8",
+    "backend/visual_category.py": "86ff385b62657c64d0ef45d6b617ab4260ed3e9a92caac9401e89311a7068cc5",
+    "eval/generalization.py": "0183f429c3ca9645dfc75cc0cac03d4b9aa377f88a6c2ca1dd6165e77323084d",
+    "eval/planner_benchmark.py": "ea4dfd310f6586e3c86ebd22ca481f60b02b7b0d6f2b6a150ad0fba0388f7919",
+    "eval/planner_models.py": "fcff9aca67925e9d960483c6ea5ec59a48729d5a33b90d38923ece14e9699450",
+    "eval/policy_catalog.tsv": "7ef0e7a41d358c16ef379759b6dfa6f071a244ee81e72a9d8b80d374e402901e",
+    "eval/policy_examples.py": "10a7000b0f16c323812ece94e24d3d61026a7fd89d20a534fd52662fe9a0484c",
+    "eval/price_limits.py": "9167b6a75831d6898919fd7993af21c71e5e72146fcedfe7de2bba7d44891892",
+    "eval/train_policy.py": "23d45722448cbd138a83b62f79c7b7cd61b23c8728c7d819ef43107117f29a28",
+    "eval/transfer_protocol.py": "145bdb62a1f34df81cc70e36eef07c40291bac14a6738695da9616bca40314b4",
+    "backend/ordinal.py": "d48373c71082aced315ad66a1fc09c03b789c6152cc721d7a9906af3cc4350ef",
+    "backend/review.py": "1e1ec05adae2997ac4e3e26caa69571a7a97bc8e06b2e9c9be227b2724316583"
+  },
+  "measurements": {
+    "chat_sessions.py": "6b8eef9acb5df4a4c889a9e06a6c119f45d984aa4f5dbcf107a15cce63379556",
+    "transfer_snapshot.py": "a59300bdfd1aa31e2320157689546b7412456c2b1130e0763e09a5943e1bcb27",
+    "context_policy_report.py": "872960b2ad5c63f787c137ae03c31507c020199af42f46881ae5222466a4ea1c",
+    "eval_agent.py": "2635d2e510a2a31d1752130c3c940858576e64430506bade0641892902380066",
+    "transfer_report.py": "f80838b972cd845e74f59c7a04efbf70fd75ce8bca91966558e63002bbfc1e4b",
+    "transfer.py": "ff22c80fe513354682aab880bac8b8e39288badec3024b6bc42e5798da983b0a",
+    "results/switches/versions/switches.patch": "9ec1ee9394975f0cba6e73ed4c948396e8dc4dbb6d263bf635f2e070ec8ec8ba",
+    "results/detours/protocol.json": "2bdf76c0a26e8b82adc16a444d769520dfee4db957439c2144dfdac862d92632",
+    "results/switches/protocol.json": "799f55293e18f4b3a7e353930cc435e0f4ae0cdd78d19972f049c78288a5b401",
+    "results/boundaries/protocol.json": "2a6782f3dec9c7843afb9ed23f3b97548e200f73f620034f8d5d842281e63e70",
+    "../tests/test_switches.py": "3af86be43cb05dd1df82922a5a312a5f5898dec82ee066f7e8d06746aeb846c7",
+    "../scripts/check_topic_replicas.py": "a9b2e681e99e0d007dd632bfb043a090d07fe821d32eff6d10afd4d3d60afa0f"
+  },
+  "lengths": [
+    [
+      5,
+      8
+    ],
+    [
+      10,
+      15
+    ],
+    [
+      23,
+      31
+    ]
+  ],
+  "languages": {
+    "en": 5,
+    "zh": 5,
+    "mixed": 2
+  },
+  "frozen": "2026-12-18T08:04:09.426832+00:00",
+  "task_sha256": "5b070b2beba9953a87ab6571186de03cdf811dec7809f5540ff4dba596555c1c",
+  "episodes": 36,
+  "turns": 534,
+  "prior_messages": 291358,
+  "sealed": "2026-12-18T08:32:09.333580+00:00"
+}

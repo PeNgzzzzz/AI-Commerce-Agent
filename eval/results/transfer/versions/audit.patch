@@ -1,0 +1,120 @@
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -13 +13 @@
+-from .prices import supports_operator, unresolved_exclusion, unsupported_amount
++from .prices import supports_operator, unsupported_amount
+@@ -50,6 +49,0 @@
+-    # Never apply a negation twice. A rejected brand or product type does
+-    # not authorize the policy to invert a positive color as well.
+-    assigned = changes.excluded_colors or changes.excluded_brands or changes.excluded_subcategories
+-    priced = changes.min_price is not None or changes.max_price is not None
+-    if priced and not assigned and unresolved_exclusion(req.raw):
+-        return replace(req, invalid_budget=True)
+@@ -83 +77 @@
+-    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not assigned:
++    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not changes.excluded_colors:
+@@ -106,14 +99,0 @@
+-    if (
+-        fresh
+-        and state.search
+-        and (state.filters.max_price is not None or state.filters.min_price is not None)
+-        and "budget" not in req.carry | req.clear
+-        and req.changes.min_price is None
+-        and req.changes.max_price is None
+-        and re.search(
+-            r"\b(?:price|pricing|budget|cost|spending)\b|价格|价位|价钱|预算|花费", req.raw, re.IGNORECASE
+-        )
+-    ):
+-        # A price reference without a new value, explicit release or transfer
+-        # is insufficient evidence for dropping an active bound on a new topic.
+-        return ask("budget")
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -41,6 +41 @@
+-# Only neutral determiners, relative clauses and price words may connect an
+-# exclusion to a comparison. A color, article or brand ends its scope.
+-_QUALIFIERS = (
+-    r"(?:(?:me|the|any|all|each|every|anything|everything|those|these|prices?(?: of)?|items?|"
+-    r"products?|ones?|options?|that|which|are|is|priced|cost(?:s|ing)?|selling for)\s+)*"
+-)
++_QUALIFIERS = r"(?:(?:me|the|any|all|anything|everything|those|prices?(?: of)?|items?|products?|ones?|options?|priced|costing)\s+)*"
+@@ -48,5 +43,2 @@
+-    r"(?:\b(?:skip(?:ping)?|exclud(?:e|ing)|avoid(?:ing)?|omit(?:ting)?|reject(?:ing)?|"
+-    r"(?:leav(?:e|ing)|filter(?:ing)?|rul(?:e|ing)) out|pass on|"
+-    r"(?:don't|do not) (?:want|show|include)|(?:can't|cannot|won't) accept)\s+"
+-    + _QUALIFIERS
+-    + r"|(?:排除|剔除|去掉|过滤掉|不要|跳过)(?:价格|售价|单价|标价)?在?\s*)"
++    r"\b(?:skip|exclude|avoid|omit|reject|leave out|filter out|rule out|pass on|"
++    r"(?:don't|do not) (?:want|show|include)|(?:can't|cannot|won't) accept)\s+" + _QUALIFIERS
+@@ -56,2 +48,2 @@
+-    r"(?:\s+(?:or|and)\s+(?:above|more expensive|more|higher|up)\b"
+-    r"|\s*(?:美元|美金|元)?(?:及?以上|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)贵))"
++    r"(?:\s+(?:or|and)\s+(?:above|more expensive|more|higher)\b"
++    r"|\s*(?:美元|美金|元)?(?:及以上|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)贵))"
+@@ -60,2 +52,2 @@
+-    r"(?:\s+(?:or|and)\s+(?:below|less|lower|cheaper|down)\b"
+-    r"|\s*(?:美元|美金|元)?(?:及?以下|以内|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
++    r"(?:\s+(?:or|and)\s+(?:below|less|lower|cheaper)\b"
++    r"|\s*(?:美元|美金|元)?(?:及以下|的?(?:或|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
+@@ -74,12 +65,0 @@
+-    for comparison, inverse in (("低于|小于|少于", "at least"), ("高于|大于|超过", "at most")):
+-        text = re.sub(_EXCLUDE + rf"(?:{comparison})\s*" + AMOUNT, rf" {inverse} \1 ", text)
+-    # Resolve inclusive operators before exclusion. Otherwise a substring
+-    # such as "below" in "at or below" would change the boundary twice.
+-    for comparison, inclusive in (
+-        (r"(?:at or (?:under|below)|(?:less|lower) than or equal to|equal to or less than)", "at most"),
+-        (
+-            r"(?:at or (?:over|above)|(?:more|greater|higher) than or equal to|equal to or greater than)",
+-            "at least",
+-        ),
+-    ):
+-        text = re.sub(rf"\b{comparison}(?=\s*\$?\d)", inclusive, text)
+@@ -114,9 +93,0 @@
+-    symbols = {
+-        "<": "under",
+-        ">": "over",
+-        "<=": "at most",
+-        ">=": "at least",
+-        "≤": "at most",
+-        "≥": "at least",
+-    }
+-    text = re.sub(r"(?:[<>]=?|[≤≥])(?=\s*\$?\d)", lambda m: f" {symbols[m[0]]} ", text)
+@@ -138 +109 @@
+-        + rf"(?:{_OR_LOWER}|\s*(?:美元|美金|元)?(?:封顶|上限)|\s+(?:price cap|price ceiling|spending limit|budget|max(?:imum)?)\b)",
++        + r"(?:\s*(?:美元|美金|元)?(?:以内|以下|封顶|上限)|\s+(?:price cap|price ceiling|spending limit|budget|max(?:imum)?|(?:or|and) (?:less|lower|below|cheaper))\b)",
+@@ -143 +114,2 @@
+-        AMOUNT + rf"(?:{_OR_HIGHER}|\s*(?:美元|美金|元)?起步|\s+min(?:imum)?\b)",
++        AMOUNT
++        + r"(?:\s*(?:美元|美金|元)?(?:以上|起步)|\s+(?:(?:or|and) (?:more|higher|above)|min(?:imum)?)\b)",
+@@ -154,24 +125,0 @@
+-def unresolved_exclusion(raw: str) -> bool:
+-    """A comma may separate an exclusion from its numeric description."""
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        if _BOUND.search(sentence) and re.search(_EXCLUDE, sentence):
+-            return True
+-    return False
+-
+-
+-def _ambiguous_polarity(raw: str) -> bool:
+-    """A numeric match is insufficient if its clause still contains an unresolved negation."""
+-    # Recognized comparisons consume their own negation. Check what remains
+-    # before Chinese tokenization drops connecting words. Preserve decimals.
+-    for clause in re.split(r"[!?,;，。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        bounds = list(_BOUND.finditer(clause))
+-        if not bounds:
+-            continue
+-        before, after = clause[: bounds[-1].start()], clause[bounds[0].end() :]
+-        if re.search(_EXCLUDE, before) or re.search(r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿", before):
+-            return True
+-        if re.search(r"不|勿|排除|剔除|\b(?:is|are) (?:not|never)\b", after):
+-            return True
+-    return False
+-
+-
+@@ -179,6 +126,0 @@
+-    if _BOUND.search(text) and _ambiguous_polarity(raw):
+-        return True
+-    # Excluding a whole interval creates two disjoint ranges. The catalog
+-    # can express one interval, so ask for a supported bound instead.
+-    if re.search(_EXCLUDE + rf"(?:between\s+{AMOUNT}|{_RANGE.pattern})", raw.casefold().replace("’", "'")):
+-        return True

@@ -1,0 +1,747 @@
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -93,15 +92,0 @@
+-    "gift set": "accessory_gift_set",
+-    "gift sets": "accessory_gift_set",
+-    # Endings such as -es and -as are deliberately excluded from
+-    # automatic singularization. Keep the unambiguous catalog forms.
+-    "camisole": "camisoles",
+-    "glove": "gloves",
+-    "kurta": "kurtas",
+-    "saree": "sarees",
+-    "sari": "sarees",
+-    "saris": "sarees",
+-    "shoe accessory": "shoe_accessories",
+-    "stole": "stoles",
+-    "sunglass": "sunglasses",
+-    "vest": "innerwear_vests",
+-    "vests": "innerwear_vests",
+@@ -208 +193 @@
+-        def pattern(values, *, nouns=False):
++        def pattern(values):
+@@ -210,14 +195,3 @@
+-            # A verb with a particle or direct object can look like a
+-            # garment. Use the same noun boundaries for filters and Qwen.
+-            forms = (
+-                {
+-                    "stocking": r"stocking(?! (?:up\b|(?:a|an|the|my|our|your) ))",
+-                    "stole": r"stole(?! (?:a|an|the|my|our|your|his|her|their) )",
+-                }
+-                if nouns
+-                else {}
+-            )
+-            alternatives = (forms.get(n, re.escape(n)) for n in names)
+-            return re.compile(r"\b(?:" + "|".join(alternatives) + r")\b" if names else r"(?!)")
+-
+-        self.article_pattern = pattern(self.articles, nouns=True)
++            return re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b" if names else r"(?!)")
++
++        self.article_pattern = pattern(self.articles)
+@@ -235 +209 @@
+-        self.topic_pattern = pattern(self.topics, nouns=True)
++        self.topic_pattern = pattern(self.topics)
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -646 +645,0 @@
+-                        change = None
+@@ -672 +670,0 @@
+-                                saved=bool(facts[3]),
+@@ -678,3 +676 @@
+-                            review.refine_origin(
+-                                result, ownership, REFERENCE_MARGIN, change=change, prices=evidence
+-                            )
++                            review.refine_origin(result, ownership, REFERENCE_MARGIN)
+@@ -739,8 +735 @@
+-                    result,
+-                    treatment,
+-                    change,
+-                    evidence,
+-                    votes,
+-                    req,
+-                    REFERENCE_MARGIN,
+-                    saved=any(name in req.changes.subcategories for name, _, _ in context.topics),
++                    result, treatment, change, evidence, votes, req, REFERENCE_MARGIN
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -47 +47 @@
+-_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|(?:top|upper|highest) price|max(?:imum)?(?: price| amount)?)"
++_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|(?:top|upper|highest) price|max(?:imum)?(?: price)?)"
+@@ -49 +48,0 @@
+-_PER_ITEM = r"(?:each|per (?:item|piece|unit|pair|set))"
+@@ -69,2 +68,2 @@
+-    rf"(?:cap (?:it|them|this|that|these|those|{_CAP_PAGE}|(?:the |my |our )?(?:price|cost|budget|spending)(?: {_LIST})?) (?:at|to)"
+-    rf"|(?:the|my|our|this|that) (?:new |revised |updated )?cap {_LIST} {_ASSIGN})"
++    rf"(?:cap (?:it|them|this|that|these|those|{_CAP_PAGE}|(?:the |my |our )?(?:price|cost|budget|spending)) (?:at|to)"
++    rf"|(?:the|my|our|this|that) cap {_LIST} {_ASSIGN})"
+@@ -82,2 +81 @@
+-    r"\b((?:(?:adjust|update|revise|tighten|raise|lower|chang(?:e|ing)) (?:only |just )?"
+-    r"|(?:conditions|filters|settings|requirements|constraints) except (?:for )?)(?:the|my|our) )cap\b"
++    r"\b((?:adjust|update|revise|tighten|raise|lower) (?:only |just )?(?:the|my|our) )cap\b"
+@@ -93 +91 @@
+-    rf"\b{_LOWER}(?: {_LIST}| {_PER_ITEM})? {_ASSIGN} (?=\$\s*\d)"
++    rf"\b{_LOWER}(?: {_LIST})? {_ASSIGN} (?=\$\s*\d)"
+@@ -98 +96 @@
+-    rf"\b(?:{_LIMIT}(?: (?:i|we) (?:want to|will|can|would|could) (?:use|pay|accept|spend|afford))?(?: {_LIST}| {_PER_ITEM})? {_ASSIGN} "
++    rf"\b(?:{_LIMIT}(?: (?:i|we) (?:want to|will|can|would|could) (?:use|pay|accept|spend|afford))?(?: {_LIST})? {_ASSIGN} "
+@@ -624 +622 @@
+-        r"\b((?:filters|constraints|criteria|conditions|settings|restrictions|preferences|requirements)"
++        r"\b((?:filters|constraints|criteria|conditions|settings|restrictions|preferences)"
+@@ -656,9 +653,0 @@
+-        r"\1 ",
+-        text,
+-    )
+-    # A negative governing the *remaining fields* leaves an explicit
+-    # price replacement intact. Never strip a refusal of the price itself.
+-    text = re.sub(
+-        r"除了((?:价格|预算|最高价|最低价|上限|下限|限价)(?:调整|更改|改|换|调|设)(?:成|为|到|至)"
+-        r"(?:最高|最多|最低|至少|不超过|低于|高于)?\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
+-        r"(?:以外|之外)(?:其他|其余|别的)?(?:条件|要求|设置)?(?:都)?(?:不要|别)(?:动|改|变)(?=[，,。.!！？?；;]|$)",
+@@ -678,6 +666,0 @@
+-        text = CAP_EDIT.sub(r"\1budget", text)
+-        text = re.sub(
+-            rf"(\$\s*\d+(?:\.\d+)?) {_PER_ITEM} (?=at (?:most|least)\b|or (?:less|more)\b)",
+-            r"\1 ",
+-            text,
+-        )
+@@ -830 +813 @@
+-            re.search(r"\bno(?: (?:change to|changing|raising|updating|lowering)\b|\s*$)", before)
++            re.search(r"\bno(?: (?:changing|raising|updating|lowering)\b|\s*$)", before)
+@@ -865 +848 @@
+-        r"\b(?:around|roughly|about|approximately|estimate of)\s+(?:a |an )?(?:\$\s*|usd )\d"
++        r"\b(?:around|roughly|about|approximately)\s+(?:a |an )?(?:\$\s*|usd )\d"
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -16,11 +16 @@
+-SWITCHES = (
+-    "fresh",
+-    "restore",
+-    "other",
+-    "current",
+-    "next",
+-    "displayed",
+-    "revision",
+-    "saved_price",
+-    "current_price",
+-)
++SWITCHES = ("fresh", "restore", "other", "current", "next", "displayed")
+@@ -73,16 +63,4 @@
+-    return switch_intent(dict(zip(SWITCHES, votes.tolist(), strict=True)))
+-
+-
+-def switch_intent(scores):
+-    """Measure confidence against a different action, preserving the predicted subtype."""
+-    label, gap = winner(scores)
+-    # A past edit can identify which version of a search to reopen.
+-    # Both readings keep all its filters. A price-only request competes
+-    # with both, even when it also names the revision.
+-    recover = {"revision", "restore"}
+-    if label in recover:
+-        gap = scores[label] - max(value for key, value in scores.items() if key not in recover)
+-    return label, gap
+-
+-
+-def switch_search(scores, treatment, change, prices, action, req, margin, *, owner=None, saved=False):
++    return winner(dict(zip(SWITCHES, votes.tolist(), strict=True)))
++
++
++def switch_search(scores, treatment, change, prices, action, req, margin, *, owner=None):
+@@ -91,0 +70 @@
++        or change[1] < margin
+@@ -104,16 +82,0 @@
+-    # A matched saved search and a grounded replacement amount give the
+-    # model a concrete edit target. An unseen name gets no such support.
+-    matched_edit = saved and source == "literal" and lead >= margin
+-    # When two heads independently prefer a return, retaining the other
+-    # filters only narrows the result. Require a confirmed new amount and
+-    # an actual saved search. This cannot relax a filter or copy a price.
+-    confirmed_edit = (
+-        matched_edit
+-        and lead >= 2 * margin
+-        and req.changes.max_price is not None
+-        and change[0] == "restore"
+-        and page == "recall"
+-        and min(change[1], gap) > 0
+-    )
+-    if change[1] < margin and not confirmed_edit:
+-        return treatment
+@@ -123 +86 @@
+-        and (matched_edit or change[1] + (gap if page == "recall" else 0) >= 2 * margin)
++        and change[1] + (gap if page == "recall" else 0) >= 2 * margin
+@@ -130,16 +92,0 @@
+-        scores["treatment"]["recall"] = scores["treatment"][treatment] + change[1]
+-        scores.pop("source", None)
+-        return "recall"
+-    if (
+-        change[0] == "revision"
+-        and change[1] >= 2 * margin
+-        and saved
+-        and treatment in {"carry_budget", "literal"}
+-        and req.changes.max_price is None
+-        and req.changes.min_price is None
+-        and source in {"saved", "recall"}
+-        and owner != "current"
+-        and page != "redirect"
+-    ):
+-        # Here the edit identifies a past version. The model was trained
+-        # against transfers of just the price from that same version.
+@@ -236 +183 @@
+-def refine_origin(scores, votes, margin, *, change=None, prices=None):
++def refine_origin(scores, votes, margin):
+@@ -238,2 +185,4 @@
+-    if "source" not in scores:
+-        return
++    if "source" not in scores or price_owner(votes, margin) is None:
++        return
++    local = dict(zip(ORIGINS, votes.tolist(), strict=True))
++    # The final decoder still abstains if the two donors are too close.
+@@ -241,13 +190,2 @@
+-    owner = price_owner(votes, margin)
+-    if owner:
+-        local = dict(zip(ORIGINS, votes.tolist(), strict=True))
+-        for name in ("current", "saved"):
+-            prior[name] = (prior[name] + ORIGIN_WEIGHT * local[name]) / (1 + ORIGIN_WEIGHT)
+-    # Only an existing price-only plan is eligible. A second model must
+-    # confirm the donor and the final decoder can still abstain.
+-    if change and change[0] in {"current_price", "saved_price"} and change[1] >= 2 * margin:
+-        donor = change[0].removesuffix("_price")
+-        if prices is not None:
+-            source, lead = winner(prices.sources)
+-            if source == donor and lead >= margin:
+-                prior[donor] += change[1]
++    for name in ("current", "saved"):
++        prior[name] = (prior[name] + ORIGIN_WEIGHT * local[name]) / (1 + ORIGIN_WEIGHT)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -44 +43,0 @@
+-    "背心": "vest",
+@@ -51 +49,0 @@
+-    "围脖": "mufflers",
+@@ -330,7 +327,0 @@
+-# A plain noun can label a card in a more specific search. Keep this
+-# relation separate from the catalog keys used to start or restore lists.
+-_CARD_NAMES = {
+-    "lounge_shorts": "shorts",
+-    "sports_sandals": "sandals",
+-    "camisoles": "innerwear_vests",
+-}
+@@ -632,8 +622,0 @@
+-        # Declining specific cards does not exclude their whole category.
+-        # A bare category followed by the same rejection still excludes it.
+-        text = re.sub(
+-            rf"(?:这些|这几个|这几款|这几件|这几双|这几条)({_ZH_LABEL})(?:我|我们)?"
+-            r"(?:暂时|目前|这次)?(?:先)?不选(?:了|啦|吧)?(?=\s*(?:[，,。！？；;.!?]|$))",
+-            r" \1 ",
+-            text,
+-        )
+@@ -956 +939 @@
+-        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|looked|browsed|searched|browse|search|ask|left|changed|adjusted|revised|updated|edited|modified|saved|paused|set)\b",
++        r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked|asked|shopped|looked|browsed|searched|browse|search|ask|left|changed|adjusted|revised|updated|edited|modified|saved|paused)\b",
+@@ -974,2 +957 @@
+-        r"set (?:up|aside|of (?:results|choices|settings|options|filters|requirements|criteria))|"
+-        r"(?:started|began|used|chose|decided|picked|compared|recommended|put side by side))\b)",
++        r"(?:started|began|used|set|chose|decided|picked|compared|recommended|put side by side))\b)",
+@@ -1196,4 +1177,0 @@
+-        if self.refs and len(filters.subcategories) == 1 and len(types) == 1:
+-            active = next(iter(filters.subcategories))
+-            if _CARD_NAMES.get(active) in types and "innerwear" not in self.text.split():
+-                types = filters.subcategories
+--- a/eval/chat_sessions.py
++++ b/eval/chat_sessions.py
+@@ -53,15 +52,0 @@
+-def inventory_step(turn):
+-    """Expose the comparison positions to the stock check only, including after a search."""
+-    actions = turn["tools"].split()
+-    if "choose_product" in actions:
+-        if "select" in turn:
+-            raise ValueError(
+-                "Use among for the comparison candidates and let the catalog decide the winner"
+-            )
+-        if "compare_products" in actions:
+-            if actions.index("compare_products") > actions.index("choose_product") or not turn.get("among"):
+-                raise ValueError("A comparison must precede the choice and specify candidates in among")
+-            return {**turn, "select": turn["among"]}
+-    return turn
+-
+-
+@@ -72 +56,0 @@
+-    inventory = {}
+@@ -76 +60,5 @@
+-        inventory[case["id"]] = [inventory_step(t) for t in case["turns"]]
++        for turn in case["turns"]:
++            if "select" in turn and "choose_product" in turn["tools"]:
++                raise ValueError(
++                    "Use among for the comparison candidates and let the catalog decide the winner"
++                )
+@@ -87 +75,4 @@
+-        steps = inventory[case["id"]]
++        steps = [
++            {**t, "select": t["among"]} if t["tools"] == "compare_products choose_product" else t
++            for t in turns
++        ]
+@@ -125 +115,0 @@
+-    texts.update(t["say"] for c in load_queries(TASKS.with_name("journey_tasks.jsonl")) for t in c["turns"])
+@@ -127,7 +117,12 @@
+-    for name in ("test_switches.py", "test_journeys.py", "test_renewals.py"):
+-        tests = ast.parse((study.SOURCE.parent / "tests" / name).read_text())
+-        texts.update(
+-            n.value
+-            for n in ast.walk(tests)
+-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 8
+-        )
++    tests = ast.parse((study.SOURCE.parent / "tests/test_switches.py").read_text())
++    texts.update(
++        n.value
++        for n in ast.walk(tests)
++        if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 8
++    )
++    new_tests = ast.parse((study.SOURCE.parent / "tests/test_journeys.py").read_text())
++    texts.update(
++        n.value
++        for n in ast.walk(new_tests)
++        if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 8
++    )
+@@ -237 +232 @@
+-        raise RuntimeError("Use the replica check target with a private Redis socket")
++        raise RuntimeError("Use make check-journey-replicas with a private Redis socket")
+--- a/eval/followup_contrasts.py
++++ b/eval/followup_contrasts.py
+@@ -210 +210 @@
+-            (AFTER_EDIT, ("revision", "saved_price")),
++            (AFTER_EDIT, ("restore", "other")),
+@@ -234,157 +233,0 @@
+-
+-    yield from revisions()
+-
+-
+-# Hold the product and action fixed. Moving "only" can change which
+-# fields are updated, which ones are copied, or where the limit comes from.
+-SUBJECT = (
+-    ("I need another look at {x}", "想再逛逛{x}"),
+-    ("Go back to browsing {x}", "再来挑一次{x}"),
+-    ("About those {x} again", "想继续看{x}这类"),
+-    ("Find some more {x} for me", "再帮我搜下{x}"),
+-    ("Pull up the list for {x}", "把{x}的清单列出来"),
+-    ("Let's consider {x} again", "又想找{x}了"),
+-)
+-
+-LIMIT_EDIT = (
+-    (
+-        ("Amend only the ceiling on my saved list to {p}", "原先那份只改最高价，定为{p}"),
+-        ("Replace the saved filters with only a ceiling of {p}", "不要原先那套了，单设最高价{p}"),
+-        ("Copy the brand here and make the ceiling {p}", "照眼前这个牌子找，最高价{p}"),
+-    ),
+-    (
+-        ("Everything we had except the new maximum is {p}", "以前那一套，只有限额换成{p}"),
+-        ("None of what we had, my new maximum is {p}", "之前那一套不用了，这次限额{p}"),
+-        ("Use just the color I'm viewing with a maximum of {p}", "仅用当前的颜色，限额{p}"),
+-    ),
+-    (
+-        ("Keep those filters with just one edit, up to {p}", "原要求只调整一个地方，最多{p}"),
+-        ("Clear those filters and just use up to {p}", "重新定要求，只要最多{p}"),
+-        ("Carry over just the stock filter from here, up to {p}", "用这次的库存条件，最多{p}"),
+-    ),
+-    (
+-        ("I only want the price changed on my old search, to {p}", "以前的搜索只把价钱换到{p}"),
+-        ("I want a different search, only a price limit of {p}", "与以前的搜索无关，光限价{p}"),
+-        ("On the same terms as today's list up to {p}", "这页的设置搬过去，预算到{p}"),
+-    ),
+-    (
+-        ("Leave my previous choices intact apart from the {p} cap", "上限放到{p}，别的保留以前选的"),
+-        ("Forget my previous choices and start with a {p} cap", "上限给{p}，以前选的全部不要"),
+-        ("A {p} cap and the brand from what we're leaving", "上限是{p}，品牌跟要离开这页相同"),
+-    ),
+-)
+-
+-PRICE_ROLE = (
+-    (
+-        ("Reinstate the version with the budget I last adjusted", "用最近调完预算那次的全套设置"),
+-        ("Just the budget I last adjusted for that search", "仅用那次搜索调完的预算，别的随意"),
+-        ("Just the budget on the screen I'm moving away from", "仅用正要离开的那页的预算"),
+-    ),
+-    (
+-        ("Bring back all the settings from when the cost limit changed", "找出花费上限改好后的所有要求"),
+-        ("Bring back only the cost limit from those settings", "原来那组要求里只保留花费上限"),
+-        ("Carry only the cost limit of this active selection", "只沿用手头这批的花费上限"),
+-    ),
+-    (
+-        ("As they were when I made the last budget correction", "就按更正过预算后那版查"),
+-        ("Only reuse that last corrected budget, nothing else", "只沿用原来更正过的预算，其余都去掉"),
+-        ("Only reuse this open page's budget, nothing else", "只沿用现在页面的预算，其余不留"),
+-    ),
+-    (
+-        ("The whole search including the lower price I specified later", "恢复我后来降过限价的那次查询"),
+-        ("The lower price I specified last time and no other filter", "就留我上次降过的限价，其他不筛"),
+-        ("The price limit in front of me and no other filter", "就留我现在看到的限价，其他不筛"),
+-    ),
+-    (
+-        ("Exactly the way we left it with the increase in budget", "用最后一次加了钱以后的那组筛选"),
+-        ("Using just the increased budget from that old list", "老清单只借用之前加过的预算"),
+-        ("Using just the budget from the page we're on instead", "只借用这页在用的预算"),
+-    ),
+-)
+-
+-DELIVERY = (
+-    (("We've already turned the page, ", "已经翻完页了，"), ("Turn a page and ", "往后翻一页再")),
+-    (
+-        ("For the results you loaded next, ", "刚刚翻到的那一页，"),
+-        ("Load the next results and ", "再翻出一页后"),
+-    ),
+-    (
+-        ("In that extra batch you gave me, ", "多给的这批里，"),
+-        ("Give me an extra batch and ", "再多给一批，接着"),
+-    ),
+-    (
+-        ("On this page after the last change, ", "这回翻出来的结果里，"),
+-        ("After the next change of page, ", "再往下翻过一页以后，"),
+-    ),
+-)
+-
+-# Change aspect and word order while keeping the product numbers,
+-# requested actions and the presence of a page reference constant.
+-PAGE_TIME = (
+-    (
+-        ("Since we have moved forward one screen, ", "我们翻过来的这一页里，"),
+-        ("Once you move forward another screen, ", "等你再往后翻一页了，"),
+-    ),
+-    (
+-        ("I've moved along to this new list. Could you ", "我刚翻完一页，麻烦"),
+-        ("I'd like to move along to a new list. Then ", "我想翻到新的一页，之后再"),
+-    ),
+-    (
+-        ("We've gone on to a different page. Let's ", "已经换过一页了，你来"),
+-        ("Go on to a different page so we can ", "先换一页后我们再"),
+-    ),
+-    (
+-        ("Within the results we got when we went to the next page, ", "在我们新翻到手的那组里，"),
+-        ("Within the results you'll get by going to the next page, ", "再翻一页后，在新出来的那组里，"),
+-    ),
+-    (
+-        ("As you've already moved us down the list, ", "这里往后翻过了，你帮我"),
+-        ("As soon as you move us farther down the list, ", "待会儿再翻到下一页了，帮我"),
+-    ),
+-    (
+-        ("The next screen is open. On it, ", "后面这页已经打开，就在这里"),
+-        ("Get the next screen open. On it, ", "帮我打开后面那页，然后在那边"),
+-    ),
+-)
+-
+-
+-def revisions():
+-    from .source_examples import contrasts as budget_pairs
+-
+-    rng = Random(35673)
+-    items = articles()
+-    for i in range(300):
+-        state = rng.choice(MODES)
+-        subject = fill(rng.choice(SUBJECT), x=rng.choice(items)[1:])
+-        amount = rng.randint(32, 210)
+-        follow = rng.choice(list(actions(rng)))[1] if i % 4 == 0 else None
+-        for frames, labels in (
+-            (LIMIT_EDIT, ("restore", "fresh", "other")),
+-            (PRICE_ROLE, ("revision", "saved_price", "current_price")),
+-        ):
+-            for frame, label in zip(rng.choice(frames), labels, strict=True):
+-                detail = fill(frame, p=(f"${amount}", f"{amount}美元"))
+-                clauses = (detail, subject) if i % 3 == 1 else (subject, detail)
+-                pair = combine(clauses[0], (". ", "，"), clauses[1])
+-                if follow:
+-                    pair = combine(pair, (". Now ", "。接着"), follow)
+-                for message in pair:
+-                    yield state, message, label
+-    for row in budget_pairs():
+-        yield row.state, row.message, row.source + "_price"
+-    for _ in range(64):
+-        state, frames = rng.choice(MODES), rng.choice(DELIVERY)
+-        for _, task in actions(rng):
+-            for frame, label in zip(frames, ("displayed", "next"), strict=True):
+-                for message in combine(frame, task):
+-                    yield state, message, label
+-    for i in range(96):
+-        state, frames = rng.choice(MODES), rng.choice(PAGE_TIME)
+-        topic = fill(("As for {x}, ", "说回{x}，"), x=rng.choice(items)[1:])
+-        for _, task in actions(rng):
+-            for frame, label in zip(frames, ("displayed", "next"), strict=True):
+-                pair = combine(frame, task)
+-                if i % 3 == 0:
+-                    pair = combine(topic, pair)
+-                for message in pair:
+-                    yield state, message, label
+--- a/eval/journeys.py
++++ b/eval/journeys.py
+@@ -5,6 +5 @@
+-import os
+-import shutil
+-import subprocess
+-import sys
+-from collections import Counter
+-from contextlib import contextmanager
++from contextlib import nullcontext
+@@ -12 +6,0 @@
+-from itertools import groupby
+@@ -17,0 +12 @@
++from eval.comparison_audit import rescore
+@@ -22,12 +17,8 @@
+-from eval.transfer_snapshot import replay_module, snapshot
+-from scripts.inspect_navigation import changes, counts, inspect
+-
+-PREVIOUS = chat.TASKS.with_name("journey_tasks.jsonl")
+-EARLIER = (chat.TASKS.with_name("chat_tasks.jsonl"), chat.DETOURS, chat.TASKS, PREVIOUS)
+-TASKS = PREVIOUS.with_name("renewal_tasks.jsonl")
+-ARCHIVE = chat.ARCHIVE.parent / "renewals"
+-VERSIONS = ("continuity", "navigation", "journeys", "literals", "renewals")
+-PARSERS = ("backend/constraints.py", "backend/shopping_language.py", "backend/prices.py")
+-
+-
+-@contextmanager
++from eval.transfer_snapshot import snapshot
++from scripts.inspect_navigation import counts, inspect
++
++TASKS = chat.TASKS.with_name("journey_tasks.jsonl")
++ARCHIVE = chat.ARCHIVE.parent / "journeys"
++VERSIONS = ("continuity", "navigation", "journeys")
++
++
+@@ -35,18 +26 @@
+-    if name == "renewals":
+-        yield TASKS.parents[1]
+-        return
+-    with snapshot("journeys" if name == "literals" else name) as root:
+-        if name == "literals":
+-            for path in PARSERS:
+-                shutil.copyfile(TASKS.parents[1] / path, root / path)
+-        yield root
+-
+-
+-def literal_version():
+-    with service("literals") as root:
+-        return subprocess.check_output(
+-            [sys.executable, "-c", "from eval.transfer import planner_digest; print(planner_digest())"],
+-            text=True,
+-            cwd=root,
+-            env=dict(os.environ, PYTHONPATH=".", USE_MOCK_OPENAI="true", PYTHONDONTWRITEBYTECODE="1"),
+-        ).strip()
++    return nullcontext(TASKS.parents[1]) if name == "journeys" else snapshot(name)
+@@ -56 +30 @@
+-    previous = chat.protocol("journeys")
++    previous = chat.protocol("navigation")
+@@ -59 +33 @@
+-    if changed != {*PARSERS, "backend/context_policy.py", "backend/review.py"}:
++    if changed != {"backend/context_policy.py", "backend/review.py"}:
+@@ -61 +35 @@
+-    if sha(CHECKPOINT) == previous["review_sha256"]:
++    if sha(CHECKPOINT) == chat.protocol("switches")["review_sha256"]:
+@@ -75,3 +48,0 @@
+-        "results/journeys/protocol.json",
+-        "results/journeys/versions/journeys.patch",
+-        "results/journeys/versions/review_policy.npz",
+@@ -82 +52,0 @@
+-        "../scripts/check_journey_decisions.py",
+@@ -84,2 +53,0 @@
+-        "../tests/test_renewals.py",
+-        "../tests/test_switches.py",
+@@ -89,3 +57,3 @@
+-            **previous["versions"],
+-            "literals": literal_version(),
+-            "renewals": planner_digest(),
++            "continuity": chat.protocol("continuity")["planner_sha256"],
++            "navigation": previous["versions"]["navigation"],
++            "journeys": planner_digest(),
+@@ -96 +63,0 @@
+-        "earlier_sessions": {p.name: sha(p) for p in EARLIER},
+@@ -102,19 +68,0 @@
+-def category_path(turns):
+-    """Repeated edits to one category do not create a new itinerary."""
+-    searches = (
+-        tuple(sorted(t["filters"]["subcategories"]))
+-        for t in turns
+-        if t.get("filters", {}).get("subcategories")
+-    )
+-    return tuple(key for key, _ in groupby(searches))
+-
+-
+-def check_paths(cases, earlier):
+-    seen = {category_path(c["turns"]) for c in earlier}
+-    for case in cases:
+-        path = category_path(case["turns"])
+-        if path in seen:
+-            raise ValueError(f"Repeated category sequence in {case['id']}")
+-        seen.add(path)
+-
+-
+@@ -122 +70 @@
+-    if sha(PREVIOUS) != chat.protocol("journeys")["task_sha256"]:
++    if sha(chat.TASKS) != chat.protocol("navigation")["task_sha256"]:
+@@ -126,6 +73,0 @@
+-    earlier = [case for path in EARLIER for case in load_queries(path)]
+-    check_paths(cases, earlier)
+-    for lo, hi in chat.LENGTHS:
+-        group = [c for c in cases if lo <= len(c["turns"]) <= hi]
+-        if sum(any("Changed filters" in labels for _, labels in changes(c["turns"])) for c in group) < 8:
+-            raise ValueError("Require a return with changed filters in at least half of each length group")
+@@ -137,2 +78,0 @@
+-        "prior_sessions": len(earlier),
+-        "categories": len({name for c in cases for group in category_path(c["turns"]) for name in group}),
+@@ -166,34 +106,6 @@
+-    """Keep the preceding independent sample separate from the fresh scripts."""
+-    info = chat.protocol("journeys")
+-    before = chat.grade(ARCHIVE.parent / "journeys", info, versions=("journeys",), tasks=PREVIOUS)
+-    after = chat.grade(
+-        folder, {**info, "versions": versions}, versions=("literals", "renewals"), tasks=PREVIOUS
+-    )
+-    return {**before, **after}
+-
+-
+-def matched_returns(before, after):
+-    """Compare the first divergence as well as returns where the services still agree."""
+-    rows = {name: Counter() for name in ("Return", "Changed filters", "Return on turn 21+")}
+-    for old, new in zip(before, after, strict=True):
+-        if old.case != new.case or len(old.rows) != len(new.rows):
+-            raise ValueError("Mismatched histories")
+-        labels = dict(changes(old.case["turns"]))
+-        for i, (a, b) in enumerate(zip(old.rows, new.rows, strict=True)):
+-            for name in labels.get(i, ()):
+-                if name in rows:
+-                    rows[name].update(
+-                        total=1,
+-                        before=int(a["passed"]),
+-                        after=int(b["passed"]),
+-                        gained=int(b["passed"] and not a["passed"]),
+-                        lost=int(a["passed"] and not b["passed"]),
+-                    )
+-            if (
+-                not a["passed"]
+-                or not b["passed"]
+-                or a["response"] != b["response"]
+-                or a["plan"] != b["plan"]
+-            ):
+-                break
+-    return rows
++    """Keep the previous scripts separate and apply the same label repair on both sides."""
++    info = chat.protocol("navigation")
++    before = chat.grade(chat.ARCHIVE, info, versions=("navigation",))["navigation"]
++    after = chat.grade(folder, {**info, "versions": versions}, versions=("journeys",))["journeys"]
++    catalog = {str(p["id"]): p for p in load_catalog()}
++    return {"navigation": rescore(before, catalog), "journeys": rescore(after, catalog)}
+@@ -203 +115 @@
+-    current = runs["renewals"]
++    current = runs["journeys"]
+@@ -225,4 +137,3 @@
+-        "# Editing a search after switching categories",
+-        (
+-            f"Each [new conversation](../../renewal_tasks.jsonl) switches category and later returns. "
+-            "In each length group, at least half of the scripts require a return with different filters. "
++        "# Returning to an earlier product category",
++        (
++            f"Each of the [distinct conversations](../../journey_tasks.jsonl) switches category and later returns. "
+@@ -232,4 +143 @@
+-            f"types, colors, brands and numbers. The scripts cover {meta['categories']} catalog categories. "
+-            f"No sequence of categories repeats within this sample or across the {meta['prior_sessions']} "
+-            "previous scripts in the [four earlier samples](../../journeys.py). Edits and page changes within "
+-            "one category count as a single visit. This check covers project inputs. Similar meanings and overlap "
++            "types, colors, brands and numbers. This check covers project inputs. Similar meanings and overlap "
+@@ -261,5 +169,3 @@
+-            "The [journeys service](../journeys/README.md) is the immediate predecessor. The literals control "
+-            "uses its weights and decision code with only the new catalog terms, references and price parser. "
+-            "The renewals service adds the revised decoder and a classifier trained on "
+-            "[contrasting edits and transfers](../../followup_contrasts.py). All five use the same base Qwen "
+-            "weights, catalog and ranker. The last column counts replies showing any product outside the requested budget."
++            "The new service uses the same Qwen model, catalog, ranker, tools and literal parsing as navigation. "
++            "It learns from [paired requests](../../followup_contrasts.py) about a revised search or a newly "
++            "displayed page. The last column counts replies showing any product outside the requested budget."
+@@ -288,15 +193,0 @@
+-        "## Returns after the same successful history",
+-        (
+-            "Each comparison stops after the first error or difference in the recorded plan, tool observations "
+-            "or product results. That turn still counts when it is a return. This separates immediate mistakes "
+-            "from errors that could have propagated from earlier decisions. These subsets depend on the pair "
+-            "of services and can overlap. Hidden state is not compared here."
+-        ),
+-        table(
+-            ["Baseline", "Change", "Requests", "Baseline correct", "Renewals correct", "Gained", "Lost"],
+-            [
+-                [name, kind, c["total"], c["before"], c["after"], c["gained"], c["lost"]]
+-                for name in ("navigation", "journeys", "literals")
+-                for kind, c in matched_returns(runs[name], current).items()
+-            ],
+-        ),
+@@ -307,3 +198,3 @@
+-            "Use `make verify-renewals` to regrade all archived responses, `make eval-renewals` to run the "
+-            "five services in sequence or `make check-renewal-replicas` to replay the current service across "
+-            "two processes sharing Redis. Run `python -m eval.journeys --renewals --inspect ID` to trace a conversation."
++            "Use `make verify-journeys` to regrade all archived responses, `make eval-journeys` to run the "
++            "three services in sequence or `make check-journey-replicas` to replay the current service across "
++            "two processes sharing Redis. Run `python -m eval.journeys --inspect ID` to trace one conversation."
+@@ -316,2 +207,3 @@
+-                "The preceding [48 scripts](../../journey_tasks.jsonl) helped identify errors in monetary "
+-                "expressions and in recovering revised filters. This replay is separate from the new conversations above."
++                "The preceding 36 scripts helped identify mistakes involving full search returns and pages "
++                "already shown. We applied the [same comparison label correction](../navigation/audit.md) to "
++                "both services. This replay is separate from the new conversations above."
+@@ -338,3 +229,0 @@
+-    parser.add_argument(
+-        "--renewals", action="store_true", help="Run the later study of changes to saved filters"
+-    )
+@@ -346 +235 @@
+-    parser.add_argument("--version", choices=VERSIONS)
++    parser.add_argument("--version", choices=VERSIONS, default="journeys")
+@@ -348,14 +236,0 @@
+-    if args.run and args.run.resolve().is_relative_to(ARCHIVE.parent.resolve()):
+-        parser.error("Choose a fresh directory outside eval/results")
+-    if not args.renewals:
+-        # The earlier study must use exactly the planner and scorer sealed with it.
+-        if args.freeze or args.seal:
+-            parser.error("The earlier study is already sealed")
+-        if args.run:
+-            cmd = ["--run", str(args.run.resolve())]
+-        elif args.inspect:
+-            cmd = ["--inspect", args.inspect, "--version", args.version or "journeys"]
+-        else:
+-            cmd = ["--verify" if args.verify else "--replicas"]
+-        return replay_module("journeys", "eval.journeys", *cmd)
+-    version = args.version or "renewals"
+@@ -385 +260 @@
+-            datetime.fromisoformat(chat.protocol("journeys")["sealed"])
++            datetime.fromisoformat(chat.protocol("navigation")["sealed"])
+@@ -397 +272 @@
+-        chat.record(folder / "development", ("literals", "renewals"), PREVIOUS, service)
++        chat.record(folder / "development", ("journeys",), chat.TASKS, service)
+@@ -406 +281 @@
+-        chat.replicas(folder, TASKS, "renewals")
++        chat.replicas(folder, TASKS, "journeys")
+@@ -408 +283 @@
+-        for episode in runs[version]:
++        for episode in runs[args.version]:
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -34 +33,0 @@
+-CONTEXTS["journeys"] = ROOT / "eval/results/journeys"
+@@ -50,4 +49,3 @@
+-        if version in {"navigation", "journeys"}:
+-            # Independent-session studies use a version map. The first
+-            # reused the previous weights, the second refit transitions.
+-            parent = "switches" if version == "navigation" else "navigation"
++        if version == "navigation":
++            # This release shares the weights of the preceding service.
++            # Its independent-session study recorded a different manifest.
+@@ -55,2 +53,2 @@
+-                **manifest(parent),
+-                **SUPPORT.get(version, {}),
++                **manifest("switches"),
++                **SUPPORT[version],
+@@ -58,5 +55,0 @@
+-                **(
+-                    {"backend/data/review_policy.npz": meta["review_sha256"]}
+-                    if "review_sha256" in meta
+-                    else {}
+-                ),
+@@ -130 +123 @@
+-        if version in {"reviews", "transitions", "boundaries", "switches", "navigation", "journeys"}:
++        if version in {"reviews", "transitions", "boundaries", "switches", "navigation"}:
+@@ -147 +139,0 @@
+-            "journeys",
+@@ -206 +198 @@
+-        if version in {"navigation", "journeys"}:
++        if version == "navigation":
+@@ -238 +230 @@
+-                expected = meta["versions"][version] if version in {"navigation", "journeys"} else meta[key]
++                expected = meta["versions"][version] if version == "navigation" else meta[key]

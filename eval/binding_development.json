@@ -1,0 +1,223 @@
+[
+  [
+    "有没有现货都行。",
+    "不在乎有无库存。",
+    "Same budget, regardless of what is in stock.",
+    "Only carry the color. Availability is open."
+  ],
+  [
+    "Belts up to $62",
+    "Belts",
+    "Belts up to €62",
+    "Same budget for belts. At most $62",
+    "Find belts"
+  ],
+  [
+    "My spending limit for this category is $89.50. Show item 2.",
+    "Set the budget on my current selection to USD 89.50, then open the second item.",
+    "I have $89.50 to spend. Open result 2.",
+    "Try 89.50 dollars as our new ceiling and show me #2.",
+    "I am setting a $89.50 cap. Show option #2.",
+    "把这批的限价设定为89.50美元，看看第2款。",
+    "我给自己留了89.50美元预算，先打开第二个。",
+    "价格有变，不过现在最多愿意花89.50美元。再看第2件。",
+    "The lower limit for those is $44",
+    "最低限价44美元"
+  ],
+  [
+    "I'm looking for a $15 cap",
+    "Increase the price limit by $15",
+    "The spending limit on delivery is $15",
+    "My limit for this selection is $15 off",
+    "My limit for these is not $15",
+    "Set the budget on my list to about $15",
+    "I have $15 to spend on shipping",
+    "The budget on this page is $15.205",
+    "The budget for this is CAD 15",
+    "把这一页的限价改成15欧元。",
+    "我没说预算定在15美元。",
+    "这次先别把预算调成15美元。"
+  ],
+  [
+    "T-shirts, grey running shoes, then laptop bags",
+    "运动鞋和T恤等会再看。先恢复双肩包。",
+    "Wallets, scarves or jeans. Compare the top two.",
+    "A top and the top-rated belts"
+  ],
+  [
+    "Belts under $115 in stock",
+    "Shirts",
+    "Skip jackets, pause the shirts, reopen belts.",
+    "Watches"
+  ],
+  [
+    "Black wallets below $113 in stock",
+    "Change the limit to €65",
+    "Watches up to $190",
+    "Belts",
+    "Shirts",
+    "Socks",
+    "Bring back my wallet search",
+    "Resume wallets under $103"
+  ],
+  [
+    "On second thoughts, reopen my last settings. Show the third item.",
+    "Put belts last. Bring back the first and last items.",
+    "Sort searches from the latest and reopen the fourth one. Compare #3 with #2.",
+    "取回最后的条件，然后对比第二款和第一款。",
+    "从上回的搜索从最近的那份算第一份，打开第三份，比较第2个和第1个。",
+    "第一项先搜帽子，看看第三款。"
+  ],
+  [
+    "Black wallets below $113 in stock",
+    "Change the limit to €65",
+    "Show item 2",
+    "Watches up to $190",
+    "Reopen wallets",
+    "Below $105 please"
+  ],
+  [
+    "I'm going back to t shirts. It's just the price limit from the current listing that I want to keep.",
+    "回去找T恤。正看那份清单里的价格上限才是我唯一要留的条件。",
+    "I'm going back to t shirts. It's just the price limit from the last time I looked at those that I want to keep.",
+    "回去找T恤。前次买它用的价格上限才是我唯一要留的条件。"
+  ],
+  [
+    "Look for lounge pants again, carrying only the on-screen budget.",
+    "把屏幕上这批的预算单独带过来，重搜家居裤。",
+    "Look for lounge pants again, carrying only their previous budget.",
+    "把之前给这类设的预算单独带过来，重搜家居裤。"
+  ],
+  [
+    "I'd like more salwars. Nothing else should carry over except what this open search has set for the price limit.",
+    "重新翻翻印度灯笼裤，价格就按手头这一批的那个数，其他不限制。",
+    "I'd like more salwars. Nothing else should carry over except what I last set for the price limit.",
+    "重新翻翻印度灯笼裤，价格就按上次给它调好的那个数，其他不限制。"
+  ],
+  [
+    "Find me bangles once more. Bring the spending limit along, and take it from this very page. Nothing else.",
+    "请再帮我挑手镯，只照搬预算。金额按现在这个页面的来。",
+    "Find me bangles once more. Bring the spending limit along, and take it from the search I ran for them earlier. Nothing else.",
+    "请再帮我挑手镯，只照搬预算。金额按给它存下的那回的来。"
+  ],
+  [
+    "Can we return to laptop bags with no filters except the current page's budget?",
+    "重开电脑包的搜索，只保留现在的结果中的预算，别的去掉。",
+    "Can we return to laptop bags with no filters except that category's own budget?",
+    "重开电脑包的搜索，只保留它之前自己那份搜索上的预算，别的去掉。"
+  ],
+  [
+    "Use only the ceiling from the results in front of me. Then show me briefs.",
+    "把眼下这一页的限价用到三角内裤上，别的要求都不要。",
+    "Use only the ceiling we set for them last time. Then show me briefs.",
+    "把上回专门给它改过的限价用到三角内裤上，别的要求都不要。"
+  ],
+  [
+    "I'd like sandals with just one restriction, the price cap we're using on this screen.",
+    "我想再看看凉鞋。只带一条要求，当前页面中的预算。",
+    "I'd like sandals with just one restriction, the price cap on that earlier search.",
+    "我想再看看凉鞋。只带一条要求，上次对应那批商品的预算。"
+  ],
+  [
+    "Could we browse track pants again? For the budget alone use the amount you see on the active list.",
+    "能不能重新查运动裤？仅沿用预算，用目前商品的那个。",
+    "Could we browse track pants again? For the budget alone use the amount we agreed on for them.",
+    "能不能重新查运动裤？仅沿用预算，用以前为它选好的那个。"
+  ],
+  [
+    "For shoe accessories, copy a single setting. Use the maximum price from where we are now.",
+    "鞋配件也再看看。眼前这些结果中的最高价这一项留下就够了。",
+    "For shoe accessories, copy a single setting. Use the maximum price that applied to them before.",
+    "鞋配件也再看看。上次这类用的最高价这一项留下就够了。"
+  ],
+  [
+    "When you show me tracksuits again, the only condition to carry across is the active page's budget.",
+    "再找一次运动套装，这次结果里的预算只带这一项就好。",
+    "When you show me tracksuits again, the only condition to carry across is their own last budget.",
+    "再找一次运动套装，那时查它的预算只带这一项就好。"
+  ],
+  [
+    "I'm after flip flops again. Just copy the budget over from this set of results.",
+    "想重新选人字拖，只复制目前这页结果里面的预算。",
+    "I'm after flip flops again. Just copy the budget over from my old list for them.",
+    "想重新选人字拖，只复制上次选它的记录里面的预算。"
+  ],
+  [
+    "Show me sweaters again using this screen's maximum price as the only limit.",
+    "请再找毛衣，只按这几件商品的价格上限来筛选。",
+    "Show me sweaters again using their original search's maximum price as the only limit.",
+    "请再找毛衣，只按当时那份搜索的价格上限来筛选。"
+  ],
+  [
+    "Can we return to t shirts with no filters except the current page's budget?",
+    "重开T恤的搜索，只保留现在的结果中的预算，别的去掉。",
+    "Can we return to t shirts with no filters except that category's own budget?",
+    "重开T恤的搜索，只保留它之前自己那份搜索上的预算，别的去掉。"
+  ],
+  [
+    "Use only the ceiling from the results in front of me. Then show me lounge pants.",
+    "把眼下这一页的限价用到家居裤上，别的要求都不要。",
+    "Use only the ceiling we set for them last time. Then show me lounge pants.",
+    "把上回专门给它改过的限价用到家居裤上，别的要求都不要。"
+  ],
+  [
+    "I'd like salwars with just one restriction, the price cap we're using on this screen.",
+    "我想再看看印度灯笼裤。只带一条要求，当前页面中的预算。",
+    "I'd like salwars with just one restriction, the price cap on that earlier search.",
+    "我想再看看印度灯笼裤。只带一条要求，上次对应那批商品的预算。"
+  ],
+  [
+    "Could we browse bangles again? For the budget alone use the amount you see on the active list.",
+    "能不能重新查手镯？仅沿用预算，用目前商品的那个。",
+    "Could we browse bangles again? For the budget alone use the amount we agreed on for them.",
+    "能不能重新查手镯？仅沿用预算，用以前为它选好的那个。"
+  ],
+  [
+    "For laptop bags, copy a single setting. Use the maximum price from where we are now.",
+    "电脑包也再看看。眼前这些结果中的最高价这一项留下就够了。",
+    "For laptop bags, copy a single setting. Use the maximum price that applied to them before.",
+    "电脑包也再看看。上次这类用的最高价这一项留下就够了。"
+  ],
+  [
+    "When you show me briefs again, the only condition to carry across is the active page's budget.",
+    "再找一次三角内裤，这次结果里的预算只带这一项就好。",
+    "When you show me briefs again, the only condition to carry across is their own last budget.",
+    "再找一次三角内裤，那时查它的预算只带这一项就好。"
+  ],
+  [
+    "I'm after sandals again. Just copy the budget over from this set of results.",
+    "想重新选凉鞋，只复制目前这页结果里面的预算。",
+    "I'm after sandals again. Just copy the budget over from my old list for them.",
+    "想重新选凉鞋，只复制上次选它的记录里面的预算。"
+  ],
+  [
+    "Show me track pants again using this screen's maximum price as the only limit.",
+    "请再找运动裤，只按这几件商品的价格上限来筛选。",
+    "Show me track pants again using their original search's maximum price as the only limit.",
+    "请再找运动裤，只按当时那份搜索的价格上限来筛选。"
+  ],
+  [
+    "I'm going back to shoe accessories. It's just the price limit from the current listing that I want to keep.",
+    "回去找鞋配件。正看那份清单里的价格上限才是我唯一要留的条件。",
+    "I'm going back to shoe accessories. It's just the price limit from the last time I looked at those that I want to keep.",
+    "回去找鞋配件。前次买它用的价格上限才是我唯一要留的条件。"
+  ],
+  [
+    "Look for tracksuits again, carrying only the on-screen budget.",
+    "把屏幕上这批的预算单独带过来，重搜运动套装。",
+    "Look for tracksuits again, carrying only their previous budget.",
+    "把之前给这类设的预算单独带过来，重搜运动套装。"
+  ],
+  [
+    "I'd like more flip flops. Nothing else should carry over except what this open search has set for the price limit.",
+    "重新翻翻人字拖，价格就按手头这一批的那个数，其他不限制。",
+    "I'd like more flip flops. Nothing else should carry over except what I last set for the price limit.",
+    "重新翻翻人字拖，价格就按上次给它调好的那个数，其他不限制。"
+  ],
+  [
+    "Find me sweaters once more. Bring the spending limit along, and take it from this very page. Nothing else.",
+    "请再帮我挑毛衣，只照搬预算。金额按现在这个页面的来。",
+    "Find me sweaters once more. Bring the spending limit along, and take it from the search I ran for them earlier. Nothing else.",
+    "请再帮我挑毛衣，只照搬预算。金额按给它存下的那回的来。"
+  ]
+]

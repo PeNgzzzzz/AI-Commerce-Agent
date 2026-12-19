@@ -1,0 +1,217 @@
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -89,2 +88,0 @@
+-    "hat": "caps",
+-    "hats": "caps",
+@@ -212,5 +209,0 @@
+-        # "Available" modifying merchandise is a stock constraint. Asking
+-        # about available sizes, colors or shipping methods isn't one.
+-        self.available_items = re.compile(
+-            rf"\bavailable (?:{modifier} ){{0,2}}{self.topic_pattern.pattern}"
+-        )
+@@ -283,2 +276 @@
+-            in_stock=bool(re.search(r"\bin[ -]stock\b", query, flags=re.IGNORECASE))
+-            or any(not negated for _, negated in _mentions(self.available_items, words)),
++            in_stock=bool(re.search(r"\bin[ -]stock\b", query, flags=re.IGNORECASE)),
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20 +20 @@
+-VERSION = "shopping-context-8"
++VERSION = "shopping-context-7"
+@@ -22,6 +21,0 @@
+-ROLE_OUTPUTS = {
+-    "target": ["first", "last", "middle"],
+-    "action": ["recall", "redirect"],
+-    "source": ["current", "recall", "saved"],
+-    **{"keep_" + slot: ["no", "yes"] for slot in TRANSFER_SLOTS},
+-}
+@@ -171,2 +165,2 @@
+-    transfer = len(names) == 1 and (treatment == "recall" or treatment.startswith("carry_"))
+-    if not transfer and not (len(names) == 3 and treatment in {"redirect", "recall"}):
++    transfer = treatment.startswith("carry_")
++    if len(names) != (1 if transfer else 3):
+@@ -181 +175 @@
+-        + [bool(context.topics), transfer],
++        + [transfer],
+@@ -249 +243 @@
+-            role_shape = (width, 8, sum(map(len, ROLE_OUTPUTS.values())), token_width)
++            role_shape = (width, 7, 5, token_width)
+@@ -255 +249,2 @@
+-                    *("roles." + key for key in ROLE_OUTPUTS),
++                    "roles.target",
++                    "roles.source",
+@@ -266 +261,2 @@
+-                or any(data["roles." + k].tolist() != v for k, v in ROLE_OUTPUTS.items())
++                or sorted(data["roles.target"].tolist()) != ["first", "last", "middle"]
++                or sorted(data["roles.source"].tolist()) != ["current", "saved"]
+@@ -268,0 +265,2 @@
++            self.positions = data["roles.target"].tolist()
++            self.sources = data["roles.source"].tolist()
+@@ -323,7 +321,3 @@
+-                parts = logits[0].split(list(map(len, ROLE_OUTPUTS.values())))
+-                roles = {
+-                    name: dict(zip(labels, part.tolist(), strict=True))
+-                    for (name, labels), part in zip(ROLE_OUTPUTS.items(), parts, strict=True)
+-                }
+-                if facts[-1]:
+-                    treatment = resolve_source(result, treatment, roles)
++                target, source = logits[0].split([len(self.positions), len(self.sources)])
++                if treatment.startswith("carry_"):
++                    result["source"] = dict(zip(self.sources, source.tolist(), strict=True))
+@@ -331,6 +325 @@
+-                    result["target"] = roles["target"]
+-                    # A position alone cannot distinguish a fresh search from
+-                    # reopening its earlier filters. Use the joint model for both.
+-                    action = max(roles["action"], key=roles["action"].get)
+-                    result["treatment"][action] = result["treatment"].pop(treatment)
+-                    treatment = action
++                    result["target"] = dict(zip(self.positions, target.tolist(), strict=True))
+@@ -348,18 +336,0 @@
+-def resolve_source(scores, primary, roles):
+-    """Refine a single-category transfer or recall while preserving its joint score."""
+-    # Reopening the whole saved search and bringing back only some of
+-    # its fields share a donor but must produce different plans.
+-    choices = scores["treatment"]
+-    source = max(roles["source"], key=roles["source"].get)
+-    if source == "recall":
+-        treatment = "recall"
+-    elif source == "saved":
+-        treatment = selected_fields(roles)
+-    else:
+-        treatment = max((k for k in choices if k.startswith("carry_")), key=choices.get)
+-    scores["source"] = roles["source"]
+-    if treatment != primary:
+-        choices[treatment] = choices.pop(primary)
+-    return treatment
+-
+-
+@@ -376,4 +346,0 @@
+-    treatment[selected_fields(scores)] = treatment.pop("carry_named")
+-
+-
+-def selected_fields(scores):
+@@ -386 +353 @@
+-    return "carry_" + "_".join(keep)
++    treatment["carry_" + "_".join(keep)] = treatment.pop("carry_named")
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -210,4 +209,0 @@
+-    "不要断货": "in stock",
+-    "不看缺货": "in stock",
+-    "缺货的别给我": "in stock",
+-    "库存充足": "in stock",
+@@ -517 +513 @@
+-        r"(?:that |which )?are available\b(?! for)|(?<!not )available(?= (?:in |below |under |at |for (?:less|under)))|"
++        r"(?:that |which )?are available\b(?! for)|available(?= (?:in |below |under |at |for (?:less|under)))|"
+@@ -521,3 +517 @@
+-        r"(?:with (?:inventory|stock) available|(?:get|buy|order|ship|deliver) from stock)|"
+-        r"(?:(?<!not )(?<!don't )(?:remove|exclude|skip|hide|filter out) (?:all |the |anything |anything that is )?"
+-        r"(?:sold[ -]out|out[ -]of[ -]stock)(?: (?:products|items|options))?))\b",
++        r"(?:(?:remove|exclude|skip|filter out) (?:all |the )?(?:sold[ -]out|out[ -]of[ -]stock) (?:products|items|options)))\b",
+@@ -524,0 +519,5 @@
++        text,
++    )
++    text = re.sub(
++        r"\b((?:find|show(?: me)?|search for|list|only|want|looking for) )available (?=[a-z])",
++        r"\1in stock ",
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -106,2 +105,0 @@
+-        if self.name == "roles":
+-            return SOURCE / "role_contrasts.jsonl"
+@@ -188 +185,0 @@
+-ROLES = Study("roles")
+@@ -199 +195,0 @@
+-    "ninth-context": ROLES,
+--- a/eval/role_study.py
++++ b/eval/role_study.py
+@@ -60 +60 @@
+-def version(*, training=relation_batches):
++def version():
+@@ -62 +62 @@
+-    batches = list(training())
++    batches = relation_batches()
+@@ -182 +182 @@
+-def grade(directory, arm, source, expected, reference, frozen, common, *, previous=RETENTION):
++def grade(directory, arm, source, expected, reference, frozen, common):
+@@ -184,3 +184,2 @@
+-    old = json.loads(previous.protocol.read_text())
+-    baseline = arm.endswith("-context")
+-    planner = old if baseline else reference
++    old = json.loads(RETENTION.protocol.read_text())
++    planner = old if arm == "eighth-context" else reference
+@@ -196,2 +195,2 @@
+-    if not baseline:
+-        adapter = old if arm.endswith("-heads") else reference
++    if arm != "eighth-context":
++        adapter = old if arm == "eighth-heads" else reference
+@@ -457,19 +456 @@
+-    if args.verify:
+-        # This study has been superseded. Verify the archived readout and
+-        # training data without requiring that policy to be live.
+-        from .transfer_snapshot import snapshot
+-
+-        with (
+-            snapshot("roles") as restored,
+-            np.load(restored / "backend/data/context_policy.npz", allow_pickle=False) as params,
+-        ):
+-            if params["roles.training_sha256"].item() != digest(relation_batches()):
+-                raise ValueError("The original role training examples changed")
+-    elif not args.seal and args.dir.resolve() != ARCHIVE.resolve():
+-        from .filter_examples import filter_batches
+-
+-        # A fresh replay may use the working service on these older tasks.
+-        working = version(training=filter_batches)
+-        for key in ("planner_sha256", "study_sha256", "context_sha256"):
+-            reference[key] = working[key]
+-    elif any(reference[k] != v for k, v in version().items()):
++    if any(reference[k] != v for k, v in version().items()):
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -213,2 +212,0 @@
+-    if name == "action":
+-        return row.treatment if getattr(row, "target", "") else ""
+@@ -315 +313 @@
+-    from backend.context_policy import ROLE_OUTPUTS, role_evidence
++    from backend.context_policy import role_evidence
+@@ -318 +316 @@
+-    from .filter_examples import filter_batches
++    from .role_examples import relation_batches
+@@ -321 +319 @@
+-    batches = list(filter_batches())
++    batches = relation_batches()
+@@ -335 +333 @@
+-        outputs=tuple(ROLE_OUTPUTS),
++        outputs=("target", "source"),
+@@ -346 +343,0 @@
+-    parser.add_argument("--roles-only", action="store_true", help="Reuse the frozen retention networks")
+@@ -361,17 +358,4 @@
+-    if args.roles_only:
+-        from .context_protocol import RETENTION
+-
+-        base = RETENTION.archive / "versions" / CHECKPOINT.name
+-        if sha(base) != json.loads(RETENTION.protocol.read_text())["context_sha256"]:
+-            raise ValueError("Retention checkpoint changed")
+-        with np.load(base, allow_pickle=False) as archive:
+-            params = {k: archive[k] for k in archive.files}
+-        if params["training_sha256"].item() != digest(batches) or params["base"].item() != sha(WEIGHTS):
+-            raise ValueError("Main curriculum or Qwen readout differs from the frozen version")
+-        params["version"] = VERSION
+-    else:
+-        data = tensors(batches, args.cache)
+-        params = combine([fit(*data, args.epochs, seed=seed) for seed in READOUT_SEEDS])
+-        params.update(training_sha256=digest(batches), examples=len(data[0]))
+-        del data
+-    del batches
++    data = tensors(batches, args.cache)
++    params = combine([fit(*data, args.epochs, seed=seed) for seed in READOUT_SEEDS])
++    params.update(training_sha256=digest(batches), examples=len(data[0]))
++    del batches, data
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -15 +15 @@
+-from .context_protocol import ROLES, STUDIES
++from .context_protocol import STUDIES
+@@ -22 +22 @@
+-CONTEXTS = {study.name: study.archive for study in (*STUDIES, ROLES)}
++CONTEXTS = {study.name: study.archive for study in STUDIES}

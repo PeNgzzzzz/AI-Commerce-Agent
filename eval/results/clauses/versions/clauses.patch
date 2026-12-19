@@ -1,0 +1,1157 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -676,15 +675,0 @@
+-            elif (
+-                self.proposal
+-                and self.proposal.treatment.startswith("carry_budget")
+-                and not self.request.resets_session
+-                and "budget" not in self.request.clear
+-            ):
+-                # The donor may be unknown, but a unique recipient is still
+-                # the address of a price request. Never turn a retry into an
+-                # unrestricted search or erase a previously confirmed cap.
+-                name, _ = self.request.topic_roles(
+-                    self.vocabulary, self.proposal.target, self.proposal.treatment
+-                )
+-                unresolved = name or unresolved
+-            if unresolved:
+-                self.state = self.state.defer_price(unresolved)
+@@ -931 +916 @@
+-            base = Search(filters=self.initial_filters(), stock_released=req.source_stock_released)
++            base = Search(filters=self.initial_filters())
+@@ -998,2 +982,0 @@
+-            stock_released=not filters.in_stock
+-            and ("stock" in clear or (base.stock_released and (fresh or not changed))),
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -17 +16,0 @@
+-from . import evidence as instructions
+@@ -405 +403,0 @@
+-        self.instructions = []
+@@ -410 +407,0 @@
+-        self.category = None
+@@ -448,5 +444,0 @@
+-                self.instructions = self._load_spans(
+-                    extra, seeds, "instruction.", ("request",), instructions.TAGS
+-                )
+-                if "instructions" in extra and not self.instructions:
+-                    raise ValueError("Missing instruction classifier")
+@@ -476,10 +467,0 @@
+-                    if any(k.startswith("category_") for k in extra.files):
+-                        if not self.attributes or not {
+-                            "category_examples",
+-                            "category_sha256",
+-                            "category_weight",
+-                        } <= set(extra.files):
+-                            raise ValueError("Incomplete category classifier")
+-                        self.category = extra["category_weight"].astype(np.float32)
+-                        if self.category.shape != weight.shape or not np.isfinite(self.category).all():
+-                            raise ValueError("Incompatible conditional category weights")
+@@ -685,13 +666,0 @@
+-        instruction = None
+-        if self.instructions:
+-            import torch
+-
+-            instruction = instructions.predict(
+-                self.instructions,
+-                message,
+-                offsets,
+-                prefix,
+-                torch.from_numpy(tokens),
+-                torch.from_numpy(lengths),
+-                len(vocabulary.topic_order(req.text, req.changes.subcategories)),
+-            )
+@@ -711 +680 @@
+-            req, bound = instructions.price(req, relation, instruction, REFERENCE_MARGIN)
++            req, bound = clauses.resolve_amount(relation, req, REFERENCE_MARGIN)
+@@ -1062,4 +1030,0 @@
+-                if self.category is not None:
+-                    labels = pooled @ self.category[:-1] + self.category[-1]
+-                    result["conditional_article"] = dict(zip(names, labels.tolist(), strict=True))
+-        reading = order = ownership_vote = None
+@@ -1083 +1047,0 @@
+-                ownership_vote = source[0] if source else None
+@@ -1086,2 +1049,0 @@
+-                if not names and context.size:
+-                    grounding.priced_description(result, relation, reading, REFERENCE_MARGIN)
+@@ -1114,12 +1075,0 @@
+-        instructions.apply(
+-            result,
+-            instruction,
+-            req,
+-            context,
+-            vocabulary,
+-            REFERENCE_MARGIN,
+-            reading=reading,
+-            relation=relation,
+-            owner=ownership_vote,
+-            order=order,
+-        )
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -65,3 +64,0 @@
+-    # An explicit decision to show unavailable products differs from the
+-    # absence of an inventory instruction.
+-    stock_released: StrictBool = False
+@@ -108 +104,0 @@
+-    stock_released: StrictBool = False
+@@ -141,3 +136,0 @@
+-    # An unrelated success closes the immediate question, not the price
+-    # obligation on the interrupted category. No amounts or ranks here.
+-    deferred_prices: tuple[str, ...] = ()
+@@ -214 +206,0 @@
+-            stock_released=self.search.stock_released,
+@@ -216,5 +207,0 @@
+-
+-    def defer_price(self, article: str) -> Conversation:
+-        """A failed transfer must not create a saved list or reorder actual searches."""
+-        others = tuple(name for name in self.deferred_prices if name != article)
+-        return replace(self, deferred_prices=(article, *others)[:TOPIC_LIMIT])
+@@ -261,3 +247,0 @@
+-            deferred_prices=tuple(name for name in self.deferred_prices if name != active)
+-            if search.mode == "text"
+-            else (),
+@@ -296,6 +280 @@
+-    data = _codec.dump_python(replace(state, visible=compact), mode="json", exclude={"updated"})
+-    # Keep the original search and topic fields unless a release needs to survive a detour.
+-    for item in (*data["topics"], data["search"]):
+-        if item and not item["stock_released"]:
+-            item.pop("stock_released")
+-    return data
++    return _codec.dump_python(replace(state, visible=compact), mode="json", exclude={"updated"})
+@@ -321,17 +299,0 @@
+-        # Upgrade an in-flight return from the former single-address format.
+-        # A detour after a deploy must not silently lift the requested limit.
+-        if state.unresolved_price_for and "deferred_prices" not in payload:
+-            state = state.defer_price(state.unresolved_price_for)
+-        if state.unresolved_price_for and state.deferred_prices[:1] != (state.unresolved_price_for,):
+-            raise ValueError("Pending price target is missing or out of order")
+-        if state.deferred_prices and (
+-            len(state.deferred_prices) > TOPIC_LIMIT
+-            or len(set(state.deferred_prices)) != len(state.deferred_prices)
+-            or any(
+-                name not in TOPIC_GROUPS and name not in get_lexical_index().vocabulary.articles.values()
+-                for name in state.deferred_prices
+-            )
+-        ):
+-            raise ValueError("Invalid deferred price address")
+-        if state.search and state.search.stock_released and state.filters.in_stock:
+-            raise ValueError("Conflicting inventory settings")
+@@ -378 +339,0 @@
+-                or (topic.stock_released and topic.filters.in_stock)
+--- a/backend/grounding.py
++++ b/backend/grounding.py
+@@ -9 +9 @@
+-from .shopping_language import STOCK_CONCESSION, STOCK_REMOVAL, vetoed_selection
++from .shopping_language import STOCK_CONCESSION, STOCK_REMOVAL
+@@ -86 +86 @@
+-    r"start|penultimate|outer|either end|one|two|three|ahead|above|after|before|below|following|next|halfway|midway|behind|"
++    r"start|penultimate|outer|either end|one|two|three|ahead|above|after|before|below|following|next|"
+@@ -94 +94 @@
+-    r"|库存|有货|现货|缺货|没货|货源|无货|断货|(?:不用|别|不必|无需)管货",
++    r"|库存|有货|现货|缺货|没货|货源|无货",
+@@ -100,2 +99,0 @@
+-_UNAVAILABLE = r"(?:out[ -]of[ -]stock|sold[ -]out|unavailable)"
+-_MISSING_STOCK = r"(?:没(?:有)?(?:货|库存|现货)|缺货|无货|断货)"
+@@ -109,9 +107 @@
+-    rf"|\b(?:include|allow|accept|keep including|without excluding) (?:ones that are |those that are )?{_UNAVAILABLE}\b"
+-    rf"|\b{_UNAVAILABLE} (?:items|listings|options|ones|products) (?:are|remain) (?:fine|okay|allowed|acceptable)\b"
+-    rf"|\b(?:i|we) can wait if (?:they're|they are|it's|it is|something is) {_UNAVAILABLE}(?=[.,;!]|$)"
+-    rf"|\b(?:with|leave|keep) (?:the |that |its )?{_STOCK} (?:filter(?:ing)?|requirement|restriction|condition)"
+-    rf" (?:still )?(?:off|removed|switched off|turned off)\b"
+-    r"|\b(?:i|we) (?:can|will|am willing to|are willing to) wait for (?:a )?(?:stock|restock)(?=[.,;!]|$)"
+-    r"|\b(?:i'm|i am|we are|we're) (?:happy|willing) to (?:see|consider|include) "
+-    r"(?:(?:items|ones|those|pairs|options|pieces|products) (?:that are )?)?(?:unavailable|sold[ -]out|out[ -]of[ -]stock)\b"
+-    r"|\b(?:stock(?: status| level)?|availability) no longer matters\b"
++    r"|\b(?:include|allow) (?:ones that are |those that are )?(?:out of stock|unavailable|sold[ -]out)\b"
+@@ -136,4 +126 @@
+-    rf"|(?:允许|接受|包括|包含)(?:暂时)?{_MISSING_STOCK}"
+-    rf"|{_MISSING_STOCK}(?:的?(?:款式?|商品|产品|选项))?(?:的|我|也|都|能|可以){{0,4}}"
+-    r"(?:可以|也行|接受|要列|列|能看|显示|给我看|想看|无妨|没问题|没关系)"
+-    r"|(?:现货|库存)(?:这次|现在)?(?:不用|不要|无需|不必)(?:再)?(?:限制|筛选)",
++    r"|(?:没货|没有现货|缺货|无货)(?:的|也|都|能|可以){0,3}(?:可以|也行|接受|列|显示|给我看)",
+@@ -143,13 +130 @@
+-    r"\b(?:only if|provided that|as long as|on condition|depending on|unless)\b"
+-    r"|\b(?:can't|cannot|wouldn't|would not|did not|never|don't|do not) (?:actually )?(?:say|mean|think|agree|claim|suggest)\b"
+-    r"|(?:不要|不能|不想|别|没)(?:再)?(?:说|觉得|以为|假设)(?:我|我们)?"
+-    r"|(?:前提是|除非|只限于|仅限于|条件是)"
+-    r"|(?:不能|别|不许|不想|不同意|不要|不打算|没有|没说|不|拒绝|禁止)"
+-    rf"(?:再|让你|随便|会|能|想|说|要|可以){{0,3}}(?:接受|允许|包含|包括)(?:暂时)?{_MISSING_STOCK}"
+-    r"|\b(?:not|never|cannot|can't|won't|\w+n't)\b[^.!?;,]{0,28}\b(?:accept|wait for)\b"
+-    r"|\b(?:might|may|could) (?:want to |decide to )?(?:allow|include|accept|forget|wait for)\b"
+-    r"|\b(?:decide|check|see|show|ask|note|verify|confirm|tell|say|determine|find out|care|wonder|sure)\b[^.!?;,]{0,25}\bwhether\b"
+-    r"|\b(?:asked|said|used to|previously|yesterday|suppose|imagine)\b[^.!?;,]{0,22}"
+-    r"\b(?:accept|wait for|allow|include|forget)\b"
+-    r"|是否(?:可以|能|要)?(?:接受|允许|包括|包含)|(?:能否|要不要|要是|如果|假如|曾经|之前|上次|原本|原来|原先).{0,6}(?:允许|接受|包含|包括)"
+-    r"|\b(?:never|don't|do not|cannot|can't|not|didn't|did not)\b[^.!?;,]{0,28}"
++    r"\b(?:never|don't|do not|cannot|can't|not|didn't|did not)\b[^.!?;,]{0,28}"
+@@ -165,5 +140 @@
+-    r"|\b(?:never|don't|do not|can't|cannot|won't|not) (?:go|look|shop|proceed|search) without\b"
+-    r"|\b(?:never|don't|do not|not|cannot|can't|wouldn't|didn't|did not|won't|couldn't|shouldn't|should not|might|may|could|maybe|if|whether|used to)\b"
+-    r"[^.!?;,]{0,35}\b(?:accept|include|allow|keep including|(?:with|leave|keep) (?:the |that |its )?(?:in[ -])?(?:stock|availability)|without excluding|can wait)\b"
+-    r"|(?:不想|不能|别|不要|不同意|不允许|不能让|不愿|不该|没说|不确定|如果|是否|假如|能否|之前|上次|过去|原先)[^。，？！,.;]{0,7}"
+-    rf"{_MISSING_STOCK}(?:的|也|都|我|能|可以){{0,4}}(?:要列|列|能看|显示|给我看|想看|没问题|可以)",
++    r"|\b(?:never|don't|do not|can't|cannot|won't|not) (?:go|look|shop|proceed|search) without\b",
+@@ -192 +162,0 @@
+-    r"|(?:不用|不必|不需要|无需|不要|别)(?:再)?管货(?=了|[。，,.;！!]|$)"
+@@ -210 +179,0 @@
+-    r"|(?:别|不要|不用|不必)(?:再)?(?:动|改|调整)(?:原来的|我的)?(?:价格|价钱|预算|限价)(?:上限|限制|条件)?"
+@@ -229,27 +198,4 @@
+-    r"\s*(?:can|could|would|may) (?:i|we|you) (?:please )?(?:see|show|find|list|browse|look for|get(?: a list of)?)\b"
+-    r"[^?,!;]+(?:,\s*|\s+)",
+-    re.IGNORECASE,
+-)
+-
+-
+-# A description of a previous list cannot grant a new permission.
+-# Resolve this only against an explicitly released setting on that list.
+-OPEN_HISTORY = re.compile(
+-    rf"\b(?:that|which) (?:also )?(?:included|allowed|accepted) {_UNAVAILABLE} (?:products|items|listings|options|ones|results)\b"
+-    r"|(?:之前|先前|上次|那时|当时)(?:没(?:有)?|未)(?:加上?|设置?|带上?|限定)(?:现货|库存)(?:要求|筛选|条件|限制)",
+-    re.IGNORECASE,
+-)
+-
+-
+-def prior_release(req):
+-    match = OPEN_HISTORY.search(req.raw)
+-    if not match:
+-        return False
+-    other = req.raw[: match.start()] + " " + req.raw[match.end() :]
+-    return not (
+-        STOCK_WORDS.search(other)
+-        or HOLD.search(other)
+-        or re.search(
+-            r"[?？]|别|不要|不想|否认|从没|并非|\b(?:not|never|instead|except)\b", other, re.IGNORECASE
+-        )
+-    )
++    r"\s*(?:can|could|would|may) (?:i|we|you) (?:please )?(?:see|show|find|list|browse|look for|get a list of)\b"
++    r"[^?,!;]+,\s*",
++    re.IGNORECASE,
++)
+@@ -260 +206 @@
+-    if value not in {"release", "require"} or not STOCK_WORDS.search(req.raw) or prior_release(req):
++    if value not in {"release", "require"} or not STOCK_WORDS.search(req.raw):
+@@ -270,3 +216 @@
+-    # Check the explicit veto on copying a field first. A separate
+-    # concession may then corroborate the veto without conflicting with it.
+-    permission = skipped or concession or RELEASE.search(raw)
++    permission = concession or skipped or RELEASE.search(raw)
+@@ -292,6 +236 @@
+-            and (
+-                permission[0].lower().startswith(("even if ", "without "))
+-                and raw[: permission.start()].rstrip().endswith(",")
+-                or permission[0].lower().startswith("with ")
+-                and permission[0].lower().endswith((" off", " removed"))
+-            )
++            and permission[0].lower().startswith(("even if ", "without "))
+@@ -308,7 +247 @@
+-            re.match(
+-                r"\s*(?:不|别|没必要|去掉|排除|过滤|跳过|剔除|"
+-                r"(?:[a-z-]+ ){0,2}(?:excluded|removed|filtered|left out|hidden|omitted|rejected)\b)",
+-                raw[permission.end() :],
+-                re.IGNORECASE,
+-            )
+-            or (concession and req.changes.in_stock)
++            (concession and req.changes.in_stock)
+@@ -353 +286 @@
+-    if not result or len(literal) > len(result) or vetoed_selection(raw, result, count):
++    if not result or len(literal) > len(result):
+@@ -365,2 +297,0 @@
+-        r"|\b(?:one (?:more )?(?:page|batch|screen)|(?:page|batch|screen) (?:after|before)(?: this one)?)\b"
+-        r"|\b(?:(?:these|those|the) (?:same )?two|(?:the|this|that) one)\b"
+@@ -374,3 +305 @@
+-    if re.search(
+-        r"\bbetween (?:the |those )?(?:others|other two|two others)\b|夹在另外两", raw, re.IGNORECASE
+-    ):
++    if re.search(r"\bbetween (?:the |those )?other(?:s| two)\b|夹在另外两", raw, re.IGNORECASE):
+@@ -389 +318 @@
+-    r"\b(?:allowance|allocation|cap|ceiling|budget|price|cost|limit|maximum|cutoff|threshold|spending|amount)\b"
++    r"\b(?:allowance|allocation|cap|ceiling|budget|price|cost|limit|maximum|threshold|spending|amount)\b"
+@@ -433 +361,0 @@
+-    scores["attribute_category"] = detail
+@@ -439,9 +366,0 @@
+-    elif detail == use:
+-        # The shape and the intended use independently favor a different
+-        # product. Preserve the broader description unless their pooled
+-        # evidence also resolves the conflict against its nearest rival.
+-        pooled = {k: (2 * v + attributes[k] + purpose[k]) / 4 for k, v in joint.items()}
+-        choice, lead = winner(pooled)
+-        if choice == detail and lead >= 0.025:
+-            scores["attribute_support"] = True
+-            joint = pooled
+@@ -451,17 +369,0 @@
+-
+-
+-def priced_description(scores, relation, reading, margin):
+-    """Corroborate a new purchase when an amount makes it look like an edit."""
+-    if (
+-        not relation
+-        or not reading
+-        or "described_article" not in scores
+-        or not scores.get("single_list")
+-        or relation.binding.label != "new"
+-        or relation.binding.margin < margin
+-        or reading.location.label not in {"search", "separate"}
+-    ):
+-        return
+-    category, gap = winner(scores["described_article"])
+-    if gap >= 0.10 and (scores.get("attribute_support") or category == winner(scores["purpose"])[0]):
+-        scores["fresh_price"] = True
+@@ -476,2 +378 @@
+-    supported = scores.get("attribute_support", False)
+-    switch_gap = 0.025 if supported else 0.05 if fresh_price else 0.10
++    switch_gap = 0.025 if scores.get("attribute_support") else 0.05 if fresh_price else 0.10
+@@ -500,22 +400,0 @@
+-    # The conditional classifier only learns to distinguish products.
+-    # It cannot trigger a switch on its own. A close call still needs
+-    # an agreeing readout trained on another set of descriptions.
+-    if conditional := scores.get("conditional_article"):
+-        product, lead = winner(conditional)
+-        described, description_lead = winner(scores["described_article"])
+-        agrees = product in {
+-            winner(scores["purpose"])[0],
+-            described,
+-            scores.get("attribute_category"),
+-        }
+-        if product in state.topic_filters.subcategories and lead >= 0.025:
+-            return ""
+-        if (
+-            lead >= (0.025 if agrees else 0.05)
+-            and conditional[product] >= (0.15 if agrees else 0.2)
+-            # The switch probability estimates whether to start a new
+-            # search. It does not make a lone product prediction more
+-            # reliable than two agreeing classifiers with a larger lead.
+-            and (agrees or (scores["new_product"] >= 0.8 and (not supported or lead > description_lead)))
+-        ):
+-            return product
+@@ -534 +413 @@
+-    elif (not supported and scores["new_product"] < 0.65) or (state.search and gap < switch_gap):
++    elif scores["new_product"] < 0.65 or (state.search and gap < switch_gap):
+@@ -539,5 +418 @@
+-    # Ridge magnitudes differ by category. Two agreeing classifiers and
+-    # a clear lead can support a less common label with a smaller score.
+-    agreement = supported or name == max(purpose, key=purpose.get)
+-    threshold = 0.15 if agreement and gap >= 0.05 and scores["new_product"] >= 0.80 else 0.20
+-    if confidence < threshold or gap < 0.025 or name in state.topic_filters.subcategories:
++    if confidence < 0.20 or gap < 0.025 or name in state.topic_filters.subcategories:
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -40 +39,0 @@
+-    vetoed_selection,
+@@ -190,10 +188,0 @@
+-    if plan.availability == "release" and grounding.prior_release(req):
+-        # "That included sold-out items" describes the earlier list.
+-        # Only the matching record can establish that this really happened.
+-        if not origin or origin.article != target or not origin.stock_released or "stock" in req.clear:
+-            return missing
+-        req = replace(req, changes=replace(req.changes, in_stock=False))
+-        carry.add("stock")
+-    # A released inventory filter is a known setting only on its own
+-    # list. Never infer permission to release another list's filter from it.
+-    saved_release = bool(origin and origin.article == target and origin.stock_released and "stock" in carry)
+@@ -218 +207 @@
+-            "stock": available.in_stock or (saved_release and "budget" in carry),
++            "stock": available.in_stock,
+@@ -243 +231,0 @@
+-        source_stock_released=saved_release,
+@@ -294 +281,0 @@
+-    address = topic_key(req.changes.subcategories) if req.changes.subcategories else plan.article
+@@ -300,2 +287,4 @@
+-            (state.unresolved_price_for and address == state.unresolved_price_for)
+-            or address in state.deferred_prices
++            (
++                state.unresolved_price_for
++                and topic_key(req.changes.subcategories) == state.unresolved_price_for
++            )
+@@ -646,9 +634,0 @@
+-    scope: str, raw: str, state: Conversation | None, literal: list[int], explicit: list[int]
+-) -> list[int]:
+-    """Validate the entire group, including any cards implicit in the proposed scope."""
+-    group = _expand_positions(scope, raw, state, literal, explicit)
+-    count = len(state.visible) if state is not None else 3
+-    return [] if group and vetoed_selection(raw, group, count) else group
+-
+-
+-def _expand_positions(
+--- a/backend/planning.py
++++ b/backend/planning.py
+@@ -166,7 +165,0 @@
+-    # Merchandise *for* a checkout desk has a physical destination.
+-    # Remove just the noun in that complement, keeping any purchase verb.
+-    text = re.sub(
+-        r"\b(for|near|beside|behind) (the|our|a|my) checkout (?=(?:counter|desk|lane)s?\b)",
+-        r"\1 \2 ",
+-        text,
+-    )
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -24,3 +24 @@
+-    r"|\b(?:the|this|that|same|previous|current|revised|updated) amount (?:for|on|from|set aside|i set|we set)\b"
+-    r"|\b(?:borrow|copy|transfer|reuse|apply|carry over) (?:the|this|that|our|my) (?:figure|amount|cutoff|price point)\b"
+-    r"|价格|价位|价钱|预算|花费|限价|最高价|最低价|金额上限|金额限制|限额|钱数",
++    r"|价格|价位|价钱|预算|花费|限价|最高价|最低价|金额上限",
+@@ -84,4 +81,0 @@
+-_UNIT_CAP = (
+-    r"with (?:a|an) (\$\s*\d+(?:\.\d+)?) cap "
+-    r"(?:on each(?: one)?|per (?:unit|item|pair|piece))(?=[.,;!?]|$)"
+-)
+@@ -100 +94 @@
+-    rf"\b(?:(?:{_CAP_ASSIGN}|cap (?:up|down) to|cap of) (?={_CURRENCY})|{_PUT_CAP}|{_UNIT_CAP}|{_SPENDING_CAP}|{CAP_EDIT.pattern})",
++    rf"\b(?:(?:{_CAP_ASSIGN}|cap (?:up|down) to|cap of) (?={_CURRENCY})|{_PUT_CAP}|{_SPENDING_CAP}|{CAP_EDIT.pattern})",
+@@ -266 +259,0 @@
+-    text = re.sub(rf"\b{_UNIT_CAP}", r" at most \1 each ", text)
+@@ -1077,7 +1069,0 @@
+-    r"|(?:我(?:们)?|咱们)(?:(?:在|为|给)(?:这|那)(?:一)?(?:项|件|个|次)(?:上)?)?(?:专门)?(?:预留|准备|留出)了"
+-    r"\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金))"
+-    r"|(?:预算|限价|最高价|上限)(?:是|为|按)?(?:每(?:件|条|双|对|个|只|副|套|顶|样|款)|单件)"
+-    r"\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金))"
+-    r"|(?:上限|最高价|限价|预算|金额)(?:得|需要|要|可以)(?:调|改|设|降|提|加)(?:为|成|到|至)"
+-    r"\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金))"
+-    r"|(?:预算|上限|限价)[，,：:]\s*含\s*(?:\$\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:美元|美金))在内"
+@@ -1092 +1078 @@
+-    r"|\b(?:undecided|unconfirmed|uncertain|not sure|unsure|haven't decided|still considering|perhaps|whether|wondering)\b"
++    r"|\b(?:undecided|unconfirmed|not sure|unsure|haven't decided|still considering|perhaps|whether|wondering)\b"
+@@ -1096,2 +1081,0 @@
+-    r"|\b(?:last (?:year|month|week)|yesterday|previous (?:budget|allowance)|hypothetical|hypothetically)\b"
+-    r"|昨天|去年|上周|每(?:天|月|周|年|人|小时|单)|一共|合计|总共|现金|存款|备用金|差价|定金|押金|维修|最低|至少|下限"
+@@ -1115,2 +1098,0 @@
+-    amount = r"\$\s*\d+(?:\.\d+)?"
+-    rate = rf"(?:per {unit}|{_PER_ITEM})"
+@@ -1119,9 +1101,4 @@
+-            rf"(?<![\w$+-])(?:(?:i|we)(?: have|'ve got) (?:"
+-            rf"{amount} (?:left |available )?per {unit}"
+-            rf"|(?:another |a separate )?{amount} {_PER_ITEM} (?:set aside )?for {unit})"
+-            rf"|there(?:'s| is) room for {amount} {rate}"
+-            rf"|(?:i|we) (?:can|will) (?:allow|allocate|budget) {amount} {rate}"
+-            rf"|(?:i'm|we're|i am|we are) (?:setting|putting) {amount} aside {rate}"
+-            rf"|{amount} {rate} is (?:allowed|authori[zs]ed|approved)"
+-            rf"(?: after (?:our |the |a )?(?:latest |last |recent )?(?:budget )?(?:change|cut|increase|decrease|reduction))?)"
+-            rf"(?=$|[.,;!]| and | with )",
++            rf"\b(?:i|we)(?: have|'ve got) (?:"
++            rf"\$\s*\d+(?:\.\d+)? (?:left |available )?per {unit}"
++            rf"|(?:another |a separate )?\$\s*\d+(?:\.\d+)? {_PER_ITEM} for {unit}"
++            rf")(?=$|[.,;!]| and | with )",
+@@ -1131,21 +1107,0 @@
+-
+-
+-def _allocation_is_committed(text: str) -> bool:
+-    # A separate browsing question need not make a statement about
+-    # spending hypothetical. Keep all words for the other vetoes, including
+-    # uncertainty and charges mentioned in the following sentence.
+-    statement = re.sub(
+-        r"([.!]\s+(?:(?:can|could|may) (?:i|we|you) (?:see|show|find|browse|search|look at)"
+-        r"|what (?:[a-z-]+ ){0,4}(?:are there|do you have|can you offer))\b[^?!.$]*)\?\s*$",
+-        r"\1",
+-        text,
+-    )
+-    # Only a trailing stock condition can be separated from the money
+-    # clause this way. Do not strip general conditionals or fee questions.
+-    statement = re.sub(r", if (?:they're|they are|it's|it is) in stock(?=[.!]|$)", ", in stock", statement)
+-    statement = re.sub(
+-        r"([，,。](?:有货|有现货|有库存)的(?:有哪[些几]款?|有什么|有哪些选择))\s*[？?]\s*$",
+-        r"\1",
+-        statement,
+-    )
+-    return not (_UNCOMMITTED.search(statement) or _ALLOCATION_VETO.search(statement))
+@@ -1164 +1120 @@
+-        if not _allocation_is_committed(text):
++        if _UNCOMMITTED.search(text) or _ALLOCATION_VETO.search(text):
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -322,5 +322 @@
+-    r"\b(?:whether (?:they are |it's |it is |they're )?(?:in[ -]stock|available) or (?:not|unavailable)"
+-    r"|no need to (?:insist on|limit (?:the )?(?:choices|results|options) to) (?:in[ -]stock|stock on hand|stock|availability)"
+-    r"|(?:don't|do not) (?:restrict|limit|narrow) (?:the |our |my )?(?:selection|results|choices|options|list) to "
+-    r"(?:(?:items|pieces|pairs|products|those|ones) (?:that are )?)?(?:in[ -]stock|available)"
+-    r"|(?:need not|needn't|(?:do not|don't|does not|doesn't) (?:need|have) to) be "
++    r"\b(?:(?:need not|needn't|(?:do not|don't|does not|doesn't) (?:need|have) to) be "
+@@ -331 +327 @@
+-    r"|(?:别|不要|不必|不用|无需|不需要|不(?=筛|要求|再))(?:再|另外)?(?:筛选?|限定|要求|只看|只要|只列|只找|只选|限制为|看是否)(?:一定|必须)?(?:有库存|有现货|有货|现货|库存)"
++    r"|(?:别|不要|不必|不用|无需|不需要|不(?=筛))(?:再|另外)?(?:筛选?|限定|要求|只看|只要|只列|只找|限制为)(?:有库存|有货|现货|库存)"
+@@ -460 +456 @@
+-    rf"(?:lift|remove|drop|eliminate|cancel|waive|forget) (?:(?:the|that|my|our|old|previous) ){{0,2}}{_STOCK_RULE} (?:on|about|for|of) (?:being )?{_STOCK_NAME}"
++    rf"(?:lift|remove|drop|eliminate|cancel|waive) (?:(?:the|that|my|our|old|previous) ){{0,2}}{_STOCK_RULE} (?:on|about|for|of) (?:being )?{_STOCK_NAME}"
+@@ -491 +487 @@
+-                r"(?:can|could|may) (?:i|we|you) (?:please )?(?:see|get|shop for|find|list|browse|show|price)\b",
++                r"(?:can|could|may) (?:i|we|you) (?:please )?(?:see|get|shop for|find|list|browse|show)\b",
+@@ -501,2 +497 @@
+-                r"(?:any availability|all stock statuses|any stock status|regardless of (?:what(?: is|'s) in stock|stock|availability)"
+-                r"|without (?:any |the )?(?:in[ -]stock|stock|availability) (?:filter|restriction|requirement))",
++                r"(?:any availability|all stock statuses|any stock status|regardless of (?:what(?: is|'s) in stock|stock|availability))",
+@@ -531 +526 @@
+-            r"(?:(?:can|could|may|would) (?:we|i|you) (?:please )?(?:find|see|show|get|search|revisit|reopen|return|go back|pull up|shop for)\b"
++            r"(?:(?:can|could|may|would) (?:we|i|you) (?:please )?(?:find|see|show|search|revisit|reopen|return|go back|pull up|shop for)\b"
+@@ -909 +904 @@
+-            rf"(和|跟|与|还是|或)(?:排在?)?(?:它|其)?(前|后|左|右|(?<=[它其])[上下])(?:边|面|侧)?的?(?:那|这)?一?{_CARD_UNIT}(?!任务|要求|条件|搜索|查询)",
++            rf"(和|跟|与|还是|或)(?:排在)?(?:它|其)?(前|后|左|右|(?<=[它其])[上下])(?:边|面|侧)?的?(?:那|这)?一?{_CARD_UNIT}(?!任务|要求|条件|搜索|查询)",
+@@ -947 +942 @@
+-        text = re.sub(r"(?:头尾|首尾|首末|前后)(?:这|那)?[两二2]" + _CARD_UNIT, " first and last ", text)
++        text = re.sub(r"(?:头尾|首尾|前后)(?:这|那)?[两二2]" + _CARD_UNIT, " first and last ", text)
+@@ -966 +961 @@
+-            rf"{_LOCATION}的?(?:和|与|跟|、){_LOCATION}的(?:吗|呢|吧)?(?=[，,。？?！!]|$)",
++            rf"{_LOCATION}的?(?:和|与|跟|、){_LOCATION}的(?=[，,。？?！!]|$)",
+@@ -982,10 +976,0 @@
+-            text,
+-        )
+-        # The number before an offset is a pivot, not a member of
+-        # the requested pair. Use the same range check in both languages.
+-        text = re.sub(
+-            rf"(?:第([一二三123]){_CARD_UNIT}?|([一二三123])号)(前|后)(?:面|边)?的?(?:这|那)?[两二2]{_CARD_UNIT}",
+-            lambda m: " the two items {} the {} item ".format(
+-                "before" if m[3] == "前" else "after",
+-                ("first", "second", "third")[_number(m[1] or m[2]) - 1],
+-            ),
+@@ -1039,7 +1023,0 @@
+-            text,
+-        )
+-        # Keep the polarity of a card in a final, separate exclusion.
+-        # A refusal concerning a price or product noun stays untouched.
+-        text = re.sub(
+-            rf"[，,。！？；;!?]\s*(?:不考虑|不选|去掉|排除|别选|不要)(?=\s*(?:#\d+\s*{_CARD_UNIT}?|(?:first|middle|last) one)\s*[。.!！]?$)",
+-            " exclude ",
+@@ -1155,33 +1132,0 @@
+-    # Name the anchor before a product followed by "one spot down"
+-    # can be mistaken for item 1.
+-    text = re.sub(
+-        r"\bone (?:spot|place|position|slot) (up|down) from the (first|second|third)(?: one)?\b",
+-        lambda m: "the item " + ("above" if m[1] == "up" else "below") + " the " + m[2] + " item",
+-        text,
+-    )
+-    # These describe groups of displayed cards.
+-    text = re.sub(
+-        rf"\btwo pairs of ({label}) (?:at|on) the (top|bottom) (?:of|in) (?:the|this|that) (?:page|list|group|screen)\b",
+-        lambda m: ("first two " if m[2] == "top" else "last two ") + m[1],
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(first|last) pair of (entries|listings|results|options|cards|choices|items)\b",
+-        r"\1 two \2",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b(?:outer|outermost|outside) two (?={label} (?:choices|listings|entries|options|results|cards)\b)",
+-        "first and last ",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\bthe two ({label}) (above|below|before|after|following|preceding) the (top|bottom|first|last) one\b",
+-        lambda m: f"{m[1]} the two items {m[2]} the {'first' if m[3] in ('top', 'first') else 'last'} item",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:the|my|our|your) (?:first|last) (?=(?:goal|priority|criterion|preference) (?:i|we|you) (?:set|gave|had|used|chose)\b)",
+-        "",
+-        text,
+-    )
+@@ -1250 +1195 @@
+-        rf"\b(?:the )?(top|bottom) (?=(?:one\b|{label}|(?:and|with|or|against|vs) (?:the )?(?:middle|first|second|third|last)\b))",
++        rf"\b(?:the )?(top|bottom) (?=(?:one\b|{label}|(?:and|with|or|against|vs) (?:the )?(?:middle|first|last)\b))",
+@@ -1254,6 +1199 @@
+-    number = rf"({_INDEX})(?!\.\d| (?:usd|dollars?|euros?|pounds?|stars?|pairs?|sizes?|packs?|pages?|screens?)\b)"
+-    text = re.sub(
+-        rf"\b(?:in|at) (?:spot|position|slot) {number}",
+-        lambda m: " #" + _index(m[1]),
+-        text,
+-    )
++    number = rf"({_INDEX})(?!\.\d| (?:usd|dollars?|euros?|pounds?|stars?|pairs?|sizes?|packs?)\b)"
+@@ -1289,3 +1229 @@
+-        r"(?=$|[,!?;.]| (?:here|there|please|now|again|then|instead(?=[.!?;,]|$)|in that order|in the same way|on (?:this|the) page|"
+-        r"(?:do|would|will) you (?:recommend|pick|choose|suggest|select)|"
+-        r"for (?:the |a )?(?:lowest|highest|cheaper|better|lower|higher|best) (?:cost|price|rating|score)|"
++        r"(?=$|[,!?;.]| (?:here|there|please|now|again|then|in that order|in the same way|on (?:this|the) page|"
+@@ -1326 +1264 @@
+-    r"(?:(?:just |right |immediately )?(?:(before|above|after|below|preceding|following)(?: (?:it|that|them)|(?=[,.!?;]|$))|"
++    r"(?:(?:just |right |immediately )?(?:(before|above|after|below) (?:it|that|them)|"
+@@ -1344,3 +1282 @@
+-        return (
+-            anchor - 1 if relative in {"before", "above", "left", "previous", "preceding"} else anchor + 1
+-        )
++        return anchor - 1 if relative in {"before", "above", "left", "previous"} else anchor + 1
+@@ -1350,23 +1285,0 @@
+-
+-
+-_CARD_ADDRESS = r"(?:#\d+|first|second|third|middle|last)(?: one)?"
+-_CARD_VETO = re.compile(
+-    rf"(?<!\S)({_CARD_ADDRESS}) exclude$"
+-    rf"|(?:(?<!not )(?<!don't )(?<!never )\bexclude"
+-    rf"|[.!?,;] (?:please )?(?:skip|leave out|omit|not|don't consider|do not consider)) (?:the )?({_CARD_ADDRESS})$"
+-)
+-
+-
+-def vetoed_selection(raw: str, group, count: int) -> bool:
+-    """Check the actual selection, including positions supplied by a model or a prior pair."""
+-    if not re.search(
+-        r"\b(?:skip|leave out|omit|exclude|not|don['’]t)\b|不考虑|不选|去掉|排除|别选|不要",
+-        raw,
+-        re.IGNORECASE,
+-    ):
+-        return False
+-    veto = _CARD_VETO.search(normalize(raw))
+-    if not veto:
+-        return False
+-    denied = positions(veto[1] or veto[2], count)
+-    return len(denied) != 1 or not 1 <= denied[0] <= count or denied[0] in group
+@@ -1430,20 +1342,0 @@
+-
+-    # A singular card relative to a numbered one. Preserve invalid
+-    # offsets as #0 so a short page cannot silently change the answer.
+-    def neighbouring_card(match):
+-        pivot = {"first": 1, "second": 2, "third": 3}[match[2]]
+-        if match[3]:
+-            if pivot != 1 or match[1] in {"before", "ahead of", "above"}:
+-                return "#0"
+-            pivot = 2
+-        index = pivot + (-1 if match[1] in {"before", "ahead of", "above"} else 1)
+-        return f"#{index if 1 <= pivot <= count and 1 <= index <= count else 0}"
+-
+-    clean = re.sub(
+-        r"\b(?:the (?:one|item|card|listing|result|option)|(?:you )?(?:put|placed|listed|shown)) "
+-        r"(?:(?:immediately|right|just|directly) )?(behind|after|following|below|ahead of|above|before) "
+-        r"the (first|second|third)( two)?(?: (?:one|item|card|listing|result|option))?"
+-        r"(?=$|[,;.!?]| (?:so|and|or|for|on|there|here|please)\b)",
+-        neighbouring_card,
+-        clean,
+-    )
+@@ -1474,3 +1367,2 @@
+-        r"|\b(?:first|last) (?:settings|conditions|requirements|preferences|terms|ceiling|maximum|cutoff|price limit)\b"
+-        r"|\b(?:my|our) (?:very )?(?:first|last) (?:[a-z-]+ ){1,3}(?:preference|criterion|priority|decision|goal)\b"
+-        r"|\b(?:my|our|the) (?:very )?(?:first|last) (?:way|method) of (?:choosing|judging|picking|selecting|ranking)\b"
++        r"|\b(?:first|last) (?:settings|conditions|requirements|preferences|terms)\b"
++        r"|\b(?:my|our) (?:first|last) (?:[a-z-]+ ){1,3}(?:preference|criterion|priority)\b"
+@@ -1664,6 +1555,0 @@
+-    # In "compare #3 and #1, not #2", the veto is not a third
+-    # selection. Re-evaluate relative positions on the actual page.
+-    if len(result) >= 2 and _CARD_VETO.search(text):
+-        rejected = result.pop()
+-        if rejected in result or not 1 <= rejected <= count:
+-            return [0]
+@@ -1692 +1578,3 @@
+-    if len(result) == 1:
++    if implied and result and set(implied) != set(result):
++        return [0]
++    if len(result) == 1 and not implied:
+@@ -1696,2 +1583,0 @@
+-    if implied and result and set(implied) != set(result):
+-        return [0]
+@@ -1780 +1665,0 @@
+-    source_stock_released: bool = False
+@@ -1909,7 +1793,0 @@
+-            # The contextual complement can end with a pronoun. Keep a
+-            # separate clause naming a donor or a price after the boundary.
+-            filter_text = re.sub(
+-                r"\bto (?:go|wear) (?:with|inside) (?:them|those|these|it|that|this)(?=[,.;!?])",
+-                " ",
+-                filter_text,
+-            )
+@@ -1950,6 +1828 @@
+-        carry = set(
+-            re.findall(
+-                r"\b(?:same |keep (?:the |my )?(?:original |previous |current )?)(budget|brand|color|stock)\b",
+-                text,
+-            )
+-        )
++        carry = set(re.findall(r"\b(?:same|keep (?:the |my )?)(?: )?(budget|brand|color|stock)\b", text))
+--- a/eval/clauses.py
++++ b/eval/clauses.py
+@@ -1 +1 @@
+-"""Replay the sealed category, inventory and choice study with its original service."""
++"""Check implicit category switches and recovery of saved constraints on a new set of conversations."""
+@@ -4,0 +5 @@
++import json
+@@ -5,0 +7 @@
++from datetime import UTC, datetime
+@@ -8,0 +11 @@
++from backend.embeddings import load_catalog
+@@ -12,0 +16 @@
++    condition_probe,
+@@ -13,0 +18,4 @@
++    discourse,
++    history_pairs,
++    implicit_returns,
++    journeys,
+@@ -15,0 +24 @@
++    purpose_probe,
+@@ -19,2 +28,7 @@
+-
+-TASKS = chat.TASKS.with_name("clauses_tasks.jsonl")
++from eval.generalization import sha
++from eval.generalization_report import fraction, table
++from eval.planner_benchmark import planner_digest
++from eval.pointers import mistakes, paired, switches, verify_original
++from scripts.inspect_navigation import inspect
++
++TASKS = conditions.TASKS.with_name("clauses_tasks.jsonl")
+@@ -85,0 +100,82 @@
++def training_inputs(previous):
++    """Verify all three training sets and require identical parent readouts."""
++    import numpy as np
++
++    from eval.train_binding import fingerprint
++
++    path = conditions.ARCHIVE / "versions/review_policy.npz"
++    if sha(path) != previous["review_sha256"]:
++        raise ValueError("Changes to archived weights")
++    _, relations = clause_examples.dataset()
++    _, attributes = attribute_examples.dataset()
++    _, sequences = order_examples.dataset()
++    with np.load(path, allow_pickle=False) as old, np.load(CHECKPOINT, allow_pickle=False) as new:
++        added = {
++            k.replace("condition.", prefix)
++            for k in old.files
++            if k.startswith("condition.")
++            for prefix in ("clause.", "order.")
++        }
++        added.update(
++            (
++                "clauses",
++                "clause_sha256",
++                "orders",
++                "order_sha256",
++                "attributes",
++                "attribute_sha256",
++                "attribute_gate",
++                "attribute_weight",
++            )
++        )
++        if set(old.files) | added != set(new.files) or any(
++            not np.array_equal(old[k], new[k]) for k in old.files
++        ):
++            raise ValueError("Unexpected changes to existing models")
++        data = {"previous_arrays": len(old.files), "new_arrays": len(added)}
++        for field, labels in (("clause", relations), ("attribute", attributes), ("order", sequences)):
++            for key, value in ((field + "s", len(labels)), (field + "_sha256", fingerprint(labels))):
++                if value != new[key].item():
++                    raise ValueError(f"Changed supervision for {field}")
++                data[key] = value
++        return data
++
++
++def signature():
++    previous = chat.protocol(PREVIOUS)
++    code = {p: sha(TASKS.parents[1] / p) for p in (*previous["code_sha256"], *CHANGES)}
++    if {p for p, v in code.items() if previous["code_sha256"].get(p) != v} != set(CHANGES):
++        raise ValueError("Serving changes do not match the control")
++    files = (
++        *previous["measurements"],
++        "clauses.py",
++        "clause_examples.py",
++        "order_examples.py",
++        "attribute_examples.py",
++        "results/conditions/protocol.json",
++        "results/conditions/versions/conditions.patch",
++        "results/conditions/versions/scripts.patch",
++        "results/conditions/versions/review_policy.npz",
++        "../tests/test_clauses.py",
++        "../tests/test_clauses_eval.py",
++        "../scripts/check_clause_decisions.py",
++    )
++    return {
++        "versions": {
++            "rules": planner_digest(),
++            **{k: previous["versions"][k] for k in BASELINES},
++            CONTROL: journeys.control_version(CONTROL, provider=service),
++            NO_ATTRIBUTES: journeys.control_version(NO_ATTRIBUTES, provider=service),
++            LATEST: planner_digest(),
++        },
++        "code_sha256": code,
++        "review_sha256": sha(CHECKPOINT),
++        "training": training_inputs(previous),
++        "measurements": {p: sha(TASKS.parent / p) for p in files},
++        "earlier_sessions": {p.name: sha(p) for p in (*PRIOR, *PRIOR_PROBES)},
++        "memory_turn_limit": 1,
++        "languages": chat.LANGUAGES,
++        "lengths": [list(p) for p in chat.LENGTHS],
++    }
++
++
+@@ -110,0 +207,261 @@
++def design():
++    prior = chat.protocol(PREVIOUS)
++    if sha(conditions.TASKS) != prior["task_sha256"] or any(
++        sha(path) != prior[key]["task_sha256"] for key, path in conditions.PROBES.items()
++    ):
++        raise ValueError("Changed development inputs")
++    extra = set(additional_prompts())
++    data = journeys.design(TASKS, prior=PRIOR, extra=extra)
++    data["matched"] = history_pairs.design(TASKS, PRIOR, extra, tasks=MATCHED)
++    discourse.check_effects(load_queries(MATCHED), load_catalog())
++    sources = (*PRIOR, *PRIOR_PROBES, TASKS, MATCHED)
++    uses = PROBES["purpose"]
++    data["purpose"] = purpose_probe.design(sources, extra, tasks=uses)
++    data["context"] = implicit_returns.design(tasks=PROBES["context"], uses=uses)
++    data["priced"] = implicit_returns.priced_design(tasks=PROBES["priced"], uses=uses)
++    data["stay"] = implicit_returns.stay_design(
++        (*sources, uses, PROBES["context"], PROBES["priced"]), extra, tasks=PROBES["stay"]
++    )
++    data["source"] = condition_probe.design(
++        (*sources, uses, PROBES["context"], PROBES["priced"], PROBES["stay"]), extra, tasks=PROBES["source"]
++    )
++    return data
++
++
++def release(action):
++    path = ARCHIVE / "protocol.json"
++    if action.freeze:
++        if path.exists() or any(p.exists() for p in (TASKS, *PROBES.values())):
++            raise FileExistsError("Freeze before drafting any new test cases")
++        data = signature()
++        for version in (PREVIOUS, LATEST):
++            verify_original(version, data["versions"][version])
++        data["frozen"] = datetime.now(UTC).isoformat()
++        ARCHIVE.mkdir(parents=True, exist_ok=True)
++        with path.open("x") as f:
++            json.dump(data, f, indent=2)
++        print(data["versions"], data["frozen"])
++        return
++    data = json.loads(path.read_bytes())
++    if any(data.get(k) != v for k, v in signature().items()):
++        raise ValueError("Changed service, measurement code or supervision")
++    if action.seal:
++        if "sealed" in data or any(ARCHIVE.rglob("*.gz")):
++            raise FileExistsError("Already recorded or sealed")
++        data.update(design(), sealed=datetime.now(UTC).isoformat())
++        path.write_text(json.dumps(data, indent=2) + "\n")
++        print(data["turns"], data["prior_messages"], data["sealed"])
++        return
++    if (
++        not (
++            datetime.fromisoformat(chat.protocol(PREVIOUS)["sealed"])
++            < datetime.fromisoformat(data["frozen"])
++            < datetime.fromisoformat(data["sealed"])
++        )
++        or sha(TASKS) != data["task_sha256"]
++        or any(sha(path) != data[k]["task_sha256"] for k, path in PROBES.items())
++    ):
++        raise ValueError("Invalid evaluation seal")
++    if action.verify:
++        if any(data[k] != v for k, v in design().items()):
++            raise ValueError("Inconsistent labels or exclusion set")
++        for version in (PREVIOUS, LATEST):
++            verify_original(version, data["versions"][version])
++    return data
++
++
++def model_effects(main, **samples):
++    def passes(run):
++        return sum(r["passed"] for e in run for r in e.rows)
++
++    rows = []
++    for label, runs in (("Main", main), *samples.items()):
++        for component, before, after in (
++            ("Clauses", CONTROL, NO_ATTRIBUTES),
++            ("Attributes", NO_ATTRIBUTES, LATEST),
++        ):
++            old, new = runs[before], runs[after]
++            rows.append(
++                [
++                    label,
++                    component,
++                    *conditions.first_change(old, new),
++                    passes(new) - passes(old),
++                    sum(e.passed for e in new) - sum(e.passed for e in old),
++                ]
++            )
++    return "\n\n".join(
++        (
++            "## Which predictions changed decisions?",
++            (
++                "The first comparison adds the clause and sequence classifiers to old-weights. The second adds the attribute classifier to without-attributes. "
++                "Both comparisons keep the current execution code and all earlier weights fixed. "
++                "For each script we counted only the first change in the recorded plan or reply. Earlier recorded plans and replies must match exactly. "
++                "A tie means both passed or both failed at that first change. The two net columns include all later effects as each service follows its own history."
++            ),
++            table(
++                [
++                    "Sample",
++                    "Predictions added",
++                    "Scripts changed",
++                    "First gain",
++                    "First loss",
++                    "First tie",
++                    "Net turns",
++                    "Net scripts",
++                ],
++                rows,
++            ),
++        )
++    )
++
++
++def completion_chart(meta, runs):
++    from scripts.inspect_navigation import changes
++    from scripts.plot_planner import BLUE, GREEN, SLATE, render
++
++    return render(
++        (
++            ("All conversations", lambda e: True),
++            (
++                "Edited on return",
++                lambda e: any("Changed filters" in tags for _, tags in changes(e.case["turns"])),
++            ),
++            ("23–31 turns", lambda e: len(e.rows) >= 23),
++        ),
++        (
++            ("Discourse", runs["discourse"], BLUE),
++            ("Conditions", runs[PREVIOUS], BLUE),
++            ("Full update", runs[LATEST], GREEN),
++            ("Previous weights", runs[CONTROL], SLATE),
++            ("Local rules", runs["rules"], SLATE),
++        ),
++        f"{meta['episodes']} conversations   ·   {meta['turns']} requests   ·   English, Chinese and bilingual scripts",
++        "Controls on the same conversations",
++        "Edited on return means a shopper revised a previously saved search. Groups overlap.",
++    )
++
++
++def report(meta, runs, development, matched, purpose, context, stay, priced, source):
++    header = [
++        "Service",
++        "Complete",
++        "5–8",
++        "10–15",
++        "23–31",
++        "Correct turns",
++        "Qwen calls",
++        "Fallbacks",
++        "Over budget",
++    ]
++    current = runs[LATEST]
++    selected = {k: runs[k] for k in (PREVIOUS, *UPDATES)}
++    orders = meta["named_transfers"]
++    split = meta["transfer_split"]
++    return (
++        "\n\n".join(
++            (
++                "# Switching products and reusing earlier choices",
++                (
++                    f"The [service and scorer](protocol.json) were frozen at {meta['frozen']}. "
++                    f"The [conversations](../../clauses_tasks.jsonl) were sealed at {meta['sealed']}, before recording. "
++                    f"The test contains {meta['episodes']} conversations, {meta['turns']} requests and {meta['categories']} catalog categories. "
++                    "Each length band has six English, six Chinese and four bilingual conversations. "
++                    "A conversation passes only when every turn has the expected tools, state, selections and constraints. "
++                    "Each service follows its own history, including errors. Only one previous exchange is kept as raw text."
++                ),
++                table(header, [journeys.summary(k, r) for k, r in runs.items()]),
++                (
++                    "Rules uses the local planner. Discourse and conditions are earlier Qwen releases. "
++                    "Old-weights runs the current service with the exact conditions checkpoint. "
++                    f"The [clause classifier](../../clause_examples.py) learned from {meta['training']['clauses']:,} examples "
++                    "to distinguish a saved search, a transfer and a new amount, and to predict the price operator and availability instruction separately. "
++                    f"The [sequence classifier](../../order_examples.py) learned from {meta['training']['orders']:,} prompts "
++                    "that change the page, the time of an earlier choice or the owner of the revised filters. "
++                    f"The [visual and usage descriptions](../../attribute_examples.py) supplied {meta['training']['attributes']:,} prompts "
++                    "to distinguish new requests from follow-ups and identify the category. "
++                    "Without-attributes removes only this last classifier. Old-weights removes all three. "
++                    f"The checkpoint retains all {meta['training']['previous_arrays']} earlier arrays unchanged. "
++                    "The classifiers share one frozen Qwen pass. The last column counts replies displaying any product outside the requested price interval."
++                ),
++                "![Complete conversations overall, after an edit and across 23–31 turns](completion.svg)",
++                (
++                    "The [controlled replay](decisions.md) measures which individual decisions depend on Qwen. "
++                    "It also inspects the filters and the original and most recent choice criteria saved before each return. "
++                    "The [original 245 requests](original/scores.md) are a separate regression check."
++                ),
++                "## Paired conversation outcomes",
++                table(
++                    [
++                        "Full update compared with",
++                        "Gained",
++                        "Lost",
++                        "Both pass",
++                        "Both fail",
++                        "Two-sided sign test",
++                    ],
++                    [[k, *paired(r, current)] for k, r in runs.items() if k != LATEST],
++                ),
++                (
++                    "The sign tests use complete conversations, with ties omitted. They describe these hand-authored scripts. "
++                    "The comparisons overlap, with no adjustment for multiple tests. Turn counts are correlated within a conversation."
++                ),
++                table(
++                    ["Service", "English", "Chinese", "Bilingual"],
++                    [
++                        [
++                            k,
++                            *[
++                                fraction([e for e in r if e.case["language"] == lang])
++                                for lang in chat.LANGUAGES
++                            ],
++                        ]
++                        for k, r in selected.items()
++                    ],
++                ),
++                model_effects(runs, Purpose=purpose, Context=context, Priced=priced, Stay=stay),
++                "## Switching categories and borrowing a budget",
++                switches(selected),
++                (
++                    f"The wording checks include {meta['prior_messages']:,} distinct prior messages and a second check that masks "
++                    "category names and amounts. The scripts have distinct category sequences. "
++                    f"The {meta['transfer_pairs']['new']} named pairs avoid the {meta['transfer_pairs']['earlier']} previously detected pairs in both directions. "
++                    f"{orders['Target first']} transfers name the target first and {orders['Source first']} name the budget owner first. "
++                    f"One name falls outside the {len(split['sampled_categories'])} categories sampled by the reference classifier on {split['one']} requests. "
++                    f"Both names fall outside on {split['both']}. The catalog is shared, and Qwen may have seen these words during pretraining."
++                ),
++                journeys.transfer_table(selected),
++                journeys.transfer_table(runs, split=True),
++                "## Returning after a detour",
++                journeys.gap_table(selected),
++                (
++                    "A visit includes inspecting cards or changing pages. The gap counts requests between leaving and returning to the category. "
++                    "Correct history requires every earlier turn to pass for that version. Every long script has a return on turn 21 or later after ten or more intervening requests."
++                ),
++                journeys.operations(selected),
++                "## First failures on the new scripts",
++                mistakes(current),
++                history_pairs.report(matched, tasks=MATCHED),
++                discourse.visible_changes(matched),
++                condition_probe.report(source, tasks=PROBES["source"]),
++                purpose_probe.report(purpose, LATEST, tasks=PROBES["purpose"]),
++                implicit_returns.report(purpose, context, LATEST, tasks=PROBES["context"]),
++                implicit_returns.priced_report(priced, tasks=PROBES["priced"]),
++                implicit_returns.stay_report(stay, tasks=PROBES["stay"]),
++                "## Development replay",
++                (
++                    "The [preceding 48 conversations](../conditions/README.md) informed development. "
++                    "This table excludes them from the new scores. The first row uses the original recording. "
++                    "The other rows are new runs on those same older scripts."
++                ),
++                table(header, [journeys.summary(k, r) for k, r in development.items()]),
++                (
++                    "Run `make eval-clauses` for a new recording outside the archive, or `make verify-clauses` to rescore the saved replies. "
++                    "Use `python -m eval.clauses --inspect ID` to see individual steps."
++                ),
++            )
++        )
++        + "\n"
++    )
++
++
+@@ -122,4 +479,47 @@
+-    if args.freeze or args.seal:
+-        parser.error("This study was already sealed")
+-    from eval.transfer_snapshot import replay_module
+-
++    meta = release(args)
++    if not meta:
++        return
++    folder = args.run or ARCHIVE
++
++    def evaluate(name, tasks, versions, manifest):
++        directory = folder / name
++        if args.run:
++            print("Sample", name or "main", flush=True)
++            chat.record(
++                directory,
++                versions,
++                tasks,
++                service,
++                capture_categories=name in {"purpose", "context", "priced"},
++            )
++        return chat.grade(directory, manifest, versions=versions, tasks=tasks)
++
++    runs = evaluate("", TASKS, VERSIONS, meta)
++    groups = {
++        k: evaluate(
++            k, path, CONTROLS if k in {"matched", "source"} else DESCRIPTION_CONTROLS, {**meta, **meta[k]}
++        )
++        for k, path in PROBES.items()
++    }
++    if args.inspect:
++        for sample, run in {"": runs, **groups}.items():
++            for e in run.get(args.version, ()):
++                if e.case["id"] == args.inspect:
++                    if sample in {"purpose", "context", "priced"}:
++                        for step, row in zip(e.case["turns"], e.rows, strict=True):
++                            print(step["say"], "proposed", row["article"], "passed", row["passed"])
++                            print("Expected", step.get("require", {}), step["filters"])
++                            print("Active", row["response"]["agent"]["filters"])
++                    else:
++                        inspect(e)
++                    return
++        parser.error("Unknown conversation for this service")
++    prior = chat.protocol(PREVIOUS)
++    development = chat.grade(conditions.ARCHIVE, prior, versions=(PREVIOUS,), tasks=conditions.TASKS)
++    development.update(
++        evaluate("development", conditions.TASKS, UPDATES, {**meta, "task_sha256": prior["task_sha256"]})
++    )
++    text = report(meta, runs, development, **groups)
++    dest = folder / "README.md"
++    chart = folder / "completion.svg"
++    svg = completion_chart(meta, runs)
+@@ -127,3 +527,12 @@
+-        action = ["--run", str(args.run.resolve())]
+-    elif args.inspect:
+-        action = ["--inspect", args.inspect, "--version", args.version]
++        dest.write_text(text)
++        chart.write_text(svg)
++    elif dest.read_text() != text or chart.read_text() != svg:
++        raise ValueError("Report differs from the saved responses")
++    if args.replicas:
++        for name, source in (
++            ("", TASKS),
++            ("matched", MATCHED),
++            ("context", PROBES["context"]),
++            ("source", PROBES["source"]),
++        ):
++            chat.replicas(folder / name, source, LATEST)
+@@ -131,2 +540 @@
+-        action = ["--verify" if args.verify else "--replicas"]
+-    replay_module(LATEST, "eval.clauses", *action)
++        print(text)
+--- a/eval/planner_benchmark.py
++++ b/eval/planner_benchmark.py
+@@ -45 +44,0 @@
+-        "backend/evidence.py",
+--- a/eval/train_review.py
++++ b/eval/train_review.py
+@@ -8 +8 @@
+-from backend import clauses, conditions, evidence, grounding, temporal
++from backend import clauses, conditions, grounding, temporal
+@@ -35 +34,0 @@
+-from .evidence_examples import dataset as instruction_dataset
+@@ -246,29 +244,0 @@
+-def fit_category(cache):
+-    """Predict the product conditional on a request for a new list.
+-
+-    A follow-up can mention the very same attributes as a purchase.
+-    It is a negative for the switch gate, but supplies no target here.
+-    """
+-    from backend.qwen_policy import Readout, features
+-
+-    from .evidence_examples import named_products
+-    from .train_policy import embeddings
+-
+-    batches, labels = named_products()
+-    readout = Readout()
+-    names = readout.heads["article"][0]
+-    design = [
+-        grounding.mean_features(features(embeddings(rows, cache / name), readout.center, readout.scale))
+-        for name, rows in batches.items()
+-    ]
+-    targets = [
+-        names.index(labels[prompt(row.state, row.message)]) for rows in batches.values() for row in rows
+-    ]
+-    y = np.eye(len(names), dtype=np.float32)[targets]
+-    return {
+-        "category_examples": len(labels),
+-        "category_sha256": fingerprint(labels),
+-        "category_weight": ridge(np.concatenate(design), y).astype(np.float16),
+-    }
+-
+-
+@@ -314 +283,0 @@
+-    instruction_batches, instructions = instruction_dataset()
+@@ -337,2 +305,0 @@
+-        "instructions": len(instructions),
+-        "instruction_sha256": fingerprint(instructions),
+@@ -360 +326,0 @@
+-        ("instruction.", instructions, ("request",), evidence.TAGS, instruction_batches, evidence.SIZES),
+@@ -389,2 +354,0 @@
+-    values.update(fit_category(cache))
+-    print("category inputs", values["category_examples"], values["category_sha256"], flush=True)
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -42 +41,0 @@
+-    "clauses": "conditions",
+@@ -151 +149,0 @@
+-            "clauses",

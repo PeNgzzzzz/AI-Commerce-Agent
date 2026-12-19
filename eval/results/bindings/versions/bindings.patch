@@ -1,0 +1,281 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -245,6 +245,3 @@
+-            and re.match(
+-                r"^(?:(?:please |could you |can you )?(?:new search|start a new search)\b"
+-                r"|(?:请|麻烦|帮我|给我|可以|能否|能不能|再|先|\s)*(?:重新搜索|重新找))",
+-                request.raw.strip(),
+-                re.IGNORECASE,
+-            )
++            and request.raw.strip()
++            .lower()
++            .startswith(("new search", "start a new search", "重新搜索", "重新找"))
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -22 +21,0 @@
+-REFERENCE_MARGIN = 3.0
+@@ -193 +192 @@
+-    if 1 <= len(valid) <= 2 and req.changes.excluded_subcategories and treatment in {"redirect", "recall"}:
++    if len(valid) == 2 and req.changes.excluded_subcategories and treatment in {"redirect", "recall"}:
+@@ -204,2 +202,0 @@
+-    if len(valid) == 1:
+-        return {"first": logits[by_name[valid[0]]]}
+@@ -213,7 +210 @@
+-    # Three named categories cannot identify a unique donor/recipient pair
+-    # for an all-filter transfer. Score the admissible joint actions before
+-    # the general treatment prediction can bypass the mention classifiers.
+-    category_choice = len(names) == 3 and (
+-        treatment in {"redirect", "recall"} or (treatment == "carry_filters" and not req.carry)
+-    )
+-    if not transfer and not category_choice:
++    if not transfer and not (len(names) == 3 and treatment in {"redirect", "recall"}):
+@@ -559,4 +550 @@
+-                    price_edit = not req.invalid_budget and (
+-                        req.changes.min_price is not None or req.changes.max_price is not None
+-                    )
+-                    treatment = resolve_history(result, intent, treatment, price_edit=price_edit)
++                    treatment = resolve_history(result, intent, treatment)
+@@ -579,0 +568 @@
++                        resolve_operation(result, intent)
+@@ -581,8 +570,3 @@
+-                        action, targets = category_pair(intent, order, valid)
+-                        if treatment != "carry_filters" or supports_binding(
+-                            result["treatment"], action, targets, local
+-                        ):
+-                            resolve_operation(result, intent)
+-                            result["target"] = targets
+-                            result["treatment"][action] = result["treatment"].pop(treatment)
+-                            treatment = action
++                        action, result["target"] = category_pair(intent, order, valid)
++                        result["treatment"][action] = result["treatment"].pop(treatment)
++                        treatment = action
+@@ -615 +599 @@
+-def resolve_history(result, intent, treatment, *, price_edit=False):
++def resolve_history(result, intent, treatment):
+@@ -632,9 +615,0 @@
+-    if rank == "unknown" and price_edit and route == "edit" and treatment == "literal":
+-        # The history head can identify a possible return without identifying
+-        # a slot. Require a clear advantage over an executable model-proposed
+-        # price edit. Specific saved ranks still compete on their usual score.
+-        # Cap that extra weight at the weaker of the two model votes. A
+-        # tentative edit must not suppress an otherwise strong clarification.
+-        disagreement += min(
+-            REFERENCE_MARGIN, routes["edit"] - routes["new"], actions["literal"] - actions["recall"]
+-        )
+@@ -689,23 +663,0 @@
+-
+-
+-def supports_binding(treatments, action, targets, local):
+-    """Can a grounded action replace an ambiguous three-name transfer?
+-
+-    The local and joint predictions must agree on both the action and
+-    its object. Compare the local winning margin with the cost of
+-    overriding the general proposal. Otherwise the executor asks who
+-    should receive the filters instead of guessing a donor.
+-    """
+-    if local is None:
+-        return False
+-    choices = sorted(
+-        (score, role, option)
+-        for role, row in zip(SPAN_ROLES, local.tolist(), strict=True)
+-        for option, score in zip(SPAN_ACTIONS, row, strict=True)
+-    )
+-    score, role, option = choices[-1]
+-    return (
+-        option == action
+-        and role == max(targets, key=targets.get)
+-        and score - choices[-2][0] > treatments["carry_filters"] - treatments[action]
+-    )
+@@ -768 +720 @@
+-        and local["literal"] - max(local[k] for k in ("current", "saved", "recall")) >= REFERENCE_MARGIN
++        and local["literal"] - max(local[k] for k in ("current", "saved", "recall")) >= 3
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -173 +173 @@
+-    if plan.treatment in {"recall", "redirect"} and changes.excluded_subcategories:
++    if plan.target and plan.treatment in {"recall", "redirect"}:
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -30,12 +29,0 @@
+-# A passive update can name its operand before the verb. Keep adjustments
+-# *by* an amount, relative changes and approximate prices out of this grammar.
+-_ASSIGN = (
+-    r"(?:(?:(?:is |be |has been )?(?:set|reset|changed|adjusted|updated|raised|lowered|moved|revised) )?"
+-    r"(?:at|to)|is|of)"
+-)
+-_ZH_ASSIGN = (
+-    r"(?:[，,]?\s*(?:能否|可否|能不能|能|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
+-    r"(?:(?:更?改|调整|调|设定|设|定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|是|为)"
+-    r"|(?:需要|要|想)?(?:更?改|调整|调|换|更新)(?:一下|下)?[，,]\s*(?:设定|设|定|改|调)(?:到|为|至|成|在))"
+-)
+-_NO_ITEM = r"(?:nothing (?:is |costs |(?:can|may|should|must) (?:be |cost ))?|not |no )"
+@@ -43,2 +31,2 @@
+-    rf"\b(?:minimum(?: price| limit)?|floor|lower (?:limit|bound))(?: {_LIST})? {_ASSIGN} (?=\$\s*\d)"
+-    rf"|(?:最低限价|最低价|价格下限){_ZH_ASSIGN}?"
++    rf"\b(?:minimum(?: price| limit)?|floor|lower (?:limit|bound))(?: {_LIST})? (?:is |(?:is )?set (?:at|to) |to |of |at )(?=\$\s*\d)"
++    r"|(?:最低限价|最低价|价格下限)(?:(?:设|改|调|定)(?:为|到|成|在)|为|是)?"
+@@ -48 +36 @@
+-    rf"\b(?:{_LIMIT}(?: {_LIST})? {_ASSIGN} "
++    rf"\b(?:{_LIMIT}(?: {_LIST})? (?:is |(?:is )?set (?:at|to) |to |of |at )"
+@@ -51 +39,2 @@
+-    rf"|(?:最高价|限价|(?:价格|预算)?上限|预算)(?:{_ZH_ASSIGN}|(?:麻烦|请)?(?:先|就|暂时)?(?:更?改|调整|调|设定|设|定|换)?)"
++    r"|(?:最高价|限价|(?:价格|预算)?上限|预算)(?:麻烦|请)?(?:先|就|暂时)?"
++    r"(?:(?:更?改|调整|调|设定|设|定|换)(?:到|为|至|成|在)?|是|为)?"
+@@ -60,7 +48,0 @@
+-    # Process assignments after comparative exclusions. Rejecting a
+-    # proposed ceiling does not authorize a floor at the same amount.
+-    text = re.sub(
+-        r"(上限|下限)(?:更新|改|调整|换|设)?(?:成|至|到|为)?\s*[,，:：]?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)",
+-        lambda m: (" at most " if m[1] == "上限" else " at least ") + m[2] + " ",
+-        text,
+-    )
+@@ -99,2 +81 @@
+-    rf"|\b(?:{_NO_ITEM}"
+-    r"(?:over|above|higher than|greater than|more than)"
++    r"|\b(?:(?:nothing|not|no) (?:over|above|higher than|greater than|more than)"
+@@ -115,2 +96 @@
+-    rf"|\b(?:{_NO_ITEM}"
+-    r"(?:under|below|less than|lower than)|(?:minimum(?: price)?|lower bound)(?: of| is| to| at)?)\b|≥"
++    r"|\b(?:(?:nothing|not|no) (?:under|below|less than|lower than)|(?:minimum(?: price)?|lower bound)(?: of| is| to| at)?)\b|≥"
+@@ -316,7 +295,0 @@
+-    # A terminal A-not-A question asks for confirmation of the stated
+-    # amount. A plain negative such as “不行” still blocks the assignment.
+-    text = re.sub(
+-        r"(?<=\d)(\s*(?:美元|美金)?\s*)(?:行不行|好不好|可以不可以|可不可以|成不成)(?=[，,。！？?!]|$)",
+-        r"\1",
+-        text,
+-    )
+@@ -342,0 +316,5 @@
++    text = re.sub(
++        r"(上限|下限)(?:更新|改|调整|换|设)?(?:成|至|到|为)?\s*[,，:：]?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)",
++        lambda m: (" at most " if m[1] == "上限" else " at least ") + m[2] + " ",
++        text,
++    )
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -94,2 +93,0 @@
+-    from .context_policy import REFERENCE_MARGIN
+-
+@@ -101 +99 @@
+-    if abs(logits["current"] - logits["saved"]) < REFERENCE_MARGIN:
++    if abs(logits["current"] - logits["saved"]) < 3.0:
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -437 +437 @@
+-        r"(?:(?:from )?newest to oldest|(?:latest|newest|most recent) first|by recency|work(?:ing)? back(?:wards)?|"
++        r"(?:newest to oldest|latest first|most recent first|by recency|work(?:ing)? back(?:wards)?|"
+@@ -441 +441 @@
+-    numbered = rf"(?:#?\d+(?:st|nd|rd|th)?|number {_INDEX}|first|second|third|fourth|fifth|sixth)"
++    numbered = r"(?:#|number )?(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth)"
+@@ -455 +455 @@
+-    text = re.sub(
++    return re.sub(
+@@ -463,29 +462,0 @@
+-    # Reopening a numbered entry in a history and opening a card on
+-    # the resulting page use different coordinate systems. Attach the
+-    # ordinal to the search verb only when it has a history antecedent.
+-    text = re.sub(
+-        rf"\b{numbered} (?:most|least) recent of (?:my |the |our )?(?:earlier |prior |saved )?{noun}\b",
+-        " ",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b((?:searches|queries|categories|{noun} history|(?:most recent|last|prior) {noun})\b[^.!?;]{{0,68}}?\b"
+-        rf"(?:restore|reopen|resume|revisit|reinstate|return to|bring back|bring up|run) (?:the )?)"
+-        rf"{numbered}(?: one)?(?=$|[,.!?;]| (?:back|again|with|using|and|then|as)\b)",
+-        r"\1",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b((?:searches|queries|categories)\b[^.!?;]{{0,50}}[, ]+(?:{order})[,. ]+"
+-        r"(?:(?:i'd|we'd|i|we|would|like|want|get|please|can|could|you|the) )*)"
+-        rf"{numbered} (?:one )?(?=back|restored|reopened|again)",
+-        r"\1",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b(count(?:ing)? back(?:wards)? to ){numbered}(?= (?:and )?(?:reopen|restore|resume))"
+-        rf"|\b{numbered} entry (?=counting back|starting from)",
+-        r"\1",
+-        text,
+-    )
+-    return text
+@@ -498 +468,0 @@
+-    text = re.sub(r"(?:最新|最近)(?:一次|一份|的)?排(?:在)?第[一1](?![个件款\d])", "按倒序", text)
+@@ -517,3 +487,3 @@
+-        r"((?:搜索|查询|品类|类别|几类|保存的|暂存的|存下来的)(?:里|面|中|的|从|开始|目前|历史|记录|，|,)*"
+-        r"(?:按)?(?:时间)?(?:从)?(?:最近|最新|新到旧|新数|近到远|晚到早|后往前|往[前回]数|倒着?数|倒序)"
+-        r"(?:的|算|起|数|排|开始|往前|往回|，|,|按原条件|重新|重开|打开|恢复|调出|看|我想回到)*)"
++        r"((?:搜索|查询|品类|类别|几类|保存的|暂存的|存下来的)(?:里|面|中|的|从|开始|目前|历史)*"
++        r"(?:按)?(?:时间)?(?:最近|最新|从新到旧|从新数|从近到远|从晚到早|往[前回]数|倒数|倒序)"
++        r"(?:的|算|起|数|排|开始|，|,|重开|打开|恢复|调出|看|我想回到)*)"
+@@ -574,9 +543,0 @@
+-        # Attach a clause-final rejection to its own catalog noun before
+-        # translation erases punctuation. Otherwise the trailing “no” in
+-        # “帽子先不要了。请找背包” would exclude the next category instead.
+-        text = re.sub(
+-            rf"({_ZH_LABEL})(?:我|我们)?(?:暂时|目前|这次)?(?:先)?"
+-            r"(?:不需要|不用|不要|不想要|不考虑|不看|不选)(?:了|啦|吧)?(?=\s*(?:[，,。！？；;.!?]|$))",
+-            r" exclude \1 ",
+-            text,
+-        )
+@@ -690,3 +650,0 @@
+-        # A translated refusal without a noun in its own clause cannot
+-        # negate a noun across a sentence boundary. Keep bare replies.
+-        text = re.sub(r"\b(?:no|not|exclude)\b(?=[\u4e00-\u9fff\s]*[。！？；;!?].*\w)", " ", text)
+@@ -840 +798 @@
+-        r"(?:(?:most |least )?(?:recent|recently|newest|latest|previous|last|earlier|prior|stored|saved|paused|inactive) ){0,4}"
++        r"(?:(?:most |least )?(?:recent|recently|newest|latest|previous|last|earlier|stored|saved|paused|inactive) ){0,4}"
+@@ -891 +849 @@
+-        r"(?:started|began|used|set|chose|decided|picked|compared|recommended|put side by side))\b)",
++        r"(?:started|began|used|chose|decided|picked|compared|recommended|put side by side))\b)",
+--- a/eval/binding_protocol.py
++++ b/eval/binding_protocol.py
+@@ -130,2 +130 @@
+-def candidates(*, extra_scripts=(), extra_requests=()):
+-    """Exclude entire previously seen conversations, including unselected mentions."""
++def reserve():
+@@ -149 +148 @@
+-    for group in chain(json.loads(DEVELOPMENT.read_text()), extra_requests):
++    for group in json.loads(DEVELOPMENT.read_text()):
+@@ -157 +156 @@
+-    for source in chain((entry[0] for entry in REPLAYS.values()), extra_scripts):
++    for source, _, _ in REPLAYS.values():
+@@ -170,5 +168,0 @@
+-    return categories, prices, len(all_groups), len(unseen), pool
+-
+-
+-def reserve():
+-    categories, prices, possible, unseen, pool = candidates()
+@@ -202,2 +196,2 @@
+-        "possible": possible,
+-        "unseen": unseen,
++        "possible": len(all_groups),
++        "unseen": len(unseen),
+--- a/eval/binding_study.py
++++ b/eval/binding_study.py
+@@ -40 +40 @@
+-def collect(folder, tag, *, tasks=TASKS, release="returns"):
++def collect(folder, tag):
+@@ -42,2 +41,0 @@
+-    if tag in ARMS:
+-        source = tasks
+@@ -47 +45 @@
+-        with snapshot(release) as restored:
++        with snapshot("returns") as restored:
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -24 +23,0 @@
+-CONTEXTS["bindings"] = ROOT / "eval/results/bindings"
+@@ -86,7 +85,4 @@
+-        # The two latest services share the exact checkpoint. The manifest
+-        # below still checks its digest before serving the earlier code.
+-        if version != "bindings":
+-            weights = CONTEXTS.get(version, CONTEXTS["context"])
+-            shutil.copyfile(
+-                weights / "versions" / "context_policy.npz", destination / "backend/data/context_policy.npz"
+-            )
++        weights = CONTEXTS.get(version, CONTEXTS["context"])
++        shutil.copyfile(
++            weights / "versions" / "context_policy.npz", destination / "backend/data/context_policy.npz"
++        )

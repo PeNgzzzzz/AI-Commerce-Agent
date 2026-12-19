@@ -1,0 +1,715 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -270 +270 @@
+-SPAN_ROLES = review.TARGETS
++SPAN_ROLES = ("first", "middle", "last")
+@@ -392 +391,0 @@
+-        self.nouns = []
+@@ -406,2 +405 @@
+-                self.nouns = self._load_spans(extra, seeds, "noun.", SPAN_ROLES, ("requested",))
+-                if not self.review or not self.nouns:
++                if not self.review:
+@@ -504 +502 @@
+-            return None, None
++            return
+@@ -507 +505 @@
+-            return None, None
++            return
+@@ -510 +508 @@
+-            return None, None
++            return
+@@ -515,6 +513 @@
+-            local = torch.stack([model(tokens, lengths, spans)[0] for model in members]).mean(0)
+-            nouns = None
+-            if self.nouns and len(order) == len(SPAN_ROLES):
+-                scores = torch.stack([model(tokens, lengths, spans)[0, :, 0] for model in self.nouns])
+-                nouns = dict(zip(SPAN_ROLES, scores.mean(0).tolist(), strict=True))
+-            return local, nouns
++            return torch.stack([model(tokens, lengths, spans)[0] for model in members]).mean(dim=0)
+@@ -550,7 +542,0 @@
+-        votes = None
+-        if self.review and context.mode in {"list", "pair", "focus"}:
+-            import torch
+-
+-            votes = review.predict(
+-                self.review, message, offsets, prefix, torch.from_numpy(tokens), torch.from_numpy(lengths)
+-            )
+@@ -609 +594,0 @@
+-                        vote = review.ranked(intent, vote, votes, REFERENCE_MARGIN)
+@@ -620 +605 @@
+-                    local, nouns = self.mention_scores(
++                    local = self.mention_scores(
+@@ -645 +629,0 @@
+-                            review.named(intent, votes, nouns, REFERENCE_MARGIN)
+@@ -648 +632 @@
+-                            result["treatment"], action, targets, local, votes=votes, nouns=nouns
++                            result["treatment"], action, targets, local
+@@ -700,4 +683,0 @@
+-        if unnamed and treatment == "literal" and not req.invalid_budget:
+-            review.page(result, votes, compared=context.compared, refs=req.refs, margin=REFERENCE_MARGIN)
+-        elif treatment in {"recall", "redirect"}:
+-            review.after_search(result, votes, treatment, REFERENCE_MARGIN)
+@@ -715 +695,6 @@
+-        if votes and (on_pair or switching) and goal in {"price", "rating"}:
++        if self.review and (on_pair or switching) and goal in {"price", "rating"}:
++            import torch
++
++            votes = review.predict(
++                self.review, message, offsets, prefix, torch.from_numpy(tokens), torch.from_numpy(lengths)
++            )
+@@ -808 +793 @@
+-def supports_binding(treatments, action, targets, local, *, votes=None, nouns=None):
++def supports_binding(treatments, action, targets, local):
+@@ -811,3 +796,4 @@
+-    Compare the cost of overriding the general proposal with a separate
+-    vote for the same action and object. Only consider a complete triple
+-    with aligned mentions. The executor otherwise asks for a category.
++    The local and joint predictions must agree on both the action and
++    its object. Compare the local winning margin with the cost of
++    overriding the general proposal. Otherwise the executor asks who
++    should receive the filters instead of guessing a donor.
+@@ -823,12 +809,5 @@
+-    cost = treatments["carry_filters"] - treatments[action]
+-    selected = max(targets, key=targets.get)
+-    if option == action and role == selected and score - choices[-2][0] > cost:
+-        return True
+-    # An explicitly requested transfer never enters this path. Require
+-    # independent, high-margin agreement before resolving an ambiguous one.
+-    if not votes or not nouns or nouns.keys() != targets.keys():
+-        return False
+-    operation, gap = ordinal.winner(votes.location)
+-    noun, lead = ordinal.winner(nouns)
+-    strength = min(gap, lead)
+-    return operation == action and noun == selected and strength >= 2 * REFERENCE_MARGIN and strength > cost
++    return (
++        option == action
++        and role == max(targets, key=targets.get)
++        and score - choices[-2][0] > treatments["carry_filters"] - treatments[action]
++    )
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -50 +50 @@
+-    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:我(?:们)?|咱们)?(?:能否|可否|能不能|能|可以|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
++    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:能否|可否|能不能|能|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
+@@ -93,13 +92,0 @@
+-    # A price can precede the statement of how much the shopper can
+-    # afford. Require the currency as well as the first-person subject.
+-    text = re.sub(
+-        rf"\$\s*(\d+(?:\.\d+)?) (?:is|would be) (?:the )?{_SPEND}\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:i(?:'m| am)|we(?:'re| are)) (?:willing|prepared|happy) to (?:pay|spend) "
+-        r"(?:as much as|up to) (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+@@ -413,14 +399,0 @@
+-# Complete clauses with an explicit non-price object. Leave a trailing
+-# modifier, an unresolved pronoun or a rejected amount untouched.
+-_OLD_SETTINGS = r"(?:之前|先前|以前|原来|上次|旧)的?(?:筛选(?:条件)?|条件|设置)"
+-_DISCARD_SETTINGS = re.compile(
+-    rf"(?:{_OLD_SETTINGS}(?:这回|这次|现在)?(?:全都|都|一律|全部|全)?(?:不用|不要|不留|作废)"
+-    rf"|(?:不要|不用|忽略|去掉|取消|不留){_OLD_SETTINGS})(?:了|吧)?(?=\s*[,，。.!！？?；;]|$)"
+-)
+-OUT_OF_STOCK_EXCLUSION = re.compile(
+-    r"(?:^|(?<=[,，。.!！？?；;]))\s*(?:这次|这回|请|麻烦|那些)?"
+-    r"(?:没(?:有)?(?:货|现货|库存)|缺货|无货)的(?:商品|款式)?(?:就|都|一律)?(?:不要|不看|跳过|不考虑)"
+-    r"(?:了|吧)?(?=\s*[,，。.!！？?；;]|$)"
+-)
+-
+-
+@@ -433,10 +405,0 @@
+-    if re.search(r"\$|美元|美金", text):
+-        # "No conditions except price" scopes the exception to the other
+-        # filters. Inverting the price interval here would reverse the cap.
+-        text = re.sub(
+-            r"\bno (?:other )?(?:conditions|filters|requirements|restrictions) (?:except|apart from) "
+-            r"(?=(?:a |the )?(?:prices?|pricing|budget|up to|at most|at least|under|over)\b)",
+-            " ",
+-            text,
+-        )
+-        text = _DISCARD_SETTINGS.sub(" ", text)
+@@ -523 +486,6 @@
+-    return OUT_OF_STOCK_EXCLUSION.sub(" ", _DISCARD_SETTINGS.sub(" ", text))
++    return re.sub(
++        r"(?:之前|先前|以前|原来|上次|旧)的?(?:筛选(?:条件)?|条件|设置)"
++        r"(?:这回|这次|现在)?(?:全都|都|一律|全部)?(?:不用|不要|不留|作废)(?:了|吧)?(?=[，,。.!！？?]|$)",
++        " ",
++        text,
++    )
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -1 +1 @@
+-"""Predict the page, action, reference order and optional steps from one Qwen pass."""
++"""Score the requested product action and the optional steps around a choice."""
+@@ -3 +2,0 @@
+-from dataclasses import replace
+@@ -5 +3,0 @@
+-from typing import NamedTuple
+@@ -10 +8 @@
+-GOALS = ("list", "compare", "details", "price", "rating", "unsure")
++GOALS = ("list", "compare", "details", "price", "rating")
+@@ -12,6 +10 @@
+-LOCATIONS = ("current", "next", "pair", "history", "recall", "redirect", "other")
+-ADDRESSES = ("first", "last", "absent")
+-TARGETS = ("first", "middle", "last")
+-TASKS = {"goal": GOALS, "review": STEPS, "location": LOCATIONS, "address": ADDRESSES}
+-TAGS = tuple(name + "_" + k for name, choices in TASKS.items() for k in choices)
+-SIZES = tuple(map(len, TASKS.values()))
++TAGS = (*("goal_" + k for k in GOALS), *("review_" + k for k in STEPS))
+@@ -19,7 +11,0 @@
+-
+-
+-class Evidence(NamedTuple):
+-    goals: dict[str, float]
+-    steps: dict[str, float]
+-    location: dict[str, float]
+-    address: dict[str, float]
+@@ -42,6 +28,2 @@
+-        return Evidence(
+-            *(
+-                dict(zip(choices, scores.tolist(), strict=True))
+-                for choices, scores in zip(TASKS.values(), votes.split(SIZES), strict=True)
+-            )
+-        )
++        goal, review = votes.split((len(GOALS), len(STEPS)))
++        return dict(zip(GOALS, goal.tolist(), strict=True)), dict(zip(STEPS, review.tolist(), strict=True))
+@@ -54 +36 @@
+-    goals, steps = evidence[:2]
++    goals, steps = evidence
+@@ -77,105 +58,0 @@
+-
+-
+-def named(intent, evidence, nouns, margin):
+-    """Predict the requested operation and noun independently before joint decoding."""
+-    if evidence is None:
+-        return
+-    source, gap = winner(evidence.location)
+-    if source not in {"recall", "redirect"} or gap < margin:
+-        return
+-    # The joint decoder already sums the sentence, mention and independent
+-    # search evidence. Put the new vote on that combined scale. A return
+-    # or reset applies equally to all three candidate nouns.
+-    intent["action"][source] += 8 * gap
+-    if not nouns:
+-        return
+-    role, strength = winner(nouns)
+-    if strength >= margin:
+-        # This score supports the same noun under either operation. The
+-        # decoder still projects away explicitly excluded categories.
+-        intent["target"][role] += 4 * strength
+-
+-
+-def ranked(intent, vote, evidence, margin):
+-    """Combine the position of the search reference with token roles.
+-
+-    A card instruction can come before the search. Require the predicted
+-    location to identify the same slot as at least one distance model.
+-    Never invent a saved slot or alter a product/price literal here.
+-    """
+-    if vote is None or evidence is None or len(vote.roles) not in (2, 3):
+-        return vote
+-    source, lead = winner(evidence.location)
+-    address, gap = winner(evidence.address)
+-    strength = min(gap, lead)
+-    if source != "history" or address == "absent" or strength < margin:
+-        return vote
+-    from .ordinal import RANKS
+-
+-    index = 0 if address == "first" else len(vote.roles) - 1
+-    number, search, card, other = vote.roles[index]
+-    if not 1 <= number <= 4 or RANKS[number - 1] not in (
+-        winner(vote.history)[0],
+-        winner(intent["history"])[0],
+-    ):
+-        return vote
+-    if any(i != index and s - max(c, o) >= margin for i, (_, s, c, o) in enumerate(vote.roles)):
+-        return vote
+-    roles = vote.roles.copy()
+-    roles[index] = (number, search + strength, card, other)
+-    history = vote.history.copy()
+-    history[RANKS[number - 1]] += strength
+-    return replace(vote, roles=roles, history=history)
+-
+-
+-def page(scores, evidence, *, compared, refs, margin):
+-    """Resolve whether explicit card commands stay here, advance, or use the last pair."""
+-    if evidence is None:
+-        return
+-    location, confidence = winner(evidence.location)
+-    goal, gap = winner(evidence.goals)
+-    strength = min(confidence, gap)
+-    route = max(scores["route"], key=scores["route"].get)
+-    current = max(scores["goal"], key=scores["goal"].get)
+-    if route not in ("current", "next") or current not in GOALS or confidence < margin:
+-        return
+-    scope = max(scores["scope"], key=scores["scope"].get)
+-    if location == "pair":
+-        if (
+-            gap < margin
+-            or refs
+-            or len(compared) != 2
+-            or scope == "opening"
+-            or goal not in ("price", "rating", "compare")
+-        ):
+-            return
+-        scores["scope"]["pair"] += WEIGHT * strength
+-        location = "current"
+-    elif location not in ("current", "next") or not refs:
+-        return
+-    elif goal == "list" or len(refs) != (1 if goal == "details" else 2):
+-        # A partial reference or an instruction involving a third item
+-        # needs the existing scope model, including its clarification paths.
+-        return
+-    elif gap >= margin and scope not in ("except", "with_focus", "before_focus"):
+-        scores["scope"]["mentioned"] += strength
+-    # Explicit references can locate the page even when the model is
+-    # unsure how to choose between two products. Score those independently.
+-    scores["route"][location] += 2 * confidence
+-    if gap >= (2 * margin if goal == "unsure" else margin):
+-        scores["goal"][goal] += WEIGHT * gap
+-
+-
+-def after_search(scores, evidence, treatment, margin):
+-    """A deferred errand need not request any operation on the new list."""
+-    if evidence is None:
+-        return
+-    source, gap = winner(evidence.location)
+-    target = "history" if "history" in scores else treatment
+-    if source != target or source not in ("recall", "redirect", "history") or gap < margin:
+-        return
+-    goals = scores["goal"]
+-    primary = max(goals, key=goals.get)
+-    goal, strength = winner(evidence.goals)
+-    if primary in GOALS and goal in goals and strength >= margin:
+-        goals[goal] += min(strength, gap)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -13 +12,0 @@
+-    OUT_OF_STOCK_EXCLUSION,
+@@ -544,8 +542,0 @@
+-    if "available stock" in text:
+-        text = re.sub(
+-            r"\b((?:\w+n't|not|never|no|except|exclude|avoid|without)\b[^,.!?;]*?)?"
+-            r"\bfrom (?:the )?available stock\b",
+-            lambda match: match[0] if match[1] else " in stock ",
+-            text,
+-        )
+-    text = OUT_OF_STOCK_EXCLUSION.sub(" in stock ", text)
+@@ -825,8 +815,0 @@
+-    # In "turn the page first" the adverb orders the actions. Keep
+-    # "the first on this page" and every actual card coordinate.
+-    clean = re.sub(
+-        r"\b(?:turn|flip|change|load|move to|go to|advance to|flip to) (?:the |a )?(?:next |new )?page "
+-        r"first(?=[.,!?;]|$| (?:then|and)\b)",
+-        " ",
+-        clean,
+-    )
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -34 +34 @@
+-ARMS = ("parent", "parser", "context", "no-spans", "recent-only", "without-message")
++ARMS = ("parent", "parser", "context", "no-spans", "recent-only")
+@@ -38,2 +38,2 @@
+-BASE_TASKS = SOURCE / "review_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/reviews"
++BASE_TASKS = SOURCE / "interval_tasks.jsonl"
++BASE_ARCHIVE = SOURCE / "results/intervals"
+@@ -46,2 +46 @@
+-    "intervals": (SOURCE / "interval_tasks.jsonl", SOURCE / "results/intervals/protocol.json"),
+-    "reviews": (BASE_TASKS, BASE_PROTOCOL),
++    "intervals": (BASE_TASKS, BASE_PROTOCOL),
+@@ -49,2 +48,2 @@
+-REPLAYS = ("reviews",)
+-TASKS = SOURCE / "transition_tasks.jsonl"
++REPLAYS = ("intervals",)
++TASKS = SOURCE / "review_tasks.jsonl"
+@@ -52,2 +51 @@
+-    SOURCE / f"{name}_development.json"
+-    for name in ("reopen", "ordinal", "limit", "interval", "review", "transition")
++    SOURCE / f"{name}_development.json" for name in ("reopen", "ordinal", "limit", "interval", "review")
+@@ -55 +53 @@
+-ARCHIVE = SOURCE / "results/transitions"
++ARCHIVE = SOURCE / "results/reviews"
+@@ -61 +59 @@
+-    """Apply just the new filter grammar to a verified copy of the preceding service."""
++    """Apply just the new price grammar to a verified copy of the preceding service."""
+@@ -66 +64 @@
+-    with snapshot("reviews") as root:
++    with snapshot("intervals") as root:
+@@ -69,2 +67 @@
+-        for name in ("backend/prices.py", "backend/shopping_language.py"):
+-            shutil.copyfile(SOURCE.parent / name, root / name)
++        shutil.copyfile(SOURCE.parent / "backend/prices.py", root / "backend/prices.py")
+@@ -90 +86,0 @@
+-    result["code_sha256"]["backend/review.py"] = sha(SOURCE.parent / "backend/review.py")
+@@ -95,7 +91 @@
+-        changed
+-        != {
+-            "backend/prices.py",
+-            "backend/shopping_language.py",
+-            "backend/context_policy.py",
+-            "backend/review.py",
+-        }
++        changed != {"backend/prices.py", "backend/context_policy.py", "eval/planner_benchmark.py"}
+@@ -104,0 +95 @@
++    result["code_sha256"]["backend/review.py"] = sha(SOURCE.parent / "backend/review.py")
+@@ -116 +106,0 @@
+-        "policy_ablation.py",
+@@ -121,3 +110,0 @@
+-        "transition_examples.py",
+-        "results/reviews/versions/reviews.patch",
+-        "results/reviews/versions/review_policy.npz",
+@@ -139 +125,0 @@
+-        "replay_reviews.py",
+@@ -155,2 +140,0 @@
+-    if sha(BASE_ARCHIVE / "versions/review_policy.npz") != parent["review_sha256"]:
+-        raise ValueError("Previous choice model changed")
+@@ -162 +145,0 @@
+-            or data["noun.seeds"].tolist() != result["readout_seeds"]
+@@ -166,11 +149 @@
+-            k: data[k].item()
+-            for k in (
+-                "examples",
+-                "training_sha256",
+-                "programs",
+-                "locations",
+-                "addresses",
+-                "targets",
+-                "target_sha256",
+-                "epochs",
+-            )
++            k: data[k].item() for k in ("examples", "training_sha256", "programs", "epochs")
+@@ -237 +209,0 @@
+-    from .train_review import categories as category_labels
+@@ -241 +212,0 @@
+-    nouns = category_labels(reviews)
+@@ -246,6 +217 @@
+-            or len(nouns) != int(data["targets"])
+-            or fingerprint(nouns) != data["target_sha256"].item()
+-            or any(
+-                sum(label[i] >= 0 for _, label in plans.values()) != int(data[field])
+-                for i, field in enumerate(("programs", "locations", "addresses"), 1)
+-            )
++            or sum(label[1] >= 0 for _, label in plans.values()) != int(data["programs"])
+@@ -254,2 +220,2 @@
+-    # Reuse the earlier scheduled and numbered inputs. Audit every new
+-    # page instruction, including categories named only to put them off.
++    # The scheduled batch belongs to the earlier intent training set.
++    # The new batch has only an unnamed pair or a single product type.
+@@ -268,9 +234,4 @@
+-    for name, batch in reviews:
+-        if name in {"scheduled", "ordinals"}:
+-            continue
+-        for row, _ in batch:
+-            count = len(named_spans(row.message, vocabulary))
+-            allowed = (3,) if row.target else (0, 1)
+-            if count not in allowed:
+-                raise ValueError(f"Unexpected article count in {name}: {row.message}")
+-            requests.append([row.message])
++    for row, _ in chain.from_iterable(batch for name, batch in reviews if name != "scheduled"):
++        if len(named_spans(row.message, vocabulary)) > 1:
++            raise ValueError("Review training supplied a category combination")
++        requests.append([row.message])
+@@ -303 +264 @@
+-            return hashlib.sha256(f"transitions/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"reviews/{i}/{key}".encode()).digest()
+@@ -533,3 +494 @@
+-    from .transition_examples import transition_batches
+-
+-    additions.extend(row.message for _, batch in transition_batches() for row, _ in batch)
++
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -9 +8,0 @@
+-from unittest.mock import patch
+@@ -12 +10,0 @@
+-from . import branch_replay
+@@ -18 +15,0 @@
+-from .policy_ablation import digest, stimulus
+@@ -21,55 +17,0 @@
+-
+-
+-def mask_prompt(stack, cases, arm):
+-    """Hide language only inside the transformer's last prompt. Retain all slot features."""
+-    from backend import qwen_policy
+-
+-    from .context_study import instrument
+-
+-    events = instrument(stack, cases, arm)
+-
+-    def encode_prompt(state, text):
+-        event = events[-1]
+-        value = stimulus(state, text, arm if event["final"] else None)
+-        event["encoder_sha256"] = digest(value)
+-        return value
+-
+-    stack.enter_context(patch.object(qwen_policy, "prompt", encode_prompt))
+-    return events
+-
+-
+-def check_prompts(full, hidden):
+-    """Verify every encoder input, shared history and earlier tool result."""
+-    for original, control in zip(full, hidden, strict=True):
+-        if original.case != control.case:
+-            raise ValueError("Changed input in language control")
+-        turns = original.case["turns"]
+-        for i, (turn, a, b) in enumerate(zip(turns, original.rows, control.rows, strict=True)):
+-            last = i == len(turns) - 1
+-            history = a["history"]
+-            if a["calls"]:
+-                if not history or history["actual"] != history["used"] or last != history["final"]:
+-                    raise ValueError("Missing unmodified session at the model boundary")
+-                value = stimulus(history["mode"], turn["say"], "without-message" if last else None)
+-                history = {**history, "encoder_sha256": digest(value)}
+-            if b["history"] != history or a["origin"] != b["origin"] or len(a["calls"]) != len(b["calls"]):
+-                raise ValueError("Changed history, prompt or routing in language control")
+-            if (not last or not a["calls"]) and (a["plan"] != b["plan"] or a["response"] != b["response"]):
+-                raise ValueError("Language control changed a prefix or non-model action")
+-
+-
+-def language_effect(full, hidden):
+-    def tools(row):
+-        return [step["name"] for step in row["response"]["agent"]["steps"]]
+-
+-    pairs = [(a.rows[-1], b.rows[-1]) for a, b in zip(full, hidden, strict=True) if a.rows[-1]["calls"]]
+-    plans = sum(a["plan"] != b["plan"] for a, b in pairs)
+-    actions = sum(tools(a) != tools(b) for a, b in pairs)
+-    return (
+-        "Without-message hides the final request from Qwen alone. The service still processes the original "
+-        "words for category, price, position and other explicit features. The planner retains the same session. "
+-        f"Of {len(pairs):,} final requests sent to the model, {plans:,} changed the proposed plan "
+-        f"and {actions:,} changed the ordered tool names. The test checks every prompt digest, earlier response "
+-        "and state snapshot. A blank prompt is an artificial intervention. It measures dependence on text "
+-        "and does not simulate a standalone rules policy."
+-    )
+@@ -81,5 +22,0 @@
+-    elif tag == "without-message":
+-        if base.packed(folder, tag).exists():
+-            raise FileExistsError("Choose a fresh directory for a new recording")
+-        with patch.object(branch_replay, "instrument", mask_prompt):
+-            branch_replay.record(folder, tag, TASKS)
+@@ -97 +34 @@
+-        base.collect(folder, tag, tasks=TASKS, release="reviews")
++        base.collect(folder, tag, tasks=TASKS, release="intervals")
+@@ -115,2 +51,0 @@
+-    if "without-message" in results:
+-        check_prompts(results["context"], results["without-message"])
+@@ -254,2 +189,2 @@
+-                        ("Filter grammar", "parent", "parser"),
+-                        ("Action model", "parser", "context"),
++                        ("Price grammar", "parent", "parser"),
++                        ("Step classifier", "parser", "context"),
+@@ -329 +264 @@
+-                "# Does the action belong on this page or on an earlier search?",
++                "# Can the agent use a comparison and still recover a prior search?",
+@@ -338 +273 @@
+-                    f"The [scripts](../../transition_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../review_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -366,3 +301,3 @@
+-                    "The parent runs the [previous service](../reviews/README.md). The parser control uses that same service "
+-                    "with updated [amount](../../../backend/prices.py) and [availability](../../../backend/shopping_language.py) validation. The context service also runs the [new action model](../../../backend/review.py) on the same Qwen states. "
+-                    "No-spans removes the local category, source and ordinal classifiers for the final request while retaining the new action model. "
++                    "The parent runs the [previous service](../intervals/README.md). The parser control uses that same service "
++                    "with just the [new price grammar](../../../backend/prices.py). The context service also runs a [step classifier](../../../backend/review.py) on the same Qwen states. "
++                    "No-spans removes the local category, source and ordinal classifiers for the final request while retaining the new step classifier. "
+@@ -372 +306,0 @@
+-                language_effect(current, results["without-message"]),
+@@ -555 +489 @@
+-            ("New filter parser", results["parser"], BLUE),
++            ("New price parser", results["parser"], BLUE),
+@@ -572 +506 @@
+-        folder / "replay" / "reviews",
++        folder / "replay" / "intervals",
+@@ -584 +518 @@
+-            "[Earlier comparison test](../reviews/README.md)",
++            "[Earlier price test](../intervals/README.md)",
+@@ -598 +532 @@
+-                    "The preceding test exposed unwanted page changes, mistakes on references to an earlier list and errors in parsing price filters. Its prompts, histories and named triples are excluded from the fresh sample. "
++                    "The preceding test exposed unnecessary comparisons and gaps in price parsing. Its prompts, histories and named triples are excluded from the fresh sample. "
+--- a/eval/review_examples.py
++++ b/eval/review_examples.py
+@@ -78,3 +77,0 @@
+-    location: str = ""
+-    address: str = ""
+-    target: str = ""
+@@ -280 +277 @@
+-                yield Instruction(state, text, goal, review, "pair" if page else "")
++                yield Instruction(state, text, goal, review)
+--- a/eval/train_review.py
++++ b/eval/train_review.py
+@@ -1 +1 @@
+-"""Fit independent action and category models on cached token states from the same Qwen pass."""
++"""Fit the step classifier on existing planning examples and new minimal pairs."""
+@@ -8,3 +8 @@
+-from backend.constraints import CatalogVocabulary
+-from backend.context_policy import named_spans, span_network
+-from backend.embeddings import load_catalog
++from backend.context_policy import span_network
+@@ -13,10 +11 @@
+-from backend.review import (
+-    ADDRESSES,
+-    CHECKPOINT,
+-    GOALS,
+-    LOCATIONS,
+-    SIZES,
+-    STEPS,
+-    TAGS,
+-    TARGETS,
+-)
++from backend.review import CHECKPOINT, GOALS, STEPS, TAGS
+@@ -25 +13,0 @@
+-from .ordinal_examples import training_data
+@@ -30,25 +17,0 @@
+-from .transition_examples import transition_batches
+-
+-
+-def labels_for(source, row):
+-    """Only supervise reference order on an unnamed return with product coordinates."""
+-    if source == "scheduled":
+-        return row.treatment, ""
+-    if source in ("prior", "steps"):
+-        return "pair", ""
+-    if source == "ordinals":
+-        if not row.rank:
+-            return (row.source if row.source in {"recall", "redirect"} else "other"), ""
+-        if row.rank == "page":
+-            return "current", ""
+-        if len(row.roles) < 2:
+-            return "history", ""
+-        address = "absent"
+-        if row.roles[0] == 0:
+-            address = "first"
+-        elif row.roles[-1] == 0:
+-            address = "last"
+-        elif 0 in row.roles:
+-            address = ""
+-        return "history", address
+-    return getattr(row, "location", ""), getattr(row, "address", "")
+@@ -63,2 +25,0 @@
+-        ("ordinals", [(r, None) for r in training_data()]),
+-        *transition_batches(),
+@@ -67,3 +28 @@
+-    for source, batch in batches:
+-        if source in {"postponed", "priorities"}:
+-            continue
++    for _, batch in batches:
+@@ -74,13 +33,2 @@
+-            review = (
+-                STEPS.index(getattr(row, "review", "none")) if row.goal in ("price", "rating") else -100
+-            )
+-            location, address = labels_for(source, row)
+-            label = (
+-                [(0, len(row.message.strip()), 0)],
+-                [
+-                    GOALS.index(row.goal),
+-                    review,
+-                    LOCATIONS.index(location) if location else -100,
+-                    ADDRESSES.index(address) if address else -100,
+-                ],
+-            )
++            review = STEPS.index(row.review) if row.goal in ("price", "rating") else -100
++            label = ([(0, len(row.message.strip()), 0)], [GOALS.index(row.goal), review])
+@@ -90,20 +37,0 @@
+-
+-
+-def categories(batches):
+-    """One shared scalar per noun. Labels identify an object independently of the search action."""
+-    vocabulary = CatalogVocabulary(load_catalog())
+-    labels = {}
+-    for source, batch in batches:
+-        if source not in {"scheduled", "postponed", "priorities", "switches"}:
+-            continue
+-        for row, _ in batch:
+-            if not row.target:
+-                continue
+-            nouns = named_spans(row.message.strip(), vocabulary)
+-            if len(nouns) != len(TARGETS) or len({n for _, _, n in nouns}) != len(TARGETS):
+-                raise ValueError("Expected three distinct category mentions")
+-            text = prompt(row.state, row.message)
+-            label = (nouns, [TARGETS.index(row.target)])
+-            if labels.setdefault(text, label) != label:
+-                raise ValueError("Conflicting category labels")
+-    return labels
+@@ -117,3 +45 @@
+-    nouns = spans.shape[1] == len(TARGETS)
+-    sizes = (len(TARGETS),) if nouns else SIZES
+-    model = span_network(bank.shape[1], 1 if nouns else len(TAGS))
++    model = span_network(bank.shape[1], len(TAGS))
+@@ -123 +49 @@
+-        correct = [0] * len(sizes)
++        correct = [0, 0]
+@@ -127,2 +53 @@
+-            raw = model(bank[slots], lengths, spans[batch])
+-            scores = raw[:, :, 0] if nouns else raw[:, 0]
++            scores = model(bank[slots], lengths, spans[batch])[:, 0]
+@@ -130 +55 @@
+-            for j, logits in enumerate(scores.split(sizes, dim=1)):
++            for j, logits in enumerate(scores.split((len(GOALS), len(STEPS)), dim=1)):
+@@ -146 +71,6 @@
+-    names = categories(batches)
++    digest = fingerprint(labels)
++    print("Inputs", len(labels), digest, flush=True)
++    bank, order, spans, targets, _ = tensors(batches, labels, cache, owner=False)
++    programs = int((targets[:, 1] != -100).sum())
++    print("Optional steps", programs, flush=True)
++    members = [fit(bank, order, spans, targets, seed=seed, epochs=epochs) for seed in READOUT_SEEDS]
+@@ -148,0 +79 @@
++        "shape": [bank.shape[1]],
+@@ -150,3 +81,2 @@
+-        "training_sha256": fingerprint(labels),
+-        "target_sha256": fingerprint(names),
+-        "targets": len(names),
++        "programs": programs,
++        "training_sha256": digest,
+@@ -153,0 +84,4 @@
++        "review.actions": TAGS,
++        "review.roles": ("request",),
++        "review.seeds": READOUT_SEEDS,
++        **{"review." + name: np.stack([m[name] for m in members]) for name in members[0]},
+@@ -155,27 +88,0 @@
+-    # Release each bank before building the next one. Both use the same
+-    # immutable Qwen features, with their own labels and span boundaries.
+-    for prefix, examples, roles, actions in (
+-        ("review.", labels, ("request",), TAGS),
+-        ("noun.", names, TARGETS, ("requested",)),
+-    ):
+-        print(prefix, "inputs", len(examples), fingerprint(examples), flush=True)
+-        selected = [
+-            (key, batch)
+-            for key, batch in batches
+-            if any(prompt(row.state, row.message) in examples for row, _ in batch)
+-        ]
+-        bank, order, spans, targets, _ = tensors(selected, examples, cache, owner=False)
+-        if "shape" in values and values["shape"] != [bank.shape[1]]:
+-            raise ValueError("Feature width changed between tasks")
+-        values["shape"] = [bank.shape[1]]
+-        if prefix == "review.":
+-            counts = (targets != -100).sum(dim=0).tolist()
+-            print("Labels by task", counts, flush=True)
+-            values.update(programs=counts[1], locations=counts[2], addresses=counts[3])
+-        members = [fit(bank, order, spans, targets, seed=seed, epochs=epochs) for seed in READOUT_SEEDS]
+-        values[prefix + "actions"] = actions
+-        values[prefix + "roles"] = roles
+-        values[prefix + "seeds"] = READOUT_SEEDS
+-        for name in members[0]:
+-            values[prefix + name] = np.stack([m[name] for m in members])
+-        del bank, order, spans, targets
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -29 +28,0 @@
+-CONTEXTS["reviews"] = ROOT / "eval/results/reviews"
+@@ -47,3 +45,0 @@
+-            **(
+-                {"backend/data/review_policy.npz": meta["review_sha256"]} if "review_sha256" in meta else {}
+-            ),
+@@ -101,6 +97 @@
+-        if version == "reviews":
+-            shutil.copyfile(
+-                CONTEXTS[version] / "versions/review_policy.npz",
+-                destination / "backend/data/review_policy.npz",
+-            )
+-        if version not in {"bindings", "reopens", "ordinals", "limits", "intervals", "reviews"}:
++        if version not in {"bindings", "reopens", "ordinals", "limits", "intervals"}:

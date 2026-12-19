@@ -1,0 +1,379 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -21 +20,0 @@
+-    Continuation,
+@@ -243 +242 @@
+-        self.resumed: Continuation | None = None
++        self.resumed: Plan | None = None
+@@ -400,6 +399 @@
+-            follow = self.proposal
+-            if self.resumed:
+-                follow = resume_inspection(self.resumed, len(self.state.visible))
+-                if follow is None:
+-                    field = "details" if self.resumed.goal == "details" else "compare"
+-                    return Action("ask_clarification", {"field": field})
++            follow = self.resumed or self.proposal
+@@ -416 +410 @@
+-                    self.resumed = self.state.continuation
++                    self.resumed = resume_inspection(self.state.continuation)
+@@ -433 +427 @@
+-                self.resumed = self.state.continuation
++                self.resumed = resume_inspection(self.state.continuation)
+@@ -586 +580 @@
+-                waiting = self.resumed or defer_inspection(self.proposal, self.request) or waiting
++                waiting = defer_inspection(self.resumed or self.proposal, self.request) or waiting
+@@ -1102 +1096 @@
+-                    continuation=self.resumed or defer_inspection(self.proposal, req),
++                    continuation=defer_inspection(self.resumed or self.proposal, req),
+--- a/backend/bundle_language.py
++++ b/backend/bundle_language.py
+@@ -370,4 +369,0 @@
+-        # Repeating a product type around multiple item references is not
+-        # sufficient authority to create a new shopping list.
+-        if not bundle_word and len(named) == 1 and len(req.refs) > 1:
+-            return None
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -62,11 +61,0 @@
+-    "jogging bottoms": "track_pants",
+-    "sweatpants": "track_pants",
+-    "sweat pants": "track_pants",
+-    "bathrobe": "bath_robe",
+-    "bathrobes": "bath_robe",
+-    "short skirt": "skirts",
+-    "short skirts": "skirts",
+-    "baseball cap": "caps",
+-    "baseball caps": "caps",
+-    "jewelry set": "jewellery_set",
+-    "jewelry sets": "jewellery_set",
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20 +20 @@
+-VERSION = "shopping-context-4"
++VERSION = "shopping-context-3"
+@@ -138,3 +137,0 @@
+-            # Start with state-independent attention. Matching replies to different
+-            # open questions teaches each head where to look in the same wording.
+-            self.queries = nn.Parameter(torch.zeros(facts, 64 * 4))
+@@ -151,3 +148 @@
+-            queries = (facts @ self.queries).view(len(facts), 64, 4)
+-            scores = self.attention(local) + torch.bmm(local, queries) / (local.shape[-1] ** 0.5)
+-            scores = scores.masked_fill(mask[..., None], -torch.inf)
++            scores = self.attention(local).masked_fill(mask[..., None], -torch.inf)
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -74 +74 @@
+-    positions: tuple[int | Literal["middle", "last"], ...] = ()
++    positions: tuple[int, ...] = ()
+@@ -163 +163 @@
+-                or any(i not in (1, 2, 3, "last", "middle") for i in refs)
++                or any(i < 1 or i > 3 for i in refs)
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -13,6 +13 @@
+-from .prices import (
+-    price_subject,
+-    supports_operator,
+-    unresolved_exclusion,
+-    unsupported_amount,
+-)
++from .prices import supports_operator, unresolved_exclusion, unsupported_amount
+@@ -90 +85 @@
+-    if priced and not assigned and unresolved_exclusion(price_subject(req.raw, vocabulary.article_pattern)):
++    if priced and not assigned and unresolved_exclusion(req.raw):
+@@ -143,6 +137,0 @@
+-        and re.search(
+-            r"\b(?:exclude|except|without|avoid|skip|omit|anything but|other than|not|no|out|dislike|hate|"
+-            r"rule out|leave out|pass on|anything apart from|never)\b|n['’]t\b|不|别|排除|剔除|换掉|去掉|拒绝|讨厌|除.{1,6}外",
+-            req.raw,
+-            re.IGNORECASE,
+-        )
+@@ -262,12 +250,0 @@
+-            if not scope and len(literal) == len(shorter):
+-                # Keep mixtures such as “the last one, then the second” in
+-                # user order. A short page must not turn a missing third into “last”.
+-                selectors = []
+-                for full, short in zip(literal, shorter, strict=True):
+-                    if full == short:
+-                        selectors.append(full)
+-                    elif (full, short) in {(3, 2), (2, 0)}:
+-                        selectors.append("last" if full == 3 else "middle")
+-                    else:
+-                        return None
+-                return Continuation(plan.goal, "positions", tuple(selectors), plan.review)
+@@ -280,6 +257 @@
+-def resume_inspection(waiting: Continuation, count: int) -> Plan | None:
+-    """Resolve stored ordinal expressions after a successful search, without retaining raw text."""
+-    relative = {"last": count, "middle": count // 2 + 1 if count % 2 else 0}
+-    refs = [relative.get(i, i) for i in waiting.positions]
+-    if len(set(refs)) != len(refs) or any(i < 1 or i > count for i in refs):
+-        return None
++def resume_inspection(waiting: Continuation) -> Plan:
+@@ -290 +262 @@
+-        positions=refs,
++        positions=list(waiting.positions),
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -126,30 +125,0 @@
+-
+-
+-def price_subject(raw: str, articles: re.Pattern) -> str:
+-    """Scope a negated price to a single unmodified catalog noun.
+-
+-    'Exclude coats below ...' keeps coats, unlike 'exclude the red coats'.
+-    If two articles or extra modifiers compete for that negation, leave it
+-    unresolved so the ordinary polarity check can ask for clarification.
+-    """
+-    if not re.search(r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out)\b", raw, re.IGNORECASE):
+-        return raw
+-    matches = list(articles.finditer(raw.lower()))
+-    if len(matches) != 1:
+-        return raw
+-    noun = matches[0]
+-    before, after = raw[: noun.start()], raw[noun.end() :]
+-    negative = re.search(
+-        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out)\s+(?:(?:any|all|the)\s+)?$",
+-        before,
+-        re.IGNORECASE,
+-    )
+-    if not negative or not re.match(
+-        r"\s+(?:(?:priced|costing|that cost|that are)\s+)?"
+-        r"(?:(?:cheaper|less|more|lower|higher|less expensive|more expensive|pricier|costlier) than|under|over|above|below|at least|at most)"
+-        r"\s+(?:\$|USD\s*)\s*\d",
+-        after,
+-        re.IGNORECASE,
+-    ):
+-        return raw
+-    return before[: negative.start()] + noun[0] + " exclude" + after
+@@ -190 +160 @@
+-        r"(上限|下限)(?:更新|改|调整|换)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
++        r"(上限|下限)(?:更新|改|调整)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
+@@ -206,4 +175,0 @@
+-    # Normalize monetary comparisons before checking polarity. In particular,
+-    # "cheaper than $20" is a price clause but "cheaper than #2" is a reference.
+-    text = re.sub(r"\b(?:(?:cheaper|less expensive) than|beneath)\s+(?=\$\s*\d|\d{2,})", "under ", text)
+-    text = re.sub(r"\b(?:more expensive|pricier|costlier) than\s+(?=\$\s*\d|\d{2,})", "over ", text)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -11,7 +11 @@
+-from .prices import (
+-    AMOUNT,
+-    invalid_budget,
+-    normalize_prices,
+-    price_subject,
+-    strip_price_bounds,
+-)
++from .prices import AMOUNT, invalid_budget, normalize_prices, strip_price_bounds
+@@ -46,9 +39,0 @@
+-    "棒球帽": "baseball cap",
+-    "鸭舌帽": "caps",
+-    "针织衫": "sweaters",
+-    "半身短裙": "skirts",
+-    "短裙": "skirts",
+-    "首饰套装": "jewellery set",
+-    "珠宝套装": "jewellery set",
+-    "长款罩衫": "tunics",
+-    "长罩衫": "tunics",
+@@ -172,11 +156,0 @@
+-    "有货可发": "in stock",
+-    "能马上发": "in stock",
+-    "直接发货": "in stock",
+-    "立即发货": "in stock",
+-    "能现发": "in stock",
+-    "有得卖": "in stock",
+-    "去掉缺货的": "in stock",
+-    "排除缺货": "in stock",
+-    "去掉卖光的": "in stock",
+-    "卖光的去掉": "in stock",
+-    "只留有货的": "in stock",
+@@ -263 +237 @@
+-    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:only |just )?(?:the |my |that )?(?:budget|price(?: limit| cap| filter| restriction| constraint)?)|"
++    "budget": r"\b(?:(?:remove|drop|ignore|clear|lift) (?:the |my )?(?:budget|price(?: limit| cap| filter| restriction| constraint)?)|"
+@@ -300,2 +273,0 @@
+-    if re.search(r"(?:还?没(?:有)?(?:决定|想好)|不确定).{0,12}(?:能不能|要不要|是否|能否)", reply):
+-        return "uncertain"
+@@ -358 +330 @@
+-        r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit|restriction|constraint)|cap on (?:cost|price|spending))\b",
++        r"\b(?:(?:price|spending|budget) (?:cap|ceiling|limit)|cap on (?:cost|price|spending))\b",
+@@ -418,4 +390 @@
+-        r"(?:on hand|on the shelf|ready to ship|(?:can|could) ship (?:right )?now)|"
+-        r"(?:immediate availability|available immediately|ready for (?:immediate )?(?:shipment|dispatch)|"
+-        r"available to (?:ship|order) now|with (?:inventory|stock) on hand)|"
+-        r"(?:(?:remove|exclude|skip|filter out) (?:all |the )?(?:sold[ -]out|out[ -]of[ -]stock) (?:products|items|options)))\b",
++        r"(?:on hand|on the shelf|ready to ship|(?:can|could) ship (?:right )?now))\b",
+@@ -434,0 +404 @@
++    text = re.sub(r"\b(?:cheaper|less expensive) than (\$\s*\d+|\d{2,})", r"under \1", text)
+@@ -472 +442 @@
+-        r"(?<!the )(?<!and )(?<!vs )(?<!or )(?<!with )(?<!against )\bfirst[, ]+(?=(?:please |can you )?(?:compare|show|find|look|open|pull|check|pick|choose|search|filter|select|line up|sort)\b)",
++        r"\bfirst[, ]+(?=(?:please |can you )?(?:compare|show|find|look|open|pull|check|pick|choose|search|filter|select|line up|sort)\b)",
+@@ -484,6 +454 @@
+-        r"\b(opened|viewed|inspected|mentioned|discussed|looked at|asked about) first\b",
+-        r"\1",
+-        clean,
+-    )
+-    clean = re.sub(
+-        r"\b(last|middle|second|third) ((?:one |pair |item )?(?!(?:and|vs|with|against|or)\b)[a-z]+) first(?=[.!?,]|$)",
++        r"\b(last|middle|second|third) ((?:one |pair |item )?[a-z]+) first(?=[.!?,]|$)",
+@@ -497 +461,0 @@
+-    clean = re.sub(r"\b(first|last|top|bottom) couple of\b", r"\1 two", clean)
+@@ -637 +600,0 @@
+-        primary = price_subject(primary, vocabulary.article_pattern)
+@@ -664 +627 @@
+-                r"result|match|pick|one|item|option|spot|pair|listing|row|position|bag|shoe|choice)\b))\b",
++                r"result|match|pick|one|item|option|spot|pair|listing|row|position)\b))\b",
+@@ -684,8 +646,0 @@
+-        if (
+-            "budget" in clear
+-            and (changes.max_price is not None or changes.min_price is not None)
+-            and filter_reply(raw, clear) == "decline"
+-        ):
+-            # A correction may reject unlimited spending and supply a valid
+-            # replacement ceiling. Never interpret that as permission to clear it.
+-            clear.discard("budget")
+@@ -722 +677 @@
+-            invalid_budget=invalid_budget(price_subject(raw, vocabulary.article_pattern), text),
++            invalid_budget=invalid_budget(raw, text),
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -18 +17,0 @@
+-    ADAPTERS,
+@@ -20,0 +20 @@
++    FOLLOWUP,
+@@ -39,2 +38,0 @@
+-    "third-context": "Third context policy",
+-    "third-heads": "Third adapter, new executor",
+@@ -195,2 +193,2 @@
+-        if name in ADAPTERS:
+-            earlier = json.loads(ADAPTERS[name].protocol.read_text())
++        if name == "second-heads":
++            earlier = json.loads(FOLLOWUP.protocol.read_text())
+@@ -201 +199 @@
+-                raise ValueError(f"Wrong adapter for {name}")
++                raise ValueError("Wrong second adapter")
+@@ -469,3 +467 @@
+-                        "Third context policy runs the archived service from the [third sample](../planning/scores.md). "
+-                        if study.handoff
+-                        else "Second context policy runs the archived service from the [second sample](../followup/scores.md). "
++                        "Second context policy runs the archived service from the [second sample](../followup/scores.md). "
+@@ -478 +474 @@
+-                    + ("third" if study.handoff else "second" if study.planning else "old")
++                    + ("second" if study.planning else "old")
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -53 +53 @@
+-    """All samples use the same response oracle, families and disjointness checks."""
++    """Both samples use the same response oracle, families and disjointness checks."""
+@@ -71,2 +70,0 @@
+-        if self.handoff:
+-            return ("previous", "third-context", "third-heads", *ARMS[2:])
+@@ -85,8 +83 @@
+-        return self.name in {"planning", "handoff"}
+-
+-    @property
+-    def handoff(self):
+-        return self.name == "handoff"
+-
+-    def batches(self):
+-        return curriculum(expanded=self.expanded, planning=self.planning, handoff=self.handoff)
++        return self.name == "planning"
+@@ -98,4 +89,2 @@
+-HANDOFF = Study("handoff")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF)
+-BASELINES = {"first-context": INITIAL, "second-context": FOLLOWUP, "third-context": PLANNING}
+-ADAPTERS = {"second-heads": FOLLOWUP, "third-heads": PLANNING}
++STUDIES = (INITIAL, FOLLOWUP, PLANNING)
++BASELINES = {"first-context": INITIAL, "second-context": FOLLOWUP}
+@@ -106,2 +95,2 @@
+-    for study in STUDIES[1:]:
+-        choices.add_argument("--" + study.name, action="store_const", const=study, dest="study")
++    choices.add_argument("--followup", action="store_true", help="Use the independent second sample")
++    choices.add_argument("--planning", action="store_true", help="Use the third sample")
+@@ -109 +98 @@
+-    return args, args.study or INITIAL
++    return args, PLANNING if args.planning else FOLLOWUP if args.followup else INITIAL
+@@ -135 +124 @@
+-    rows = list(study.batches())
++    rows = list(curriculum(expanded=study.expanded, planning=study.planning))
+@@ -172,13 +160,0 @@
+-    if study.handoff:
+-        files.extend(
+-            (
+-                "handoff_examples.py",
+-                "planning_ablation.py",
+-                "planning_combinations.py",
+-                "policy_ablation.py",
+-                "results/planning/versions/planning.patch",
+-                "results/planning/versions/context_policy.npz",
+-            )
+-        )
+-        result["planning_sha256"] = sha(PLANNING.tasks)
+-        result["planning_protocol_sha256"] = sha(PLANNING.protocol)
+@@ -208,2 +184,4 @@
+-    for prior_study in STUDIES[: STUDIES.index(study)]:
+-        earlier.extend(load_queries(prior_study.tasks))
++    if study.expanded:
++        earlier.extend(load_queries(TASKS))
++    if study.planning:
++        earlier.extend(load_queries(FOLLOWUP.tasks))
+@@ -233 +211,5 @@
+-    prior.update(row.message for _, batch in study.batches() for row, ctx in batch)
++    prior.update(
++        row.message
++        for _, batch in curriculum(expanded=study.expanded, planning=study.planning)
++        for row, ctx in batch
++    )
+--- a/eval/context_study.py
++++ b/eval/context_study.py
+@@ -24 +23,0 @@
+-    ADAPTERS,
+@@ -26,0 +26 @@
++    FOLLOWUP,
+@@ -73 +73 @@
+-    if arm in ADAPTERS:
++    if arm == "second-heads":
+@@ -115 +115 @@
+-        if arm in {"previous", "previous-heads", *ADAPTERS, *BASELINES}:
++        if arm in {"previous", "previous-heads", "second-heads", *BASELINES}:
+@@ -119,2 +119,2 @@
+-                else ADAPTERS[arm].name
+-                if arm in ADAPTERS
++                else "followup"
++                if arm == "second-heads"
+@@ -148 +148 @@
+-            if arm in {"previous-heads", *ADAPTERS}:
++            if arm in {"previous-heads", "second-heads"}:
+@@ -163,2 +163,2 @@
+-    elif arm in ADAPTERS:
+-        baseline = json.loads(ADAPTERS[arm].protocol.read_text())
++    elif arm == "second-heads":
++        baseline = json.loads(FOLLOWUP.protocol.read_text())
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -42 +42 @@
+-def series(*, expanded=False, planning=False, handoff=False):
++def series(*, expanded=False, planning=False):
+@@ -60,6 +59,0 @@
+-    if handoff:
+-        if not planning:
+-            raise ValueError("Use the full planning curriculum for the handoff examples")
+-        from .handoff_examples import handoff_batches
+-
+-        yield from handoff_batches()
+@@ -111 +105 @@
+-def curriculum(*, expanded=False, planning=False, handoff=False):
++def curriculum(*, expanded=False, planning=False):
+@@ -114 +108 @@
+-    for directory, rows in series(expanded=expanded, planning=planning, handoff=handoff):
++    for directory, rows in series(expanded=expanded, planning=planning):
+@@ -214 +208 @@
+-    batches = list(curriculum(expanded=True, planning=True, handoff=True))
++    batches = list(curriculum(expanded=True, planning=True))
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -21 +21 @@
+-CONTEXTS = {name: SAVED.parent / name for name in ("context", "followup", "planning")}
++CONTEXTS = {name: SAVED.parent / name for name in ("context", "followup")}
+@@ -68 +68,2 @@
+-            set().union(*(manifest(name) for name in CONTEXTS))
++            set(manifest("followup"))
++            | set(manifest("context"))

@@ -12,9 +12,10 @@ from unittest.mock import Mock
 from backend import dialogue, personalization
 from backend.embeddings import load_catalog
 from backend.planning import Planner, PlanRejected, ToolCall
-from eval import agent_photos
+from eval import agent_photos, planner_paraphrases, price_limits
 from eval import planner_benchmark as bench
 from eval import planner_report as report
+from eval.decision_report import RESULTS
 from eval.eval_agent import Expected, agent_client, preserves_bounds
 from eval.planner_models import Meter, openai_provider, parse_qwen
 
@@ -44,6 +45,32 @@ class PlannerTests(unittest.TestCase):
         planner = Planner("test", lambda *_: parse_qwen(unknown, "id"), fallback=False)
         with agent_client("lexical", planner=planner) as client, self.assertRaises(PlanRejected):
             client.post("/chat", json={"message": "watches"})
+
+    def test_price_observations_replay_without_a_ranker_and_require_identical_prompts(self):
+        path = self.dir / "prices.jsonl"
+        rows = list(price_limits.check("lexical", path))
+        self.assertEqual(price_limits.replay(path)[1], rows)
+        raw = path.read_text(encoding="utf-8").splitlines()
+        raw[1], raw[2] = raw[2], raw[1]
+        path.write_text("\n".join(raw), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "prompt"):
+            price_limits.replay(path)
+
+    def test_category_report_needs_three_distinct_cards_for_a_relevant_page(self):
+        name = "current-paraphrases.jsonl"
+        raw = (RESULTS / name).read_text(encoding="utf-8").splitlines()
+        row = json.loads(raw[1])
+        ids = row["selective"]["ids"]
+        path = self.dir / name
+        for n in (1, 2):
+            row["selective"]["ids"] = [ids[0]] * n
+            raw[1] = json.dumps(row)
+            path.write_text("\n".join(raw), encoding="utf-8")
+            if n == 1:
+                self.assertFalse(planner_paraphrases.replay(path)[1][0]["selective"]["three"])
+            else:
+                with self.assertRaisesRegex(ValueError, "ranked IDs"):
+                    planner_paraphrases.replay(path)
 
     def test_rejected_second_step_never_commits_partial_results(self):
         for fallback in (False, True):
@@ -189,6 +216,26 @@ class PlannerTests(unittest.TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 report.validate_calls([{**row, **change}], "model", False)
+        first = {**row, "name": "search_products"}
+        after = {**row, "after_search": True}
+        report.validate_calls([first, after], "hybrid", False)
+        with self.assertRaises(ValueError):
+            report.validate_calls([first, after], "selective", False)
+        with self.assertRaises(ValueError):
+            report.validate_calls([], "selective", True)
+
+    def test_new_suites_have_distinct_dialogues_and_explicit_model_arms(self):
+        seen = set()
+        for name in report.SUITES:
+            cases = bench.scenarios("ltr-guarded", None, name)
+            prompts = {tuple((t.get("say"), t.get("photo")) for t in case["turns"]) for case in cases}
+            self.assertFalse(seen & prompts)
+            seen.update(prompts)
+        self.assertEqual(report.policies_for({"provider": "local"}), ("local",))
+        self.assertEqual(report.policies_for({"provider": "qwen"}), bench.POLICIES)
+        self.assertEqual(
+            report.policies_for({"provider": "qwen", "selective": True}), (*bench.POLICIES, "selective")
+        )
 
     def test_audit_does_not_reuse_complete_development_dialogues(self):
         standard = bench.scenarios("ltr-guarded", None)

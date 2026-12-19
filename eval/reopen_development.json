@@ -1,0 +1,119 @@
+[
+  [
+    "皮带我先不要了。回头再看原来的钱包。手表暂时不需要。",
+    "Black wallets in stock below $133",
+    "Backpacks under $77",
+    "背包不要黑色"
+  ],
+  [
+    "Looking through my saved queries, restore the fourth one. Compare #3 and #2.",
+    "Return to my second most recent prior search, then show items 3 and 2.",
+    "Use the category I last set a budget for and compare #3 and #2.",
+    "Searches newest first. Could you reopen number three, then compare #3 and #2?",
+    "所有查询从新到旧，按原条件重开第四个。接着比较第3个和第2个。",
+    "搜索记录从后往前数第二份，看看其中第3项和第2项。",
+    "Restore my saved searches, then look at the third item.",
+    "显示最近的搜索，打开第三个商品。",
+    "Reopen the latest query, then show item 3."
+  ],
+  [
+    "麻烦帮我重新找钱包",
+    "请重新搜索钱包"
+  ],
+  [
+    "Get the ceiling updated to $63.25",
+    "Nothing should be above $63.25",
+    "上限，麻烦给我换成63.25美金可不可以？",
+    "预算要改一下，改到63.25美元。",
+    "The floor has been adjusted to $63.25",
+    "Nothing costs less than $63.25",
+    "最低价，能否替我上调至63.25美元好不好？"
+  ],
+  [
+    "The ceiling was not raised to $22",
+    "My budget was adjusted by $22",
+    "My floor was changed to about $22",
+    "The budget for delivery is set at $22",
+    "预算，别替我调至22美元好不好？",
+    "上限改为22美元不行。",
+    "不要把限价更新为22美元可以不可以？",
+    "上限，帮我提高22美元。"
+  ],
+  [
+    "Recheck the same search with a new ceiling of $51.",
+    "Can you run this search again with a maximum of $87?",
+    "See those results again but for no more than $70.",
+    "Rerun that one, this time under $93.",
+    "Let's redo this page with a $93 cap.",
+    "Could you rerun the current search with a ceiling of $70?",
+    "Run the same search at a different price limit of $82.",
+    "Leave this open but let the budget be $99.",
+    "Use $60 as my new ceiling here.",
+    "Restart my search at $78 or less.",
+    "刚才这个搜索，调整到只看85美元以内的货。",
+    "再查一次这个品类，上限要改到63美元。",
+    "我对这个结果想改改预算。75美元封顶。",
+    "现在只看最多70美元的。",
+    "Go back to the other search with the budget set to $65.",
+    "Return to the second most recent search and change its maximum to $78.",
+    "Can we try the earlier search with a cap of $51?",
+    "Redo my last saved search for $90 or less.",
+    "Rerun the one before this, but use a new budget of $88.",
+    "Return to the third category with a ceiling of $88.",
+    "Bring back an old search using $97 as my budget.",
+    "前面存放的搜索，重新找一下，最多77美元。",
+    "回到上一次的查询，改为90美元以内的。",
+    "前一个品类，预算更新为62美元吧。",
+    "恢复次新的历史搜索，预算84美元。"
+  ],
+  [
+    "Move the filters from belts to wallets or earrings.",
+    "Use the same filters for watches or earrings from belts.",
+    "从手表转移全部条件到皮带，耳环也照样。",
+    "Copy the filters from belts to wallets and watches.",
+    "Wallets, belts, watches. Reuse these filters.",
+    "Help me get watches, wallets and belts for a total of $170.",
+    "Get me boots, wallets and a cap within $260.",
+    "Exclude earrings and belts. Reopen my watches with the same settings.",
+    "皮带先放放，钱包先搁置，我想找回手表，保留筛选条件。"
+  ],
+  [
+    "刚才说的预算，能帮我调成101美元吗？",
+    "这次搜索的最高价改为70美元行不行？",
+    "前面的预算要改一下，设定为76美元。",
+    "Please edit the price filter so nothing is over $77.",
+    "For those, I want my budget changed to $76.",
+    "The minimum price has been lowered to $15.25",
+    "不要把预算改为45美元行不行？",
+    "预算不调到50美元",
+    "不要低于80美元行不行？",
+    "最低限价改到25美元，看看第五个"
+  ],
+  [
+    "上限改为22美元不行。",
+    "超过22美元不行。",
+    "预算改成22美元不行。",
+    "上限改为22美元不好。",
+    "我的预算是14美元不可以。",
+    "下限换成22美元不应该。",
+    "预算调到45美元行不行？"
+  ],
+  [
+    "帽子先不要了。请找背包",
+    "钱包先不要了。看下T恤。眼下不用管手表。",
+    "背包不要黑色，我想找黑皮带",
+    "不要毛衣，找帽子",
+    "不要了。看看太阳镜",
+    "裤子我不要。要之前的T恤，不要钱包。",
+    "我先不看眼镜，给我看背包和手表",
+    "我想找背包。不需要皮带。",
+    "前面的腰带先别管，不要手表，想看看钱包。"
+  ],
+  [
+    "wallets",
+    "earrings",
+    "watches",
+    "belts",
+    "backpacks"
+  ]
+]

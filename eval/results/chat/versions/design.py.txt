@@ -1,0 +1,298 @@
+"""Score distinct shopping conversations, without shared prefixes or translated copies."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from contextlib import nullcontext
+from datetime import UTC, datetime
+from itertools import chain
+from pathlib import Path
+
+from backend.constraints import CatalogVocabulary
+from backend.embeddings import load_catalog
+from eval import reopen_protocol as study
+from eval.context_policy_report import ProgramExpected
+from eval.context_protocol import normalized, topic_groups
+from eval.context_study import packed, read, write
+from eval.dataset import load_queries
+from eval.eval_agent import eligible
+from eval.generalization import expand, sha
+from eval.interruption_protocol import check_script, wording_mask
+from eval.transfer_report import replay
+from eval.transfer_snapshot import snapshot
+
+TASKS = Path(__file__).resolve().with_name("chat_tasks.jsonl")
+ARCHIVE = TASKS.parent / "results" / "chat"
+VERSIONS = ("continuity", "reviews", "transitions")
+LENGTHS = ((3, 5), (7, 8), (13, 16))
+FIELDS = (
+    "profile",
+    "revision",
+    "planner_sha256",
+    "runner_sha256",
+    "scorer_sha256",
+    "readout_sha256",
+    "catalog_sha256",
+)
+
+
+def protocol(version):
+    path = study.ARCHIVE.parent / version / "protocol.json"
+    return json.loads(path.read_bytes())
+
+
+def validate(cases, products):
+    if len(cases) != 24 or len({c["id"] for c in cases}) != 24:
+        raise ValueError("Need 24 unique sessions")
+    if Counter(c["language"] for c in cases) != {"en": 10, "zh": 10, "mixed": 4}:
+        raise ValueError("Wrong language mix")
+    if [sum(lo <= len(c["turns"]) <= hi for c in cases) for lo, hi in LENGTHS] != [8, 8, 8]:
+        raise ValueError("Length distribution changed")
+    for case in cases:
+        turns = case["turns"]
+        if "Category change" not in topic_groups(turns):
+            raise ValueError("Missing change of category")
+        # The inventory check needs both compared positions, not the computed winner.
+        if not turns or "filters" not in turns[0]:
+            raise ValueError("Missing first search")
+        steps = [
+            {**t, "select": t["among"]} if t["tools"] == "compare_products choose_product" else t
+            for t in turns
+        ]
+        check_script({"setup": steps[:-1], "probe": steps[-1]}, products)
+        for i, t in enumerate(turns):
+            if "filters" in t:
+                active = t["filters"]
+                needed = 3
+            if t["tools"] == "show_more":
+                needed += 3
+                if sum(eligible(p, active) for p in products) < needed:
+                    raise ValueError(f"Insufficient inventory for page at {case['id']}/{i + 1}")
+
+
+def novelty(cases, products):
+    """Use the main study's exclusion set, plus every request in that study."""
+    from eval import transition_examples
+    from eval.ordinal_examples import training_data
+    from eval.review_examples import contrasts, prior_comparisons, step_pairs
+
+    labels = {k: (en, zh) for k, en, zh, *_ in study.catalog()}
+    mask = wording_mask(CatalogVocabulary(products), labels)
+    past, forms = study.previous.prior_text(mask)
+    texts = {
+        t["say"]
+        for src in [study.TASKS, *(s for s, _ in study.BRANCHED.values())]
+        for c in expand(load_queries(src))
+        for t in c["turns"]
+    }
+    for path in study.DEVELOPMENT:
+        texts.update(chain.from_iterable(json.loads(path.read_bytes())))
+    texts.update(row.message for _, batch in transition_examples.transition_batches() for row, _ in batch)
+    texts.update(
+        row.message for row in chain(training_data(), contrasts(), step_pairs(), prior_comparisons())
+    )
+    past.update(map(normalized, texts))
+    forms.update(map(mask, texts))
+    prompts = [t["say"] for c in cases for t in c["turns"]]
+    if clashes := [s for s in prompts if normalized(s) in past or mask(s) in forms]:
+        raise ValueError(f"Earlier wording in {len(clashes)} requests: {clashes[:10]}")
+    for canonical in (mask, normalized):
+        duplicates = Counter(map(canonical, prompts))
+        if len(duplicates) < len(prompts):
+            raise ValueError([s for s in prompts if duplicates[canonical(s)] != 1])
+    return len(past)
+
+
+def design():
+    cases, products = load_queries(TASKS), load_catalog()
+    validate(cases, products)
+    return {
+        "task_sha256": sha(TASKS),
+        "study_sha256": sha(Path(__file__)),
+        "protocols": {v: sha(study.ARCHIVE.parent / v / "protocol.json") for v in VERSIONS},
+        "episodes": len(cases),
+        "turns": sum(len(c["turns"]) for c in cases),
+        "prior_messages": novelty(cases, products),
+        "scoring_sha256": {
+            n: sha(study.SOURCE / n)
+            for n in ("context_policy_report.py", "eval_agent.py", "transfer_report.py", "transfer.py")
+        },
+    }
+
+
+def record(folder):
+    """Release each model before restoring the next one. Never write into a recorded study."""
+    folder = folder.resolve()
+    if (
+        folder.is_relative_to(study.ARCHIVE.parent)
+        or folder.is_relative_to(ARCHIVE)
+        or (folder / "README.md").exists()
+    ):
+        raise ValueError("Choose a new output folder")
+    folder.mkdir(parents=True, exist_ok=True)
+    for version in VERSIONS:
+        if packed(folder, version).exists():
+            raise FileExistsError(packed(folder, version))
+    for version in VERSIONS:
+        service = nullcontext(study.SOURCE.parent) if version == "transitions" else snapshot(version)
+        with service as root, tempfile.TemporaryDirectory(dir=folder) as working:
+            print(f"Running {version}", flush=True)
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-u",
+                    "-c",
+                    (
+                        "import sys; from pathlib import Path; from eval.transfer import record,load_queries,sha; "
+                        "src=Path(sys.argv[1]); record('qwen',Path(sys.argv[2]),load_queries(src),sha(src))"
+                    ),
+                    str(TASKS),
+                    working,
+                ],
+                cwd=root,
+                env=dict(
+                    os.environ,
+                    PYTHONPATH=".",
+                    HF_HUB_OFFLINE="1",
+                    USE_MOCK_OPENAI="true",
+                    OMP_NUM_THREADS="1",
+                    VECLIB_MAXIMUM_THREADS="1",
+                    MKL_NUM_THREADS="1",
+                    OPENBLAS_NUM_THREADS="1",
+                    AUTO_BUILD_INDEXES="false",
+                ),
+                check=True,
+            )
+            write(folder, version, load_queries(Path(working) / "qwen.jsonl"))
+
+
+def grade(folder, manifest):
+    cases = load_queries(TASKS)
+    catalog = {str(p["id"]): p for p in load_catalog()}
+    expected = protocol("continuity")
+    runs = {}
+    for version in VERSIONS:
+        meta, *rows = read(folder, version)
+        source = protocol(version)
+        if (
+            meta["threads"] != 1
+            or meta["arm"] != "qwen"
+            or meta["task_sha256"] != manifest["task_sha256"]
+            or any(meta[key] != source[key] for key in FIELDS)
+            or any(meta[key] != expected[key] for key in ("ranker_sha256", "engine", "clip"))
+        ):
+            raise ValueError(f"Unmatched version or input in {version}")
+        if datetime.fromisoformat(meta["started"]) <= datetime.fromisoformat(manifest["sealed"]):
+            raise ValueError("Observed calls before freezing tasks")
+        runs[version] = replay("qwen", cases, rows, catalog, expectation=ProgramExpected)
+    return runs
+
+
+def report(runs, manifest):
+    lines = [
+        "# Shopping conversations with separate histories",
+        "",
+        "Each of the [24 scripts](../../chat_tasks.jsonl) starts a new session. The test includes 10 English conversations, 10 Chinese conversations and 4 that switch languages. Each script has a different opening. No two scripts are translations of each other. These scripts use familiar categories and tasks. We checked all "
+        + str(manifest["turns"])
+        + " requests against "
+        + f"{manifest['prior_messages']:,}"
+        + " earlier messages for exact and masked wording matches. This check cannot rule out similar meanings or overlap with pretraining.",
+        "",
+        "The [current service](../transitions/README.md), its [predecessor](../reviews/README.md) and an [earlier service](../continuity/README.md) that predates saved searches all see the same messages in order. The runner continues after errors without supplying correct answers. Each turn must pass the [tool, reference, filter and product checks](../../context_policy_report.py) and preserve the annotated price limit. One failed turn fails the session.",
+        "",
+        "| Service | Complete | 3–5 turns | 7–8 turns | 13–16 turns | Correct turns | Qwen calls | Planner failures | Over budget |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name, run in runs.items():
+        rows = [r for e in run for r in e.rows]
+        parts = [[e for e in run if lo <= len(e.rows) <= hi] for lo, hi in LENGTHS]
+        cells = [
+            name,
+            *(f"{sum(e.passed for e in s)}/{len(s)}" for s in [run, *parts]),
+            f"{sum(r['passed'] for r in rows)}/{len(rows)}",
+            sum(len(r["calls"]) for r in rows),
+            sum(r["response"]["agent"]["fallback"] in ("policy", "planner") for r in rows),
+            sum(r["outside"] for r in rows),
+        ]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    lines.extend(
+        [
+            "",
+            "## Where did each conversation first fail?",
+            "",
+            "Each cell shows the first failed turn and checks, or a pass for the entire conversation. The over-budget column above counts actual replies that include any product beyond the expected limit, including replies after an earlier error.",
+            "",
+            "| Script | Language | Turns | Continuity | Reviews | Transitions |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
+    for group in zip(*runs.values(), strict=True):
+        case = group[0].case
+        cells = [case["id"], case["language"], str(len(case["turns"]))]
+        for episode in group:
+            miss = next((r for r in episode.rows if not r["passed"]), None)
+            if miss is None:
+                cells.append("Pass")
+            else:
+                checks = [k for k, v in miss["checks"].items() if not v]
+                if miss["outside"]:
+                    checks.append("price")
+                cells.append(str(miss["turn"]) + " · " + ", ".join(checks))
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.extend(
+        [
+            "",
+            "Regrade the [recordings](protocol.json) with `python -m eval.chat_sessions --verify`. Run the policies again with `make eval-chat` from the repository root and choose a new `REPORT_DIR` for repeat runs. The [larger study](../transitions/README.md) measures paired changes on different, shared histories. Its denominators are separate.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--seal", action="store_true")
+    mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--run", type=Path)
+    args = parser.parse_args()
+    path = ARCHIVE / "protocol.json"
+    if args.seal:
+        if "sealed" not in protocol("transitions"):
+            raise ValueError("Complete the larger sample first")
+        if path.exists() or any(ARCHIVE.glob("*.gz")):
+            raise FileExistsError("Study already recorded")
+        data = design()
+        data["sealed"] = datetime.now(UTC).isoformat()
+        ARCHIVE.mkdir(exist_ok=True, parents=True)
+        with path.open("x") as out:
+            out.write(json.dumps(data, indent=2) + "\n")
+        print(data)
+        return
+    manifest = json.loads(path.read_bytes())
+    if design() != {k: v for k, v in manifest.items() if k != "sealed"}:
+        raise ValueError("Changed data, protocols or scorer")
+    if datetime.fromisoformat(protocol("transitions")["sealed"]) >= datetime.fromisoformat(
+        manifest["sealed"]
+    ):
+        raise ValueError("Invalid ordering of the two samples")
+    folder = args.run or ARCHIVE
+    if args.run:
+        record(folder)
+    result = report(grade(folder, manifest), manifest)
+    output = folder / "README.md"
+    if args.run:
+        output.write_text(result)
+    elif output.read_text() != result:
+        raise ValueError("Report does not match recorded calls")
+    print(result)
+
+
+if __name__ == "__main__":
+    main()

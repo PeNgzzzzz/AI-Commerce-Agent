@@ -1,0 +1,144 @@
+{
+  "parent": "e0038484adc79c003b69630ca3c4b309e6839d4bde6fcd08a3a27811ddbea8e2",
+  "source": "e365dbc3ed36ab5bc5f349acf00412cfa0eccc12bfa919cdcae50b7511a7e53c",
+  "intervention": {
+    "variant": "earlier-ending",
+    "study_sha256": "45e50f5bd1d43041bf8739cdd063b6b33aa9d4047c3d2b0ed5e1fcedc99c9d75",
+    "context_sha256": "72a3ac0af7f03badff3525b41ca5a546441c862e675301225b36e70d4124b38a",
+    "ending_sha256": "d9d067bd587ed6888b3f8c1fc756b483ca4367c8af20f440d4b8bd1cb0cf6efc",
+    "decoder_sha256": "39485a40289eadebb33208889a642fa448ea29eb8b66467428dd1c5a63afe095",
+    "diagnostic_sha256": "1127fc991d4f5db7c05e4a84200b1aaa69a348216e83bf271ed726b5af80551f"
+  },
+  "selection": {
+    "interruption_protocol.py": "346d0a10e89a015fb0318e967189319d25f0ed2584861ce1eaea7e7662c70e98",
+    "inspect_roles.py": "2eb3aca2eaa8c774a26d8b831a76c84e746ce9acfbd69b88deb42f1f501f1ab2"
+  },
+  "arms": [
+    "eleventh-context",
+    "earlier-ending",
+    "context",
+    "recent-only"
+  ],
+  "eligible": 427,
+  "groups": [
+    [
+      "suspenders",
+      "skirts",
+      "accessory_gift_set",
+      "kurtis",
+      "belts",
+      "jeggings",
+      "jackets"
+    ],
+    [
+      "stoles",
+      "dupatta",
+      "shirts",
+      "night_suits",
+      "formal_shoes",
+      "shoe_accessories",
+      "sports_sandals"
+    ],
+    [
+      "tshirts",
+      "shoe_accessories",
+      "kurtas",
+      "sandals",
+      "sweaters",
+      "jewellery_set",
+      "stockings"
+    ],
+    [
+      "capris",
+      "bangle",
+      "caps",
+      "track_pants",
+      "casual_shoes",
+      "necklace_and_chains",
+      "lounge_shorts"
+    ],
+    [
+      "camisoles",
+      "earrings",
+      "trousers",
+      "wallets",
+      "duffel_bag",
+      "cufflinks",
+      "sandals"
+    ],
+    [
+      "duffel_bag",
+      "track_pants",
+      "socks",
+      "laptop_bag",
+      "tunics",
+      "mufflers",
+      "scarves"
+    ],
+    [
+      "kurtas",
+      "caps",
+      "bra",
+      "kurta_sets",
+      "nightdress",
+      "bracelet",
+      "kurtis"
+    ],
+    [
+      "briefs",
+      "ring",
+      "lounge_pants",
+      "tracksuits",
+      "churidar",
+      "boxers",
+      "trousers"
+    ],
+    [
+      "patiala",
+      "bracelet",
+      "messenger_bag",
+      "innerwear_vests",
+      "flats",
+      "trunk",
+      "sunglasses"
+    ],
+    [
+      "shorts",
+      "sarees",
+      "pendant",
+      "gloves",
+      "bath_robe",
+      "salwar",
+      "belts"
+    ],
+    [
+      "innerwear_vests",
+      "dresses",
+      "watches",
+      "sports_shoes",
+      "mobile_pouch",
+      "handbags",
+      "necklace_and_chains"
+    ],
+    [
+      "bath_robe",
+      "handbags",
+      "leggings",
+      "backpacks",
+      "sweatshirts",
+      "clutches",
+      "kurta_sets"
+    ]
+  ],
+  "target_types": 36,
+  "categories": 69,
+  "frozen": "2026-12-17T08:40:51.624755+00:00",
+  "task": "18775bdd7a557cf7d85d99b6ef57ce4a1218bd8cda3079a028ce6aef5179751a",
+  "episodes": 192,
+  "turns": 4224,
+  "messages": 540,
+  "prior_forms": 228718,
+  "endings": 96,
+  "masked_endings": 96,
+  "sealed": "2026-12-17T08:45:27.667054+00:00"
+}

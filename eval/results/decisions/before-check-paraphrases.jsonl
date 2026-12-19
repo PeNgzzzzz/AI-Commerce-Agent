@@ -1,0 +1,25 @@
+{"planner_sha256": "7ce2e69fa951049a81e3a8b5471f431d032c8e2372e6e274a489c4608f76cdea", "ranker_sha256": "aa705f2d48c02df152d1dae8b8f6c944629ccb93b70771a9b23cb7106de5d0d8", "model": "Qwen/Qwen3-0.6B", "revision": "c1899de289a04d12100db370d81485cdf75e47ca", "benchmark": "bb42009e79254d6fd6eecf9bb0fe83b4e245f6c5a743689cfa7c1c9479722034"}
+{"id": "backpacks.paraphrase", "local": {"ids": ["1801", "18162", "15923"], "calls": 0}, "selective": {"ids": ["4587", "22678", "41527"], "calls": 1}}
+{"id": "bath_robe.paraphrase", "local": {"ids": ["34985", "52888", "50864"], "calls": 0}, "selective": {"ids": ["34985", "52888", "50864"], "calls": 1}}
+{"id": "belts.paraphrase", "local": {"ids": ["3721", "18836", "45307"], "calls": 0}, "selective": {"ids": ["14822", "14977", "3721"], "calls": 1}}
+{"id": "duffel_bag.paraphrase", "local": {"ids": ["36059", "35173", "36073"], "calls": 0}, "selective": {"ids": ["36059", "35173", "36073"], "calls": 0}}
+{"id": "earrings.paraphrase", "local": {"ids": ["14158", "59569", "39034"], "calls": 0}, "selective": {"ids": ["14158", "59569", "39034"], "calls": 1}}
+{"id": "flip_flops.paraphrase", "local": {"ids": ["21182", "18908", "6304"], "calls": 0}, "selective": {"ids": ["5242", "25414", "5396"], "calls": 1}}
+{"id": "formal_shoes.paraphrase", "local": {"ids": ["39210", "2823", "9701"], "calls": 0}, "selective": {"ids": ["39210", "2823", "9701"], "calls": 1}}
+{"id": "gloves.paraphrase", "local": {"ids": ["19543", "19441", "19542"], "calls": 0}, "selective": {"ids": ["19543", "19441", "19542"], "calls": 0}}
+{"id": "heels.paraphrase", "local": {"ids": ["18544", "18540", "14444"], "calls": 0}, "selective": {"ids": ["18544", "18540", "14444"], "calls": 1}}
+{"id": "jackets.paraphrase", "local": {"ids": ["4847", "46121", "11368"], "calls": 0}, "selective": {"ids": ["4847", "46121", "11368"], "calls": 1}}
+{"id": "jeans.paraphrase", "local": {"ids": ["22786", "18181", "31350"], "calls": 0}, "selective": {"ids": ["22786", "18181", "31350"], "calls": 1}}
+{"id": "laptop_bag.paraphrase", "local": {"ids": ["15662", "4676", "9490"], "calls": 0}, "selective": {"ids": ["4587", "22678", "41527"], "calls": 1}}
+{"id": "ring.paraphrase", "local": {"ids": ["48959", "48960", "48946"], "calls": 0}, "selective": {"ids": ["42639", "48561", "48581"], "calls": 1}}
+{"id": "scarves.paraphrase", "local": {"ids": ["25940", "13717", "12746"], "calls": 0}, "selective": {"ids": ["14631", "23465", "12746"], "calls": 1}}
+{"id": "shorts.paraphrase", "local": {"ids": ["7883", "9079", "22604"], "calls": 0}, "selective": {"ids": ["7883", "9079", "22604"], "calls": 1}}
+{"id": "skirts.paraphrase", "local": {"ids": ["52496", "52498", "32251"], "calls": 0}, "selective": {"ids": ["52496", "52498", "32251"], "calls": 1}}
+{"id": "socks.paraphrase", "local": {"ids": ["32159", "36410", "36375"], "calls": 0}, "selective": {"ids": ["32159", "36410", "36375"], "calls": 1}}
+{"id": "sports_shoes.paraphrase", "local": {"ids": ["22693", "43355", "25460"], "calls": 0}, "selective": {"ids": ["22693", "43355", "25460"], "calls": 0}}
+{"id": "sunglasses.paraphrase", "local": {"ids": ["28388", "17311", "23709"], "calls": 0}, "selective": {"ids": ["17311", "28388", "30674"], "calls": 1}}
+{"id": "ties.paraphrase", "local": {"ids": ["18773", "58884", "15958"], "calls": 0}, "selective": {"ids": ["18773", "58884", "15958"], "calls": 0}}
+{"id": "track_pants.paraphrase", "local": {"ids": ["9509", "44912", "44905"], "calls": 0}, "selective": {"ids": ["9509", "44912", "44905"], "calls": 0}}
+{"id": "tshirts.paraphrase", "local": {"ids": ["19669", "24955", "34180"], "calls": 0}, "selective": {"ids": ["19669", "24955", "34180"], "calls": 0}}
+{"id": "wallets.paraphrase", "local": {"ids": ["36909", "17376", "17365"], "calls": 0}, "selective": {"ids": ["36909", "41277", "18823"], "calls": 1}}
+{"id": "watches.paraphrase", "local": {"ids": ["54650", "44979", "32291"], "calls": 0}, "selective": {"ids": ["10588", "54650", "32291"], "calls": 1}}

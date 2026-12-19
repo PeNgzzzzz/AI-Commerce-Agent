@@ -65,6 +65,10 @@ def local_api(*, ranker: str, cache_size: int = 512, shared: bool = False):
                 while time.monotonic() < deadline:
                     if process.poll() is not None:
                         raise RuntimeError("The local API exited during startup.")
+                    # Wait for Uvicorn to bind before opening client sockets.
+                    if not Path(address).exists():
+                        time.sleep(0.1)
+                        continue
                     try:
                         ready = client.get("/readyz")
                         if ready.is_success:

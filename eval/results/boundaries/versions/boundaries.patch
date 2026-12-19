@@ -1,0 +1,666 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -393 +392,0 @@
+-        self.switches = []
+@@ -409,2 +408 @@
+-                self.switches = self._load_spans(extra, seeds, "switch.", ("request",), review.SWITCHES)
+-                if not self.review or not self.nouns or not self.origins or not self.switches:
++                if not self.review or not self.nouns or not self.origins:
+@@ -641,7 +638,0 @@
+-                        if local is not None and evidence is not None:
+-                            change = review.switch_vote(
+-                                self.switches, message, offsets, prefix, inputs[2], inputs[3]
+-                            )
+-                            treatment = review.switch_search(
+-                                result, treatment, change, evidence, votes, req, REFERENCE_MARGIN
+-                            )
+@@ -712,12 +702,0 @@
+-            if votes is not None and req.changes.max_price is not None:
+-                change = review.switch_vote(
+-                    self.switches,
+-                    message,
+-                    offsets,
+-                    prefix,
+-                    torch.from_numpy(tokens),
+-                    torch.from_numpy(lengths),
+-                )
+-                treatment = review.switch_search(
+-                    result, treatment, change, evidence, votes, req, REFERENCE_MARGIN
+-                )
+@@ -736,12 +714,0 @@
+-            if votes is not None and req.refs:
+-                import torch
+-
+-                change = review.switch_vote(
+-                    self.switches,
+-                    message,
+-                    offsets,
+-                    prefix,
+-                    torch.from_numpy(tokens),
+-                    torch.from_numpy(lengths),
+-                )
+-                votes = review.switch_page(votes, change, REFERENCE_MARGIN)
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -13 +13 @@
+-    r"|cap on (?:cost|price|spending)|top price|top(?= out at (?:\$|usd|\d)))\b",
++    r"|cap on (?:cost|price|spending)|top price)\b",
+@@ -31,3 +30,0 @@
+-
+-
+-_NON_PRODUCT = rf"(?:{_OTHER_COST}|gift[ -]?cards?|install?ments?|down payments?|deposits?|tips?|repairs?)"
+@@ -48 +45 @@
+-_LOWER = r"(?:minimum(?: price)?(?: limit)?|(?:price )?floor|lower (?:limit|bound))"
++_LOWER = r"(?:minimum(?: price)?(?: limit)?|floor|lower (?:limit|bound))"
+@@ -60 +57 @@
+-    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:我(?:们)?|咱们)?(?:能否|可否|能不能|能|可以|麻烦|请|想|打算)?(?:帮我|给我|替我)?(?:先|就|暂时?|还是)?"
++    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:我(?:们)?|咱们)?(?:能否|可否|能不能|能|可以|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时?|还是)?"
+@@ -62 +59 @@
+-    r"|现在|当前|这次|这回|(?:需要|要|想)?(?:更?改|调整|调|换|更新)(?:一下|下)?[，,]\s*(?:设定|设|定|改|调)(?:到|为|至|成|在))"
++    r"|(?:需要|要|想)?(?:更?改|调整|调|换|更新)(?:一下|下)?[，,]\s*(?:设定|设|定|改|调)(?:到|为|至|成|在))"
+@@ -72,2 +68,0 @@
+-# "$20 cap" alone denotes merchandise. A spending instruction must
+-# identify the scope or place the cap on the search itself.
+@@ -75,5 +69,0 @@
+-_SPENDING_CAP = (
+-    r"(?:(?:make|set) (?:it|that|this) |(?:list|results|search|page) with |with (?:only|just) )(?:a|an) "
+-    r"(\$\s*\d+(?:\.\d+)?) (?:price |spending |budget )?cap\b"
+-    rf"(?= (?:here|there|instead|now|{_LIST}|on {_CAP_PAGE})\b|[.!?,;]|$)"
+-)
+@@ -86 +76 @@
+-    rf"\b(?:(?:{_CAP_ASSIGN}|cap (?:up|down) to|cap of) (?={_CURRENCY})|{_PUT_CAP}|{_SPENDING_CAP}|{CAP_EDIT.pattern})",
++    rf"\b(?:(?:{_CAP_ASSIGN}|cap (?:up|down) to|cap of) (?={_CURRENCY})|{_PUT_CAP}|{CAP_EDIT.pattern})",
+@@ -134,62 +123,0 @@
+-    # Check the subject and destination of an allocation. The price of
+-    # an item, a gift card or a past purchase cannot create a new limit.
+-    text = re.sub(
+-        r"\b(?:i|we)(?:'d|'ll| can| could| will| would|(?:'m|'re| am| are) (?:able|prepared|willing) to)"
+-        r" (?:only do|(?:only )?(?:put|allocate|budget|spend)) (\$\s*\d+(?:\.\d+)?) (?=towards?\b|on\b|for\b)",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:i(?:'m| am)|we(?:'re| are)) (?:able|prepared|willing) to "
+-        r"(?:go|stretch|spend|pay) (?:as high as|as much as|up to) (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+-    # "Without going above" prohibits a higher price and permits equality.
+-    # Leave "without going below" pointing in the opposite direction.
+-    text = re.sub(
+-        r"\bwithout (?:going|getting|paying|spending) (above|over|past|beyond|more than|below|under|less than) (?=\$\s*\d)",
+-        lambda m: " at least " if m[1] in {"below", "under", "less than"} else " at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(?:(?:^|(?<=[,;.!?]))\s*(?:(?:please|let's|let us|we can|i can|i'll|we'll|and|but) )?stop at|"
+-        r"\b(?:top|topping|max|maxing) out at|\bdraw the line at|"
+-        rf"\b(?:raise|increase|lower|change|set) what(?:'s| is) allowed(?: (?:on|for) {_CAP_PAGE})? to) (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(?:(?:价格?|单价|价位|售价|预算)(?:范围)?(?:可以|能)?(?:一直|最高|最多|放宽|收紧)到"
+-        r"|(?:能不能|可不可以|能|可以|愿意)(?:接受|承担|支付|负担)(?:到|至)"
+-        r"|(?:设限|限定价格|最高能到|最多能到|限价给|允许到)(?:为|到|在)?)" + _ZH_MONEY,
+-        " at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\$\s*(\d+(?:\.\d+)?) (?:is|would be) as (?:high|far) as (?:i|we)"
+-        r" (?:can|could|will|would) (?:go|stretch)\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(?:上限|最高价|限价|预算)(?:变|调|改|换|更新|修改)(?:一下|下)?[，,]\s*"
+-        r"(?=\d+(?:\.\d+)?\s*(?:美元|美金)(?:就好|就行|就够|即可))",
+-        " at most ",
+-        text,
+-    )
+-    # The shopper may name the one filter to edit and give its new
+-    # value in the next clause. Require an explicit update of that same
+-    # field. Do not apply this across a new subject or another number.
+-    text = re.sub(
+-        rf"\b({_LOWER}|{_LIMIT})(?: {_LIST})?[,.;]\s*(?:please )?"
+-        r"(?:(?:set|change|move|adjust|update) (?:it|that) (?:to|at)|let (?:it|that) be|"
+-        r"(?:i'd|we'd|i would|we would) like (?:it|that) (?:at|to be)|now) (?=\$\s*\d)",
+-        lambda m: " at least " if re.fullmatch(_LOWER, m[1]) else " at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:i|we) (?:can|could) (?:only )?go to (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+@@ -198,11 +125,0 @@
+-    text = re.sub(
+-        rf"\b(?:let|prefer|want|would like|'d like) (?:my |the |our )?({_LIMIT}|{_LOWER})(?: {_LIST})? "
+-        r"(?:to )?be (?=\$\s*\d)",
+-        lambda m: " at least " if re.fullmatch(_LOWER, m[1]) else " at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:i|we)(?:'d|'ll| would| could| will) (?:pay|spend) as much as (?=\$\s*\d)",
+-        " at most ",
+-        text,
+-    )
+@@ -222,9 +138,0 @@
+-    # With no comparative, require the end of the allocation. A qualifier
+-    # such as "more" or "per month" would change its meaning.
+-    text = re.sub(
+-        r"\b(?:i(?:'m| am)|we(?:'re| are)) (?:willing|prepared) to spend "
+-        r"(\$\s*\d+(?:\.\d+)?)(?: now)?(?=[!?,;]|\.(?!\d)|$)"
+-        r"|\bwith (\$\s*\d+(?:\.\d+)?) for (?:a|my|our) budget(?=[!?,;.]|$)",
+-        lambda m: f" at most {m[1] or m[2]} ",
+-        text,
+-    )
+@@ -239 +147 @@
+-    text = re.sub(rf"\b(?:{_PUT_CAP}|{_SPENDING_CAP})", lambda m: f" at most {m[1] or m[2]} ", text)
++    text = re.sub(rf"\b{_PUT_CAP}", r" at most \1 ", text)
+@@ -276 +184 @@
+-    rf"{_NEGATION}\s*(?:买|购买|推荐|给我看|付|花|花费|支付)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|多过|超|过)"
++    rf"{_NEGATION}\s*(?:买|购买|推荐|给我看|付|花|花费|支付)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|多过|超)"
+@@ -278 +186 @@
+-    r"|(?:最多|至多|最高)(?:我(?:们)?|咱们)?(?:只能|可以?|能|肯|愿意)?(?:只?看|接受|支付|付|承受|出|花|卖|给(?:它们?)?)(?:到|至)?"
++    r"|(?:最多|至多|最高)(?:我(?:们)?|咱们)?(?:能|可以?|愿意)?(?:只?看|接受|支付|付|承受|出|花|卖|给(?:它们?)?)(?:到|至)?"
+@@ -292,2 +200 @@
+-    r"|(?:(?:i|we|you) (?:can|could)|^(?:can|could)) go as high as"
+-    r"|(?:can|could) (?:stretch to|spend up to|(?:pay|spend) as much as))\b"
++    r"|(?:can|could) (?:go as high as|stretch to|spend up to|(?:pay|spend) as much as))\b"
+@@ -322 +229 @@
+-    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以上|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)(?:贵|高)))"
++    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以上|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)贵))"
+@@ -327,2 +234 @@
+-    r"|\s*(?:美元|美金)内(?=[，。！？!,?]|就|即|的|都|找|挑|选|$)"
+-    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以下|以内|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)(?:便宜|低)))"
++    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以下|以内|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
+@@ -566,2 +472,2 @@
+-    text = re.sub(r"(?:低于|小于|少于)(?:或者?)?等于" + _ZH_MONEY, " at most ", text)
+-    text = re.sub(r"(?:高于|大于|多于)(?:或者?)?等于" + _ZH_MONEY, " at least ", text)
++    text = re.sub(r"(?:低于|小于|少于)或(?:者)?等于" + _ZH_MONEY, " at most ", text)
++    text = re.sub(r"(?:高于|大于|多于)或(?:者)?等于" + _ZH_MONEY, " at least ", text)
+@@ -580,4 +486 @@
+-_OLD_SETTINGS = (
+-    r"(?:(?:全部|所有|我)?(?:之前|先前|以前|原来|上次|旧|老|保存|存下)的?"
+-    r"|(?:给|为)它们?设过的(?:全部|所有)?)(?:筛选(?:条件)?|条件|偏好|设置|限制|要求)"
+-)
++_OLD_SETTINGS = r"(?:(?:之前|先前|以前|原来|上次|旧|老)的?|(?:给|为)它们?设过的(?:全部|所有)?)(?:筛选(?:条件)?|条件|偏好|设置)"
+@@ -585 +488 @@
+-    rf"(?:{_OLD_SETTINGS}(?:这回|这次|现在)?(?:一个都|全都|都|一律|全部|全|统统)?(?:不用|不要|不留|作废|去掉|清空|清除)"
++    rf"(?:{_OLD_SETTINGS}(?:这回|这次|现在)?(?:全都|都|一律|全部|全)?(?:不用|不要|不留|作废)"
+@@ -598 +501 @@
+-    r"remov(?:e|ing)|filter(?:ing)? out|hide|avoid(?:ing)?|ignor(?:e|ing)|nothing) "
++    r"remov(?:e|ing)|filter(?:ing)? out|hide|avoid(?:ing)?) "
+@@ -606,10 +508,0 @@
+-    # Exempting a named slot from preservation is different from
+-    # excluding merchandise in a stated interval.
+-    text = re.sub(
+-        r"\b((?:filters|constraints|criteria|conditions|settings|restrictions|preferences)"
+-        r"(?: unchanged| in place| on (?:them|it))?|everything(?: i have here)?|"
+-        r"nothing (?:has )?changed(?: for [a-z -]{1,28})?) except (?:that |for )?"
+-        rf"(?=(?:my |the |our |a |an )?(?:new )?(?:\$\s*\d+(?:\.\d+)? )?(?:{_LIMIT}|{_LOWER})\b)",
+-        r"\1 ",
+-        text,
+-    )
+@@ -625,6 +517,0 @@
+-    text = re.sub(
+-        r"\beverything (?:removed|cleared|reset) except (?:for )?(?=(?:a |the )?(?:new )?"
+-        rf"(?:\$\s*\d+(?:\.\d+)? )?(?:{_LIMIT}|{_LOWER})\b)",
+-        " ",
+-        text,
+-    )
+@@ -743,8 +629,0 @@
+-    # A clause preserving *other* filters does not reject a price just
+-    # supplied. A bare refusal, or one naming the budget, still does.
+-    text = re.sub(
+-        r"(?<=[，,。；;])\s*(?:其他|其它|其余|别的)(?:的|各项|所有)?(?:筛选(?:条件)?|设置|条件|要求|限制)?"
+-        r"(?:都|一律|全部)?(?:请|先)?(?:不要|不用|别)(?:动|碰|重置|修改|改动|改|变|变动)(?:了|吧)?(?=[，,。；;！!？?]|$)",
+-        " ",
+-        text,
+-    )
+@@ -775,8 +654 @@
+-        if bound and (
+-            _DEFERRED_EXCLUSION.search(sentence)
+-            or re.search(_ZH_OMIT, sentence[bound.end() :])
+-            or re.search(
+-                r"[,，]\s*(?:只?要|只看)?\s*(?:over|under)\s*的(?:就好|就行|才行|才要)",
+-                sentence[bound.end() :],
+-            )
+-        ):
++        if bound and (_DEFERRED_EXCLUSION.search(sentence) or re.search(_ZH_OMIT, sentence[bound.end() :])):
+@@ -821,4 +692,0 @@
+-        r"|\$\s*\d+(?:\.\d+)?\s+(?:for|on|towards?)\s+(?:(?:the|an?|my|our|that|this|its)\s+)?"
+-        rf"{_NON_PRODUCT}\b"
+-        rf"|\b{_NON_PRODUCT}\b[^,;.?!\d]{{0,28}}\b(?:stop(?:ping)? at|(?:top|topping|max|maxing) out at|"
+-        r"draw the line at|without going (?:over|above|under|below))\s+\$\s*\d"
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -16 +15,0 @@
+-SWITCHES = ("fresh", "restore", "other", "current", "next")
+@@ -57,82 +55,0 @@
+-
+-
+-def switch_vote(models, message, offsets, prefix, tokens, lengths):
+-    votes = request_scores(models, message, offsets, prefix, tokens, lengths)
+-    if votes is None:
+-        return None
+-    return winner(dict(zip(SWITCHES, votes.tolist(), strict=True)))
+-
+-
+-def switch_search(scores, treatment, change, prices, action, req, margin):
+-    """Score a single named search. A literal price need not reset its other filters."""
+-    if (
+-        not change
+-        or change[1] < margin
+-        or prices is None
+-        or action is None
+-        or max(scores["route"], key=scores["route"].get) != "new"
+-        or req.carry
+-        or req.invalid_budget
+-        or req.clear
+-        or req.changes.excluded_subcategories
+-        or len(req.changes.subcategories) != 1
+-    ):
+-        return treatment
+-    source, lead = winner(prices.sources)
+-    page, gap = winner(action.location)
+-    if (
+-        treatment in {"literal", "carry_budget", "carry_filters"}
+-        and change[0] == "restore"
+-        and change[1] + (gap if page == "recall" else 0) >= 2 * margin
+-        and req.changes.max_price is not None
+-        and source in {"literal", "recall"}
+-        and not (page == "redirect" and gap >= margin)
+-    ):
+-        # Predict the retained filters separately from the new amount.
+-        # Keep the literal score available for routes that cannot recall.
+-        scores["treatment"]["recall"] = scores["treatment"][treatment] + change[1]
+-        scores.pop("source", None)
+-        return "recall"
+-    if change[0] == "fresh" and treatment in {
+-        "carry_filters",
+-        "carry_stock",
+-        "carry_budget",
+-        "carry_budget_stock",
+-        "recall",
+-    }:
+-        # A model cannot discard a budget without a grounded replacement.
+-        # A change of price alone does not entail a new search.
+-        if (
+-            req.changes.max_price is None
+-            or source != "literal"
+-            or lead < margin
+-            or (page == "recall" and gap >= margin)
+-        ):
+-            return treatment
+-        replacement = "literal"
+-    elif (
+-        change[0] == "restore"
+-        and treatment == "carry_filters"
+-        and page == source == "recall"
+-        and min(lead, gap) >= margin
+-    ):
+-        # All three readouts point to the named search, not to the page
+-        # being left. The executor must still look up its saved settings.
+-        replacement = "recall"
+-    else:
+-        return treatment
+-    scores["treatment"][replacement] = scores["treatment"].pop(treatment)
+-    scores.pop("source", None)
+-    return replacement
+-
+-
+-def switch_page(evidence, change, margin):
+-    """Resolve a weak page vote independently of the requested card operation."""
+-    if not change or change[0] not in {"current", "next"} or change[1] < 2 * margin or evidence is None:
+-        return evidence
+-    page, gap = winner(evidence.location)
+-    if page not in {"current", "next"} or gap >= 2 * margin:
+-        return evidence
+-    location = dict(evidence.location)
+-    location[change[0]] += change[1]
+-    return evidence._replace(location=location)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -586,7 +585,0 @@
+-    text = re.sub(
+-        r"\b(?<!not )(?<!don't )(?<!never )(?:(?:need|want|require|show|find|use) (?:only )?(?:the )?"
+-        r"(?:current|available|on-hand) stock|(?:current|available) stock only)\b"
+-        r"|(?<!不)(?<!没)库存(?:必须|得|一定要|需要|要)(?:充足|有货|有)(?!问题)",
+-        " in stock ",
+-        text,
+-    )
+--- a/eval/chat_sessions.py
++++ b/eval/chat_sessions.py
+@@ -30,3 +30,4 @@
+-TASKS = Path(__file__).resolve().with_name("detour_tasks.jsonl")
+-ARCHIVE = TASKS.parent / "results" / "detours"
+-VERSIONS = ("boundaries", "switches")
++TASKS = Path(__file__).resolve().with_name("chat_tasks.jsonl")
++ARCHIVE = TASKS.parent / "results" / "chat"
++VERSIONS = ("continuity", "reviews", "transitions", "boundaries")
++DESIGN = ARCHIVE / "design.json"
+@@ -81 +82 @@
+-    from eval import source_examples, switch_examples, transition_examples
++    from eval import source_examples, transition_examples
+@@ -97,2 +97,0 @@
+-    texts.update(chain.from_iterable(study.reserved_chats()))
+-    texts.update(row.message for row in switch_examples.examples())
+@@ -118 +117,4 @@
+-    frozen = protocol("switches")
++    # The original three-service design and all annotations were frozen
++    # before collecting any of these conversations. Keep the fourth
++    # service out of that artifact. Check the amendment separately.
++    initial = json.loads(DESIGN.read_bytes())
+@@ -120,2 +122,5 @@
+-        sha(study.TASKS) != frozen["task_sha256"]
+-        or sha(Path(__file__)) != frozen["study_sha256"]["chat_sessions.py"]
++        initial["study_sha256"] != sha(ARCHIVE / "versions/design.py.txt")
++        or datetime.fromisoformat(initial["sealed"])
++        <= datetime.fromisoformat(protocol("transitions")["sealed"])
++        or datetime.fromisoformat(initial["sealed"])
++        >= datetime.fromisoformat(protocol(VERSIONS[-1])["sealed"])
+@@ -123,2 +128,3 @@
+-        raise ValueError("Expected the sealed category sample and the same session grader")
+-    return {
++        raise ValueError("Original scripts or ordering changed")
++    result = {
++        "original_sha256": sha(DESIGN),
+@@ -135,0 +142,5 @@
++    if any(result[k] != initial[k] for k in ("task_sha256", "episodes", "turns", "scoring_sha256")):
++        raise ValueError("Different original tasks or scoring code")
++    if initial["protocols"] != {v: result["protocols"][v] for v in VERSIONS[:-1]}:
++        raise ValueError("Different original services")
++    return result
+@@ -184,4 +195,2 @@
+-def grade(folder, manifest, *, versions=VERSIONS, tasks=TASKS):
+-    cases = load_queries(tasks)
+-    if sha(tasks) != manifest["task_sha256"]:
+-        raise ValueError("Wrong session labels for this recording")
++def grade(folder, manifest):
++    cases = load_queries(TASKS)
+@@ -191 +200 @@
+-    for version in versions:
++    for version in VERSIONS:
+@@ -212 +221 @@
+-        "Each of the [24 scripts](../../detour_tasks.jsonl) starts a new session. The test includes 10 English conversations, 10 Chinese conversations and 4 that switch languages. Each script has a different opening. No two scripts are translations of each other. These scripts use familiar categories and tasks. We checked all "
++        "Each of the [24 scripts](../../chat_tasks.jsonl) starts a new session. The test includes 10 English conversations, 10 Chinese conversations and 4 that switch languages. Each script has a different opening. No two scripts are translations of each other. These scripts use familiar categories and tasks. We checked all "
+@@ -218 +227 @@
+-        "We fixed the [protocol](protocol.json) after freezing the two services and before running either on these requests. Each script changes category. The [earlier service](../boundaries/README.md) and the [updated service](../switches/README.md) see identical requests. We keep the actual history after each error. Every turn must pass the [tool, reference, filter and product checks](../../context_policy_report.py) and preserve the annotated price limit. One failed turn fails the session. These are simulated conversations on the same catalog.",
++        "The [original design](design.json) fixed the scripts, annotations and scoring for [continuity](../continuity/README.md), [reviews](../reviews/README.md) and [transitions](../transitions/README.md). Before running the scripts we added the [current version](../boundaries/README.md) to the [protocol](protocol.json). All four see the same messages in order. The runner continues after errors without supplying correct answers. Each turn must pass the [tool, reference, filter and product checks](../../context_policy_report.py) and preserve the annotated price limit. One failed turn fails the session.",
+@@ -235,5 +243,0 @@
+-    pairs = list(zip(*(runs[name] for name in VERSIONS), strict=True))
+-    if any(a.case != b.case for a, b in pairs):
+-        raise ValueError("Different scripts in the two recordings")
+-    gains = sum(b.passed and not a.passed for a, b in pairs)
+-    losses = sum(a.passed and not b.passed for a, b in pairs)
+@@ -243,5 +246,0 @@
+-            (
+-                f"On the same scripts the updated service gained {gains} complete conversations and lost {losses}. "
+-                "Each conversation contributes one result. This small sample does not estimate performance on real traffic."
+-            ),
+-            "",
+@@ -252,2 +251,2 @@
+-            "| Script | Language | Turns | Boundaries | Switches |",
+-            "|---|---|---|---|---|",
++            "| Script | Language | Turns | Continuity | Reviews | Transitions | Boundaries |",
++            "|---|---|---|---|---|---|---|",
+@@ -256 +255 @@
+-    for group in pairs:
++    for group in zip(*runs.values(), strict=True):
+@@ -272 +271 @@
+-            "Regrade the [recordings](protocol.json) with `python -m eval.chat_sessions --detours --verify`. Run the policies again with `make eval-detours` from the repository root and choose a new `REPORT_DIR` for repeat runs. The [larger study](../switches/README.md) measures paired changes on different, shared histories. Its denominators are separate.",
++            "Regrade the [recordings](protocol.json) with `python -m eval.chat_sessions --verify`. Run the policies again with `make eval-chat` from the repository root and choose a new `REPORT_DIR` for repeat runs. The [larger study](../boundaries/README.md) measures paired changes on different, shared histories. Its denominators are separate.",
+@@ -281 +279,0 @@
+-    parser.add_argument("--detours", action="store_true", help="Run the second independent sample")
+@@ -288,18 +285,0 @@
+-    if not args.detours:
+-        if args.seal:
+-            parser.error("The original sample has already been sealed")
+-        # Keep the original four services and novelty checks reproducible.
+-        # A later service's replay is graded separately in its own study.
+-        from scripts.replay_filter_release import supply_inputs
+-
+-        with snapshot("boundaries") as root:
+-            supply_inputs(TASKS.parent, root / "eval")
+-            (root / "scripts").symlink_to(study.SOURCE.parent / "scripts", target_is_directory=True)
+-            cmd = ["--run", str(args.run.resolve())] if args.run else ["--verify"]
+-            subprocess.run(
+-                [sys.executable, "-m", "eval.chat_sessions", *cmd],
+-                cwd=root,
+-                check=True,
+-                env=dict(os.environ, PYTHONPATH=".", PYTHONDONTWRITEBYTECODE="1"),
+-            )
+-        return
+@@ -309,2 +288,0 @@
+-        if any(study.ARCHIVE.rglob("*.gz")):
+-            raise ValueError("Freeze both samples before running the new comparisons")
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -34,2 +34,2 @@
+-CONTROLS = {"parser": "boundaries"}
+-ARMS = ("parent", *CONTROLS, "context", "recent-only", "without-message")
++CONTROLS = {"parser": "reviews", "prior-heads": "transitions"}
++ARMS = ("parent", *CONTROLS, "context", "no-spans", "recent-only", "without-message")
+@@ -39,2 +39,2 @@
+-BASE_TASKS = SOURCE / "boundary_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/boundaries"
++BASE_TASKS = SOURCE / "transition_tasks.jsonl"
++BASE_ARCHIVE = SOURCE / "results/transitions"
+@@ -49,2 +49 @@
+-    "transitions": (SOURCE / "transition_tasks.jsonl", SOURCE / "results/transitions/protocol.json"),
+-    "boundaries": (BASE_TASKS, BASE_PROTOCOL),
++    "transitions": (BASE_TASKS, BASE_PROTOCOL),
+@@ -52,2 +51,2 @@
+-REPLAYS = ("boundaries", "chat")
+-TASKS = SOURCE / "switch_tasks.jsonl"
++REPLAYS = ("transitions",)
++TASKS = SOURCE / "boundary_tasks.jsonl"
+@@ -57 +56 @@
+-    for name in ("reopen", "ordinal", "limit", "interval", "review", "transition", "boundary", "switch")
++    for name in ("reopen", "ordinal", "limit", "interval", "review", "transition", "boundary")
+@@ -59 +58 @@
+-ARCHIVE = SOURCE / "results/switches"
++ARCHIVE = SOURCE / "results/boundaries"
+@@ -118 +117 @@
+-        raise ValueError("Expected separate builds for all three versions")
++        raise ValueError("Expected separate programs for the four versions")
+@@ -131,4 +129,0 @@
+-        "switch_examples.py",
+-        "results/boundaries/versions/boundaries.patch",
+-        "results/boundaries/versions/review_policy.npz",
+-        "results/chat/protocol.json",
+@@ -160 +154,0 @@
+-        "replay_boundaries.py",
+@@ -182 +176 @@
+-        raise ValueError("Archived decision models changed")
++        raise ValueError("Archived page and category readouts changed")
+@@ -185 +179 @@
+-            raise ValueError("The new model must retain all earlier weights and metadata")
++            raise ValueError("The origin model must retain the earlier action and noun weights")
+@@ -192 +185,0 @@
+-            or data["switch.seeds"].tolist() != result["readout_seeds"]
+@@ -207,2 +199,0 @@
+-                "switches",
+-                "switch_sha256",
+@@ -280 +270,0 @@
+-    from .switch_examples import dataset as switch_dataset
+@@ -287 +276,0 @@
+-    switch_batches, switches = switch_dataset()
+@@ -296,2 +284,0 @@
+-            or len(switches) != int(data["switches"])
+-            or fingerprint(switches) != data["switch_sha256"].item()
+@@ -325,6 +311,0 @@
+-    for _, batch in switch_batches:
+-        for row, _ in batch:
+-            count = len(named_spans(row.message, vocabulary))
+-            if count != int(row.transition not in ("current", "next")):
+-                raise ValueError("A switch training row must have one named target or a page operation")
+-            requests.append([row.message])
+@@ -366 +347 @@
+-            return hashlib.sha256(f"switches/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"boundaries/{i}/{key}".encode()).digest()
+@@ -598 +578,0 @@
+-    from .switch_examples import examples as switch_pairs
+@@ -604 +583,0 @@
+-    additions.extend(row.message for row in switch_pairs())
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -78,70 +77,0 @@
+-def record_chats(folder):
+-    from tempfile import TemporaryDirectory
+-
+-    from .context_study import packed, write
+-    from .dataset import load_queries
+-    from .transfer import record
+-
+-    target = folder / "replay/chat"
+-    target.mkdir(parents=True, exist_ok=True)
+-    if packed(target, "switches").exists():
+-        raise FileExistsError("Choose a fresh directory for a new recording")
+-    with TemporaryDirectory(dir=target) as temp:
+-        record("qwen", Path(temp), load_queries(protocol.CHAT_TASKS), sha(protocol.CHAT_TASKS))
+-        write(target, "switches", load_queries(Path(temp) / "qwen.jsonl"))
+-
+-
+-def chat_replay(folder, meta):
+-    from . import chat_sessions as chat
+-
+-    original = chat.protocol("chat")
+-    if sha(protocol.CHAT_TASKS) != original["task_sha256"]:
+-        raise ValueError("The independent conversation sample changed")
+-    prior = chat.grade(
+-        protocol.SOURCE / "results/chat", original, versions=("boundaries",), tasks=protocol.CHAT_TASKS
+-    )["boundaries"]
+-    now = chat.grade(
+-        folder / "replay/chat",
+-        {**original, "sealed": meta["sealed"]},
+-        versions=("switches",),
+-        tasks=protocol.CHAT_TASKS,
+-    )["switches"]
+-    rows = []
+-    for label, series in (("Boundaries", prior), ("Switches", now)):
+-        turns = [r for e in series for r in e.rows]
+-        rows.append(
+-            [
+-                label,
+-                fraction(series),
+-                *(fraction([e for e in series if lo <= len(e.rows) <= hi]) for lo, hi in chat.LENGTHS),
+-                f"{sum(r['passed'] for r in turns)}/{len(turns)}",
+-                sum(len(r["calls"]) for r in turns),
+-                sum(r["outside"] for r in turns),
+-            ]
+-        )
+-    changes = [(x.passed, y.passed) for x, y in zip(prior, now, strict=True)]
+-    return "\n\n".join(
+-        [
+-            "## Independent conversation scripts used in development",
+-            (
+-                "We also reran the [24 conversations](../chat/README.md) after reviewing their failures. "
+-                f"The new service gained {changes.count((False, True))} and lost {changes.count((True, False))}. "
+-                "Neither replay counts toward the new category sample."
+-            ),
+-            table(
+-                [
+-                    "Version",
+-                    "Complete",
+-                    "3–5 turns",
+-                    "7–8 turns",
+-                    "13–16 turns",
+-                    "Correct turns",
+-                    "Qwen calls",
+-                    "Outside budget",
+-                ],
+-                rows,
+-            ),
+-        ]
+-    )
+-
+-
+@@ -149,3 +79 @@
+-    if tag == "chat":
+-        record_chats(folder)
+-    elif tag in protocol.BRANCHED:
++    if tag in protocol.BRANCHED:
+@@ -169 +97 @@
+-        base.collect(folder, tag, tasks=TASKS, release="boundaries")
++        base.collect(folder, tag, tasks=TASKS, release="transitions")
+@@ -182,0 +111,2 @@
++    if "no-spans" in results:
++        base.check_local_intervention(results["context"], results["no-spans"], ordinal=True)
+@@ -321 +251 @@
+-                "Both versions passed every earlier turn on the same inputs below. The original parser does not determine which setups qualify. "
++                "All three versions passed every earlier turn on the same inputs below. The original parser does not determine which setups qualify. "
+@@ -340,2 +270,2 @@
+-    """Check that the new search classifier preserves price transfers."""
+-    prior, full = results["parser"], results["context"]
++    """Compare the same last request with and without the price-source head."""
++    prior, full = results["prior-heads"], results["context"]
+@@ -344 +274 @@
+-    for i, name in enumerate(("parser", "context")):
++    for i, name in enumerate(("prior-heads", "context")):
+@@ -440,3 +370,4 @@
+-                        ("Price and availability parsing", "parent", "parser"),
+-                        ("Model for switching searches and pages", "parser", "context"),
+-                        ("Both changes", "parent", "context"),
++                        ("Price and availability parsing", "parent", "prior-heads"),
++                        ("Action and category models", "parser", "prior-heads"),
++                        ("Price source model", "prior-heads", "context"),
++                        ("All model changes", "parser", "context"),
+@@ -515 +446 @@
+-                "# Can the agent tell a new search from a return after changing categories?",
++                "# Can a shopper switch categories and recover the right constraints?",
+@@ -524 +455 @@
+-                    f"The [scripts](../../switch_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../boundary_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -552,4 +483,5 @@
+-                    "Parent runs the [previous service](../boundaries/README.md) unchanged. Parser keeps its models and uses "
+-                    "the new [price](../../../backend/prices.py) and [stock](../../../backend/shopping_language.py) handling. "
+-                    "Context adds a [classifier](../../../backend/review.py) trained on [contrasts](../../switch_examples.py) "
+-                    "between a fresh search, a full restoration and a transfer, and between this page and the next. "
++                    "The parent runs [transitions](../transitions/README.md) unchanged. The parser control runs [reviews](../reviews/README.md) "
++                    "with updated [price](../../../backend/prices.py) and [availability](../../../backend/shopping_language.py) parsing. "
++                    "Prior-heads uses the same parser and switches to the [action and category models](../../../backend/review.py) from transitions. "
++                    "Context also predicts the owner of a budget using [paired examples](../../source_examples.py). "
++                    "No-spans removes the local category, source and ordinal classifiers for the final request while retaining the new action model. "
+@@ -744 +676 @@
+-            ("Updated parser", results["parser"], BLUE),
++            ("Earlier models", results["parser"], BLUE),
+@@ -761 +693 @@
+-        folder / "replay" / "boundaries",
++        folder / "replay" / "transitions",
+@@ -773 +705 @@
+-            "[Earlier budget and category test](../boundaries/README.md)",
++            "[Earlier page transition test](../transitions/README.md)",
+@@ -787 +719 @@
+-                    "The preceding test exposed frequent price clarifications and missed availability filters. We used those failures to improve price and stock parsing and develop the search classifier. The new sample excludes the earlier prompts, histories and named triples. "
++                    "The preceding test exposed frequent price clarifications and missed availability filters. Those failures informed the parser and price-source experiments. The new sample excludes the earlier prompts, histories and named triples. "
+@@ -869 +801 @@
+-        "regression.md": replays(folder, meta) + "\n" + chat_replay(folder, meta) + "\n",
++        "regression.md": replays(folder, meta),
+--- a/eval/train_review.py
++++ b/eval/train_review.py
+@@ -1 +1 @@
+-"""Fit independent action, category and filter models on cached token states from the same Qwen pass."""
++"""Fit independent action and category models on cached token states from the same Qwen pass."""
+@@ -21 +20,0 @@
+-    SWITCHES,
+@@ -31 +29,0 @@
+-from .switch_examples import dataset as switch_dataset
+@@ -152 +149,0 @@
+-    switch_batches, switches = switch_dataset()
+@@ -161,2 +157,0 @@
+-        "switches": len(switches),
+-        "switch_sha256": fingerprint(switches),
+@@ -171 +165,0 @@
+-        ("switch.", switches, ("request",), SWITCHES, switch_batches, (len(SWITCHES),)),
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -31 +30,0 @@
+-CONTEXTS["boundaries"] = ROOT / "eval/results/boundaries"
+@@ -103 +102 @@
+-        if version in {"reviews", "transitions", "boundaries"}:
++        if version in {"reviews", "transitions"}:
+@@ -116 +114,0 @@
+-            "boundaries",

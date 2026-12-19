@@ -1,0 +1,532 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -94,3 +93,0 @@
+-    # Only the transition classifier needs to distinguish a first page
+-    # from a continuation. The older networks keep their input dimensions.
+-    paged: bool = False
+@@ -114 +110,0 @@
+-            paged=bool(state.visible) and len(state.seen) > len(state.visible),
+@@ -645 +641,10 @@
+-                        ownership = None
++                        if local is not None and evidence is not None:
++                            change = review.switch_vote(
++                                self.switches, message, offsets, prefix, inputs[2], inputs[3]
++                            )
++                            treatment = review.switch_search(
++                                result, treatment, change, evidence, votes, req, REFERENCE_MARGIN
++                            )
++                        treatment = ordinal.refine_transfer(
++                            result, treatment, evidence, req, REFERENCE_MARGIN
++                        )
+@@ -658,18 +662,0 @@
+-                        if local is not None and evidence is not None:
+-                            change = review.switch_vote(
+-                                self.switches, message, offsets, prefix, inputs[2], inputs[3]
+-                            )
+-                            treatment = review.switch_search(
+-                                result,
+-                                treatment,
+-                                change,
+-                                evidence,
+-                                votes,
+-                                req,
+-                                REFERENCE_MARGIN,
+-                                owner=review.price_owner(ownership, REFERENCE_MARGIN),
+-                            )
+-                        treatment = ordinal.refine_transfer(
+-                            result, treatment, evidence, req, REFERENCE_MARGIN
+-                        )
+-                        if treatment == "carry_budget" and ownership is not None:
+@@ -748,11 +735 @@
+-        active_cards = (
+-            context.paged
+-            and bool(req.refs)
+-            and len(context.filters.subcategories) == 1
+-            and req.on_page(context.filters).changes
+-            == Constraints(subcategories=context.filters.subcategories)
+-            and not req.clear
+-            and not req.carry
+-        )
+-        if (unnamed or active_cards) and treatment == "literal" and not req.invalid_budget:
+-            use_page = unnamed
++        if unnamed and treatment == "literal" and not req.invalid_budget:
+@@ -770,7 +747,2 @@
+-                adjusted = review.switch_page(votes, change, REFERENCE_MARGIN, paged=context.paged)
+-                use_page |= adjusted is not votes
+-                votes = adjusted
+-            if use_page:
+-                review.page(
+-                    result, votes, compared=context.compared, refs=req.refs, margin=REFERENCE_MARGIN
+-                )
++                votes = review.switch_page(votes, change, REFERENCE_MARGIN)
++            review.page(result, votes, compared=context.compared, refs=req.refs, margin=REFERENCE_MARGIN)
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -16 +16 @@
+-SWITCHES = ("fresh", "restore", "other", "current", "next", "displayed")
++SWITCHES = ("fresh", "restore", "other", "current", "next")
+@@ -66 +66 @@
+-def switch_search(scores, treatment, change, prices, action, req, margin, *, owner=None):
++def switch_search(scores, treatment, change, prices, action, req, margin):
+@@ -96,19 +96 @@
+-    if (
+-        change[0] == "restore"
+-        and change[1] >= 2 * margin
+-        and treatment == "carry_budget"
+-        and req.changes.max_price is None
+-        and req.changes.min_price is None
+-        and {"current", "saved"} <= scores.get("source", {}).keys()
+-        and scores["source"]["saved"] - scores["source"]["current"] >= margin
+-        and source in {"saved", "recall"}
+-        and page != "redirect"
+-        # A confident single-field transfer needs independent evidence
+-        # of a full return. Never substitute a different price donor.
+-        and (owner is None or (owner == "saved" and page == "recall" and gap >= margin))
+-    ):
+-        # A past price revision may identify the entire search. The
+-        # donor must already be the same named search. The executor
+-        # checks availability and any outstanding price question.
+-        replacement = "recall"
+-    elif change[0] == "fresh" and treatment in {
++    if change[0] == "fresh" and treatment in {
+@@ -147,10 +129,2 @@
+-def switch_page(evidence, change, margin, *, paged=False):
+-    """A page already delivered and a request to advance can mention the same cards."""
+-    if paged and change and change[0] == "displayed" and change[1] >= margin and evidence:
+-        page, _ = winner(evidence.location)
+-        if page in {"current", "next"}:
+-            # A vote for the page just delivered is grounded by the
+-            # continuation in this search, never by a previous category.
+-            scores = evidence.location.copy()
+-            scores["current"] += 2 * change[1]
+-            return evidence._replace(location=scores)
++def switch_page(evidence, change, margin):
++    """Resolve a weak page vote independently of the requested card operation."""
+@@ -172,4 +146,4 @@
+-def price_owner(votes, margin):
+-    """Return a price donor only when the dedicated transfer model is confident."""
+-    if votes is None:
+-        return None
++def refine_origin(scores, votes, margin):
++    """A vote about ownership cannot create a transfer or choose its destination."""
++    if votes is None or "source" not in scores:
++        return
+@@ -180,8 +154,2 @@
+-    return owner if owner != "other" and gap >= 2 * margin else None
+-
+-
+-def refine_origin(scores, votes, margin):
+-    """A vote about ownership cannot create a transfer or choose its destination."""
+-    if "source" not in scores or price_owner(votes, margin) is None:
+-        return
+-    local = dict(zip(ORIGINS, votes.tolist(), strict=True))
++    if owner == "other" or gap < 2 * margin:
++        return
+--- a/eval/chat_sessions.py
++++ b/eval/chat_sessions.py
+@@ -8,0 +9 @@
++import shutil
+@@ -13 +14,2 @@
+-from datetime import datetime
++from contextlib import contextmanager, nullcontext
++from datetime import UTC, datetime
+@@ -28 +30 @@
+-from eval.transfer_snapshot import replay_module
++from eval.transfer_snapshot import replay_module, snapshot
+@@ -35 +37 @@
+-LANGUAGES = {"en": 6, "zh": 6, "mixed": 4}
++LANGUAGES = {"en": 5, "zh": 5, "mixed": 2}
+@@ -54,11 +56,2 @@
+-    total = len(LENGTHS) * sum(LANGUAGES.values())
+-    if len(cases) != total or len({c["id"] for c in cases}) != total:
+-        raise ValueError(f"Expected {total} independent conversations")
+-    for case in cases:
+-        if not case["id"].isascii() or not case["id"].replace("-", "").isalnum():
+-            raise ValueError("Invalid HTTP session ID")
+-        for turn in case["turns"]:
+-            if "select" in turn and "choose_product" in turn["tools"]:
+-                raise ValueError(
+-                    "Use among for the comparison candidates and let the catalog decide the winner"
+-                )
++    if len(cases) != 36 or len({c["id"] for c in cases}) != 36:
++        raise ValueError("Expected 36 independent conversations")
+@@ -92,6 +85 @@
+-    from eval import (
+-        followup_contrasts,
+-        source_examples,
+-        switch_examples,
+-        transition_examples,
+-    )
++    from eval import source_examples, switch_examples, transition_examples
+@@ -115,2 +102,0 @@
+-    texts.update(t["say"] for c in load_queries(TASKS) for t in c["turns"])
+-    texts.update(message for _, message, _ in followup_contrasts.contrasts())
+@@ -121,6 +106,0 @@
+-        if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 8
+-    )
+-    new_tests = ast.parse((study.SOURCE.parent / "tests/test_journeys.py").read_text())
+-    texts.update(
+-        n.value
+-        for n in ast.walk(new_tests)
+@@ -146 +126,80 @@
+-def record(folder, versions, tasks, service):
++@contextmanager
++def service(version):
++    """Use the same literal validation on both sides of each decision comparison."""
++    origin = PARSERS.get(version, version)
++    runtime = nullcontext(study.SOURCE.parent) if version == "navigation" else snapshot(origin)
++    with runtime as root:
++        if version in PARSERS:
++            for filename in ("backend/prices.py", "backend/shopping_language.py"):
++                shutil.copyfile(study.SOURCE.parent / filename, root / filename)
++        yield root
++
++
++def signature():
++    from .planner_benchmark import planner_digest
++
++    parent = protocol("switches")
++    code = {p: sha(study.SOURCE.parent / p) for p in parent["code_sha256"]}
++    changed = {p for p, h in code.items() if parent["code_sha256"][p] != h}
++    if changed != {"backend/prices.py", "backend/review.py"}:
++        raise ValueError(f"Unexpected service changes: {changed}")
++    if sha(study.SOURCE.parent / "backend/data/review_policy.npz") != parent["review_sha256"]:
++        raise ValueError("Changed learned weights")
++    digests = {name: protocol(name)["planner_sha256"] for name in ("boundaries", "switches")}
++    for name in PARSERS:
++        with service(name) as root:
++            digests[name] = subprocess.check_output(
++                [
++                    sys.executable,
++                    "-c",
++                    "from eval.planner_benchmark import planner_digest; print(planner_digest())",
++                ],
++                cwd=root,
++                env=dict(os.environ, PYTHONPATH=".", PYTHONDONTWRITEBYTECODE="1"),
++                text=True,
++            ).strip()
++    digests["navigation"] = planner_digest()
++    if len(set(digests.values())) != len(VERSIONS):
++        raise ValueError("Expected a distinct controller for each comparison")
++    return {
++        "versions": digests,
++        "code_sha256": code,
++        "measurements": {
++            name: sha(study.SOURCE / name)
++            for name in (
++                "chat_sessions.py",
++                "transfer_snapshot.py",
++                "context_policy_report.py",
++                "eval_agent.py",
++                "transfer_report.py",
++                "transfer.py",
++                "results/switches/versions/switches.patch",
++                "results/detours/protocol.json",
++                "results/switches/protocol.json",
++                "results/boundaries/protocol.json",
++                "../tests/test_switches.py",
++                "../scripts/check_topic_replicas.py",
++            )
++        },
++        "lengths": [list(group) for group in LENGTHS],
++        "languages": LANGUAGES,
++    }
++
++
++def design():
++    cases, products = load_queries(TASKS), load_catalog()
++    validate(cases, products)
++    if (
++        sha(study.TASKS) != protocol("switches")["task_sha256"]
++        or sha(DETOURS) != protocol("detours")["task_sha256"]
++    ):
++        raise ValueError("The preceding samples changed")
++    return {
++        "task_sha256": sha(TASKS),
++        "episodes": len(cases),
++        "turns": sum(len(c["turns"]) for c in cases),
++        "prior_messages": novelty(cases, products),
++    }
++
++
++def record(folder):
+@@ -156 +215 @@
+-    for version in versions:
++    for version in VERSIONS:
+@@ -159 +218 @@
+-    for version in versions:
++    for version in VERSIONS:
+@@ -171 +230 @@
+-                    str(tasks),
++                    str(TASKS),
+@@ -219 +278,125 @@
+-def replicas(folder, tasks, version):
++def report(runs, manifest):
++    from .generalization_report import fraction, table
++
++    names = {
++        "boundaries": "Budget source",
++        "switches": "Search and page",
++        "parser": "Budget source + latest parser",
++        "positions": "Search and page + latest parser",
++        "navigation": "Current service",
++    }
++    lines = [
++        "# Does the agent preserve a search while the shopper changes categories?",
++        (
++            "Each of the [36 new scripts](../../navigation_tasks.jsonl) starts a different conversation. "
++            "Each length group includes five English scripts, five Chinese scripts and two that change languages. "
++            "Every script switches categories and later returns to one. These are authored simulations on one catalog."
++        ),
++        (
++            "We [fixed the services and grading](protocol.json) before writing the requests and sealed the scripts before inference. "
++            f"We checked all {manifest['turns']} messages for exact and masked duplicates within this sample and against "
++            f"{manifest['prior_messages']:,} earlier project inputs, including the [preceding conversations](../detours/README.md). "
++            "The check masks product types, colors, brands and numbers. It cannot exclude similar meanings or overlap with pretraining."
++        ),
++        (
++            "Each version receives the same messages through the API. Sessions continue even after a failure, using the actual results. "
++            "An entire script passes only if every turn executes the requested tools in order, respects the price limit and passes "
++            "the [reference, product and filter checks](../../context_policy_report.py). Each conversation contributes one result. "
++            "The last column counts responses showing an item beyond the requested limit, including those after earlier errors."
++        ),
++        "## Complete conversations",
++    ]
++    summary = []
++    for name, run in runs.items():
++        turns = [row for episode in run for row in episode.rows]
++        parts = [fraction([e for e in run if lo <= len(e.rows) <= hi]) for lo, hi in LENGTHS]
++        summary.append(
++            [
++                names[name],
++                fraction(run),
++                *parts,
++                f"{sum(r['passed'] for r in turns)}/{len(turns)}",
++                sum(len(r["calls"]) for r in turns),
++                sum(r["response"]["agent"]["fallback"] in ("policy", "planner") for r in turns),
++                sum(r["outside"] for r in turns),
++            ]
++        )
++    lines.append(
++        table(
++            [
++                "Policy",
++                "Complete",
++                *(f"{lo}–{hi} turns" for lo, hi in LENGTHS),
++                "Correct turns",
++                "Qwen calls",
++                "Fallbacks",
++                "Over budget",
++            ],
++            summary,
++        )
++    )
++    languages = [
++        [names[name], *(fraction([e for e in run if e.case["language"] == lang]) for lang in LANGUAGES)]
++        for name, run in runs.items()
++    ]
++    lines.append(table(["Policy", "English", "Chinese", "Both languages"], languages))
++    lines.extend(
++        [
++            "## What changed on the same conversations?",
++            (
++                "The [budget source service](../boundaries/README.md) predates the classifier for [switching searches and pages](../switches/README.md). "
++                "The two parser controls keep the earlier models but use the current price and availability checks. "
++                "The final comparison changes only how the decoder combines page predictions. It retains all the same weights. "
++                "A vote to advance can now reinforce the page prediction only when the action model also favors advancing by at least three score units. "
++                "This limits accidental changes to the products referenced by number."
++            ),
++        ]
++    )
++    changes = []
++    for name in VERSIONS[:-1]:
++        pairs = list(zip(runs[name], runs["navigation"], strict=True))
++        if any(a.case != b.case for a, b in pairs):
++            raise ValueError("Mismatched session input")
++        changes.append(
++            [
++                names[name],
++                sum(b.passed and not a.passed for a, b in pairs),
++                sum(a.passed and not b.passed for a, b in pairs),
++                sum(a.passed and b.passed for a, b in pairs),
++                sum(not a.passed and not b.passed for a, b in pairs),
++            ]
++        )
++    lines.extend(
++        [
++            table(
++                ["Current service compared with", "Gained", "Lost", "Both passed", "Both failed"], changes
++            ),
++            "A difference of one conversation shifts the rate by about 2.8 percentage points. These small groups do not establish a production success rate.",
++            "## Where did each conversation first fail?",
++            "Each cell shows the first failed turn and checks, or a pass for the entire conversation.",
++        ]
++    )
++    misses = []
++    for group in zip(*runs.values(), strict=True):
++        case = group[0].case
++        cells = [case["id"], case["language"], str(len(case["turns"]))]
++        for episode in group:
++            miss = next((r for r in episode.rows if not r["passed"]), None)
++            if miss is None:
++                cells.append("Pass")
++            else:
++                checks = [k for k, v in miss["checks"].items() if not v]
++                if miss["outside"]:
++                    checks.append("price")
++                cells.append(str(miss["turn"]) + " · " + ", ".join(checks))
++        misses.append(cells)
++    lines.extend(
++        [
++            table(["Script", "Language", "Turns", *names.values()], misses),
++            "Regrade the archived responses with `make verify-navigation`. Use `make eval-navigation` with a new `REPORT_DIR` to run the five services in sequence. Use `make check-navigation-replicas` to compare the current service across two processes sharing Redis.",
++        ]
++    )
++    return "\n\n".join(lines) + "\n"
++
++
++def replicas(folder):
+@@ -232 +415 @@
+-        raise RuntimeError("Use make check-journey-replicas with a private Redis socket")
++        raise RuntimeError("Use make check-navigation-replicas with a private Redis socket")
+@@ -236 +419 @@
+-    _, *rows = read(folder, version)
++    _, *rows = read(folder, "navigation")
+@@ -238 +421 @@
+-    turns = list(interleave(load_queries(tasks), expected))
++    turns = list(interleave(load_queries(TASKS), expected))
+@@ -252,2 +435,2 @@
+-    mode.add_argument("--verify", action="store_true")
+-    mode.add_argument("--replicas", action="store_true")
++    for action in ("freeze", "seal", "verify", "replicas"):
++        mode.add_argument("--" + action, action="store_true")
+@@ -256,11 +439,48 @@
+-    if args.replicas and not args.navigation:
+-        parser.error("Choose --navigation for the replica test")
+-    if args.run and args.run.resolve().is_relative_to(ARCHIVE.parent):
+-        parser.error("Choose an output path outside eval/results")
+-    cmd = (
+-        ["--run", str(args.run.resolve())] if args.run else ["--replicas" if args.replicas else "--verify"]
+-    )
+-    if args.navigation:
+-        replay_module("navigation", "eval.chat_sessions", "--navigation", *cmd)
+-    elif args.detours:
+-        replay_module("switches", "eval.chat_sessions", "--detours", *cmd)
++    if not args.navigation:
++        if not (args.run or args.verify):
++            parser.error("Choose --navigation for the current sample")
++        cmd = ["--run", str(args.run.resolve())] if args.run else ["--verify"]
++        if args.detours:
++            cmd.append("--detours")
++        replay_module("switches" if args.detours else "boundaries", "eval.chat_sessions", *cmd)
++        return
++    path = ARCHIVE / "protocol.json"
++    if args.freeze:
++        if path.exists() or TASKS.exists():
++            parser.error("Freeze the policies and grading before writing the scripts")
++        data = signature()
++        data["frozen"] = datetime.now(UTC).isoformat()
++        ARCHIVE.mkdir(exist_ok=True, parents=True)
++        with path.open("x") as f:
++            json.dump(data, f, indent=2)
++        print(data["versions"], data["frozen"])
++        return
++    meta = json.loads(path.read_bytes())
++    if any(meta.get(k) != v for k, v in signature().items()):
++        raise ValueError("Changed service, controls or evaluator")
++    if args.seal:
++        if "sealed" in meta or any(ARCHIVE.glob("*.gz")):
++            raise FileExistsError("Already sealed or recorded")
++        meta.update(design(), sealed=datetime.now(UTC).isoformat())
++        path.write_text(json.dumps(meta, indent=2) + "\n")
++        print(meta["turns"], meta["prior_messages"], meta["sealed"])
++        return
++    if sha(TASKS) != meta["task_sha256"] or not (
++        datetime.fromisoformat(protocol("detours")["sealed"])
++        < datetime.fromisoformat(meta["frozen"])
++        < datetime.fromisoformat(meta["sealed"])
++    ):
++        raise ValueError("Invalid session seal")
++    if args.verify and any(meta[k] != v for k, v in design().items()):
++        raise ValueError("Changed scripts or novelty checks")
++    folder = args.run or ARCHIVE
++    if args.run:
++        record(folder)
++    result = report(grade(folder, meta), meta)
++    output = folder / "README.md"
++    if args.run:
++        output.write_text(result)
++    elif output.read_text() != result:
++        raise ValueError("Report does not match recorded calls")
++    if args.replicas:
++        replicas(folder)
+@@ -268 +488 @@
+-        replay_module("boundaries", "eval.chat_sessions", *cmd)
++        print(result)
+--- a/eval/switch_examples.py
++++ b/eval/switch_examples.py
+@@ -271,16 +271,8 @@
+-    from .followup_contrasts import contrasts
+-
+-    labels, batches = {}, []
+-    for name, requests in (
+-        ("switches", examples()),
+-        ("revised", (Request(*row) for row in contrasts())),
+-    ):
+-        batch = []
+-        for row in requests:
+-            message = prompt(row.state, row.message)
+-            label = ([(0, len(row.message.strip()), 0)], [SWITCHES.index(row.transition)])
+-            if labels.setdefault(message, label) != label:
+-                raise ValueError("Inconsistent page or search labels")
+-            batch.append((row, None))
+-        batches.append((name, batch))
+-    return batches, labels
++    labels, batch = {}, []
++    for row in examples():
++        message = prompt(row.state, row.message)
++        label = ([(0, len(row.message.strip()), 0)], [SWITCHES.index(row.transition)])
++        if labels.setdefault(message, label) != label:
++            raise ValueError("Inconsistent page or search labels")
++        batch.append((row, None))
++    return [("switches", batch)], labels
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -33 +32,0 @@
+-CONTEXTS["navigation"] = ROOT / "eval/results/navigation"
+@@ -37,5 +35,0 @@
+-    # The session release moved the preceding branching study behind an
+-    # archived command. Its tests now import this dispatcher too.
+-    "navigation": {
+-        "eval/reopen_study.py": "aee7d5019a9df172263f337fc83b0421a74369360b67379cefd74e3d7c0f9286"
+-    },
+@@ -49,13 +42,0 @@
+-        if version == "navigation":
+-            # This release shares the weights of the preceding service.
+-            # Its independent-session study recorded a different manifest.
+-            return {
+-                **manifest("switches"),
+-                **SUPPORT[version],
+-                **meta["code_sha256"],
+-                **{
+-                    "eval/" + p: value
+-                    for p, value in meta["measurements"].items()
+-                    if not p.startswith("../")
+-                },
+-            }
+@@ -123,2 +104 @@
+-        if version in {"reviews", "transitions", "boundaries", "switches", "navigation"}:
+-            checkpoint = "navigation" if version == "switches" else version
++        if version in {"reviews", "transitions", "boundaries"}:
+@@ -126 +106 @@
+-                CONTEXTS[checkpoint] / "versions/review_policy.npz",
++                CONTEXTS[version] / "versions/review_policy.npz",
+@@ -139 +118,0 @@
+-            "navigation",
+@@ -198,2 +176,0 @@
+-        if version == "navigation":
+-            (root / "tests").symlink_to(ROOT / "tests", target_is_directory=True)
+@@ -229,2 +206 @@
+-                meta = json.loads((metadata / "protocol.json").read_bytes())
+-                expected = meta["versions"][version] if version == "navigation" else meta[key]
++                expected = json.loads((metadata / "protocol.json").read_bytes())[key]

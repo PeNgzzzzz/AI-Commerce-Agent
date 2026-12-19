@@ -1,0 +1,726 @@
+--- a/backend/bundle_language.py
++++ b/backend/bundle_language.py
+@@ -61 +61 @@
+-    r"|(?:别|不要|不用|不想|不能)(?:再|把|将)?(?:我的|总)?(?:预算|总价)?(?:加|解锁|锁定|提高|调|涨|增|减|降|改|替换|移除)"
++    r"|(?:别|不要|不用|不想|不能)(?:再|把|将)?(?:我的|总)?(?:预算|总价)?(?:解锁|锁定|提高|调|涨|增|减|降|改|替换|移除)"
+@@ -360,4 +359,0 @@
+-    # In a new list, 再加 between two product nouns joins two slots.
+-    # Preserve the leading add command when editing an existing list.
+-    if not current and "再加" in raw:
+-        text = re.sub(r"(?<=\w) add (?=[a-z])", " and ", text)
+--- a/backend/constraints.py
++++ b/backend/constraints.py
+@@ -11,12 +10,0 @@
+-
+-TOPIC_GROUPS = {
+-    "shoes": frozenset({"formal_shoes", "casual_shoes", "sports_shoes"}),
+-    "bags": frozenset({"backpacks", "handbags", "laptop_bag", "messenger_bag", "duffel_bag"}),
+-}
+-
+-
+-def topic_key(types: frozenset[str]) -> str | None:
+-    """Only one catalog type or a complete, named family has a stable lookup key."""
+-    if len(types) == 1:
+-        return next(iter(types))
+-    return next((name for name, group in TOPIC_GROUPS.items() if types == group), None)
+@@ -51,4 +38,0 @@
+-    "running shoe": "sports_shoes",
+-    "sports shoe": "sports_shoes",
+-    "formal shoe": "formal_shoes",
+-    "casual shoe": "casual_shoes",
+@@ -216,12 +199,0 @@
+-        tokens = _words(text)
+-        if "specifically" in tokens or "namely" in tokens:
+-            # A qualified family and its literal subtype can describe the
+-            # same entity. Keep both names if the subtype doesn't belong.
+-            def narrow(match):
+-                family = self.topics.get(match[1])
+-                detail = self.topic_pattern.match(tokens, match.end())
+-                if detail and self.topics[detail[0]] in TOPIC_GROUPS.get(family, ()):
+-                    return ""
+-                return match[0]
+-
+-            tokens = re.sub(r"\b(\w+) (?:next )?(?:specifically|namely) (?:the )?", narrow, tokens)
+@@ -229 +201 @@
+-        for word, negated in _mentions(self.topic_pattern, tokens):
++        for word, negated in _mentions(self.topic_pattern, _words(text)):
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -20 +20 @@
+-VERSION = "shopping-context-6"
++VERSION = "shopping-context-5"
+@@ -203 +203 @@
+-                not {*OUTPUTS, "version", "base", "scale", "shape", "seeds"}.issubset(data.files)
++                not {*OUTPUTS, "version", "base", "scale", "shape"}.issubset(data.files)
+@@ -210,6 +210,2 @@
+-            seeds = data["seeds"].tolist()
+-            if not seeds or len(seeds) != len(set(seeds)):
+-                raise ValueError("Expected distinct context seeds")
+-            self.members = [network(*data["shape"].tolist()) for _ in seeds]
+-            keys = self.members[0].state_dict()
+-            if not set(keys).issubset(data.files):
++            self.network = network(*data["shape"].tolist())
++            if not set(self.network.state_dict()).issubset(data.files):
+@@ -217,6 +213,3 @@
+-            weights = {k: torch.from_numpy(data[k].astype(np.float32)) for k in keys}
+-            if any(w.shape != (len(seeds), *keys[k].shape) for k, w in weights.items()):
+-                raise ValueError("Inconsistent context ensemble")
+-            for i, member in enumerate(self.members):
+-                member.load_state_dict({k: w[i] for k, w in weights.items()})
+-                member.eval()
++            state = {k: torch.from_numpy(data[k].astype(np.float32)) for k in self.network.state_dict()}
++            self.network.load_state_dict(state)
++            self.network.eval()
+@@ -228 +221 @@
+-            inputs = (
++            scores = self.network(
+@@ -234,2 +226,0 @@
+-            # Share one Qwen pass. Average logits before any slot or grammar decisions.
+-            scores = torch.stack([member(*inputs) for member in self.members]).mean(dim=0)
+@@ -257,0 +249 @@
++            role = max(result["target"], key=result["target"].get)
+@@ -261,2 +253 @@
+-            role = req.target_role(vocabulary, treatment, result["target"])
+-            target, _ = req.topic_roles(vocabulary, role, treatment)
++            target, _ = req.topic_roles(vocabulary, role)
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -18 +18 @@
+-from .constraints import Constraints, topic_key
++from .constraints import Constraints
+@@ -90,3 +90 @@
+-        article = topic_key(self.filters.subcategories)
+-        if article is None:
+-            raise ValueError("Ambiguous saved search")
++        (article,) = self.filters.subcategories
+@@ -137 +135 @@
+-            or not topic_key(self.filters.subcategories)
++            or len(self.filters.subcategories) != 1
+@@ -150 +148 @@
+-        active = topic_key(names)
++        active = next(iter(names)) if len(names) == 1 else None
+@@ -155,5 +153,2 @@
+-        # Narrowing a family can retain the current criterion while keeping
+-        # the earlier, broader filters addressable by their own name.
+-        current = self.active_topic() if fresh or active else None
+-        if current and current.article != active:
+-            topics = (current, *topics)
++            if current := self.active_topic():
++                topics = (current, *topics)
+@@ -247 +242,2 @@
+-        used = {topic_key(state.filters.subcategories)}
++        names = state.filters.subcategories
++        used = set(names) if len(names) == 1 else set()
+@@ -249 +244,0 @@
+-            types = topic.filters.subcategories
+@@ -252,2 +247,2 @@
+-                or not types.isdisjoint(topic.filters.excluded_subcategories)
+-                or not types.issubset(get_lexical_index().vocabulary.articles.values())
++                or topic.article in topic.filters.excluded_subcategories
++                or topic.article not in get_lexical_index().vocabulary.articles.values()
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -93 +93 @@
+-    target, donor = req.topic_roles(vocabulary, plan.target, plan.treatment)
++    target, donor = req.topic_roles(vocabulary, plan.target)
+@@ -95,2 +94,0 @@
+-    if plan.target and not target:
+-        return missing
+@@ -108,5 +106 @@
+-        # A saved, exact family name is more specific evidence than membership
+-        # of the current product type in that family.
+-        if donor in saved:
+-            source = saved[donor]
+-        elif not donor or req.names_active_topic(donor, state.filters.subcategories):
++        if not donor or req.names_active_topic(donor, state.filters.subcategories):
+@@ -113,0 +108,2 @@
++        else:
++            source = saved.get(donor)
+@@ -456 +451,0 @@
+-            or re.search(r"\b(?:first|second|third|last) (?:pair|set) of \w+", raw, re.IGNORECASE)
+--- a/backend/policy.py
++++ b/backend/policy.py
+@@ -101 +101 @@
+-    target: Literal["", "first", "middle", "last"] = ""
++    target: Literal["", "first", "last"] = ""
+@@ -137,2 +136,0 @@
+-            if self.target == "middle" and self.treatment not in {"recall", "redirect"}:
+-                raise ValueError("A transfer requires one unambiguous source")
+@@ -294,2 +292 @@
+-                "to first or last in mention order. For three named types use first, middle or last only "
+-                "with recall or redirect. Otherwise leave target empty. Use new with goal bundle, scope none and "
++                "to first or last in mention order, otherwise ''. Use new with goal bundle, scope none and "
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -6 +5,0 @@
+-from decimal import Decimal
+@@ -22,3 +21 @@
+-    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花|就?给到|调到|调成|降到|改到|改为|改成|设为|提高到|上调到|下调到)?"
+-    r"|(?:最多|最高)(?:能|可|可以)?(?:接受|支付|付|承受)"
+-    r"|(?:可以|能|最多)(?:花|出|给)?到(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
++    r"|(?:最多|至多|最贵|最高价?|(?:预算|价格)?上限)(?:是|为|在|可以到|能拿出|能出|能花|出|花|就?给到|调到|调成|降到|改到|改为|改成|设为)?"
+@@ -31,2 +28 @@
+-    r"|(?:(?:my|the|our) )?(?:cap|budget|ceiling|upper limit) (?:down|up) to"
+-    r"|(?:(?:my |a )?(?:(?:spending|price|budget) )?(?:limit|ceiling|upper bound)|(?:my|price|budget|spending) cap|"
++    r"|(?:(?:my |a )?(?:(?:spending|price|budget) )?(?:limit|ceiling)|(?:my|price|budget|spending) cap|"
+@@ -34 +30 @@
+-    r"|(?:can|could) (?:go as high as|stretch to|spend up to|(?:pay|spend) as much as))\b"
++    r"|(?:can|could) (?:go as high as|stretch to|spend up to))\b"
+@@ -38,2 +34,2 @@
+-    rf"{_NEGATION}\s*(?:低于|小于|少于)|至少|最少|最低价?(?:是|为|提高到|降到|改为|设为)?"
+-    r"|\b(?:(?:nothing|not|no) (?:under|below|less than|lower than)|(?:minimum(?: price)?|lower bound)(?: of| is| to| at)?)\b|≥"
++    rf"{_NEGATION}\s*(?:低于|小于|少于)|至少|最少|最低价?(?:是|为)?"
++    r"|\b(?:(?:nothing|not|no) (?:under|below|less than|lower than)|minimum(?: price)?(?: of| is)?)\b|≥"
+@@ -49 +45 @@
+-    r"products?|ones?|options?|pairs?|that|which|are|is|priced|cost(?:s|ing)?|(?:selling|going|go|goes) for)\s+)*"
++    r"products?|ones?|options?|pairs?|that|which|are|is|priced|cost(?:s|ing)?|(?:selling|going) for)\s+)*"
+@@ -134 +130 @@
+-    """Scope a price operator to a single unmodified catalog noun.
++    """Scope a negated price to a single unmodified catalog noun.
+@@ -140,5 +136 @@
+-    if not re.search(
+-        r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out|maximum|minimum|ceiling|limit|budget)\b",
+-        raw,
+-        re.IGNORECASE,
+-    ):
++    if not re.search(r"\b(?:exclude|omit|skip|reject|avoid|filter out|leave out)\b", raw, re.IGNORECASE):
+@@ -151,10 +142,0 @@
+-    subject = re.search(
+-        r"\b(maximum|minimum|ceiling|upper limit|lower limit|budget)(?: price)? (?:for|on) (?:the )?$",
+-        before,
+-        re.IGNORECASE,
+-    )
+-    if subject and re.match(r"\s+(?:(?:is|at|to) )?\$\s*\d", after, re.IGNORECASE):
+-        # Restore adjacency for "maximum for <article> $..." without
+-        # consuming the noun or permitting a second, competing subject.
+-        limit = "minimum" if subject[1].lower() in {"minimum", "lower limit"} else "maximum"
+-        return before[: subject.start()] + noun[0] + " " + limit + after
+@@ -177,23 +158,0 @@
+-# A repeated endpoint can be separated from its qualifier by a product description.
+-# Don't span a second number, cross sentence boundaries, or swallow a card or size.
+-_REPEATED = re.compile(
+-    _BOUND.pattern
+-    + r"([^\d$#。!！?？.;；]{0,48}?)(不包含|不含|不包括|包含|包括|含|\bexcluding|\bincluding|"
+-    r"(?=\d+(?:\.\d+)?(?:美元|美金|元)?也(?:行|可以|算)))"
+-    r"\s*\$?\s*(\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:号|码|折|件|个|双|款|张|%|分钟|pairs?\b|items?\b|stars?\b))"
+-    r"\s*(?:美元|美金|元)?"
+-)
+-
+-
+-def _endpoint(match: re.Match) -> str:
+-    op, amount, description, qualifier, repeated = match.groups()
+-    if not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", repeated) or Decimal(amount) != Decimal(repeated):
+-        return match[0]
+-    if qualifier.startswith(("不", "excluding")):
+-        op = {"at most": "under", "at least": "over"}.get(op, op)
+-    elif op not in {"at most", "at least"}:
+-        # A strict operator and explicit inclusion disagree.
+-        return match[0]
+-    return f"{op} {amount} {description} "
+-
+-
+@@ -206,5 +164,0 @@
+-    text = re.sub(
+-        r"\bfrom\s+\$\s*(\d+(?:\.\d+)?)\s+(inclusive|exclusive)\s+to\s+(?=(?:under|below|at most)\b)",
+-        lambda m: ("at least " if m[2] == "inclusive" else "over ") + m[1] + " and ",
+-        text,
+-    )
+@@ -224,0 +179,10 @@
++    text = re.sub(
++        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?(?:以下|以内)(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
++        r" under \1 ",
++        text,
++    )
++    text = re.sub(
++        r"(\d+(?:\.\d+)?)\s*(?:美元|美金|元)?以上(?:且|，|、)?不含\s*\1(?:美元|美金|元)?(?!\d)",
++        r" over \1 ",
++        text,
++    )
+@@ -227 +191,2 @@
+-        r"(上限|下限)(?:更新|改|调整|换)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)",
++        r"(上限|下限)(?:更新|改|调整|换)?(?:成|至|到|为)?\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
++        r"(?:[，,、]\s*(?:包含|含)\s*\2(?:美元|美金)?(?![\d.]))?",
+@@ -228,0 +194,5 @@
++        text,
++    )
++    text = re.sub(
++        r"\b(above|over|below|under)\s*\$\s*(\d+(?:\.\d+)?),? excluding \$\2(?: itself)?(?![\d.])",
++        r"\1 \2",
+@@ -269 +239 @@
+-    return " ".join(_REPEATED.sub(_endpoint, text).split())
++    return " ".join(text.split())
+@@ -285,4 +254,0 @@
+-    # A release naming a non-price slot has no effect on the interval.
+-    normalized = re.sub(r"(?:库存|颜色|品牌|牌子)不限|不限(?:库存|颜色|品牌|牌子)", " ", normalized)
+-    if _REPEATED.search(normalized):
+-        return True
+@@ -343 +309 @@
+-    values = {Decimal(m[2]) for m in _BOUND.finditer(text)}
++    values = {m[2] for m in _BOUND.finditer(text)}
+@@ -346,4 +312 @@
+-    return any(
+-        not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", number) or Decimal(number) not in values
+-        for number in literals
+-    )
++    return any(number not in values for number in literals)
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -181 +181,3 @@
+-        target = req.target_role(get_lexical_index().vocabulary, treatment, scores["target"])
++        names = get_lexical_index().vocabulary.topic_order(req.text, req.changes.subcategories)
++        if len(names) == 2:
++            target = best("target")
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -9 +9 @@
+-from .constraints import TOPIC_GROUPS, CatalogVocabulary, Constraints
++from .constraints import CatalogVocabulary, Constraints
+@@ -131,2 +130,0 @@
+-    "具体是": "specifically",
+-    "特指": "specifically",
+@@ -283,4 +280,0 @@
+-_ZH_LABEL = "(?:" + "|".join(sorted(_ZH_ITEMS, key=len, reverse=True)) + "|表|鞋|包|选项|商品|结果)"
+-_ZH_NAMED_PAIR = re.compile(
+-    rf"({_ZH_LABEL})([一二三四五六七八九十])(?:和|与|、|跟|对比|比)\1([一二三四五六七八九十])(?![十百元折岁])"
+-)
+@@ -292 +286 @@
+-    "color": r"\b(?:any colou?r|all colou?rs|no colou?r preference|(?:remove|drop) (?:the )?colou?r(?: filter| restriction)?|no longer mind the colou?r)\b",
++    "color": r"\b(?:any colou?r|all colou?rs|no colou?r preference|remove (?:the )?colou?r(?: filter)?)\b",
+@@ -298 +291,0 @@
+-    r"take (?:the |my |that )?budget off|let go of (?:the |my |that )?(?:budget|price limit)|"
+@@ -308 +301,3 @@
+-_SHOES, _BAGS = TOPIC_GROUPS["shoes"], TOPIC_GROUPS["bags"]
++_SHOES = frozenset({"formal_shoes", "casual_shoes", "sports_shoes"})
++_BAGS = frozenset({"backpacks", "handbags", "laptop_bag", "messenger_bag", "duffel_bag"})
++_TOPIC_GROUPS = {"shoes": _SHOES, "bags": _BAGS}
+@@ -399,5 +393,0 @@
+-        r"\bcap(?= (?:up|down) to (?:under |below |at most |over |above |at least )?\$?\d)",
+-        "budget",
+-        text,
+-    )
+-    text = re.sub(
+@@ -423,6 +413 @@
+-        text = re.sub(
+-            r"(?:把)?(?:预算|价格|价钱)(?:限制|上限)?(?:去掉|拿掉|取消|不设上限)", " remove budget ", text
+-        )
+-        text = re.sub(r"(?:取消|去掉|不再设)(?:这个|该)?(?:限价|价格上限)", " remove budget ", text)
+-        text = re.sub(r"(?:取消|去掉|解除)(?:库存|现货)(?:条件|限制|要求)", " any availability ", text)
+-        text = re.sub(r"(?:取消|去掉|解除)颜色(?:限制|要求|条件)|颜色(?:现在)?随意", " any color ", text)
++        text = re.sub(r"(?:把)?(?:预算|价格|价钱)(?:限制|上限)?(?:去掉|拿掉|取消)", " remove budget ", text)
+@@ -458,2 +442,0 @@
+-        # A repeated noun makes a pair of numbered labels, unlike "两双鞋".
+-        text = _ZH_NAMED_PAIR.sub(lambda m: f" {m[1]} #{_number(m[2])} and #{_number(m[3])} ", text)
+@@ -468 +451 @@
+-                rf"(?:{term})(?:的?那?一?{unit}|(?=和|跟|与|、|的(?:那|这)?{_ZH_LABEL}|(?:做|再)?对比|比一比|比较))",
++                rf"(?:{term})(?:的?那?一?{unit}|(?=和|跟|与|、|的(?:那|这)?(?:包|鞋|商品|选项|结果)|(?:做|再)?对比|比一比|比较))",
+@@ -565,10 +547,0 @@
+-    # Coordinated cardinals have no attached quantity or currency. A word
+-    # such as "pairs", "stars" or "dollars" after the second one rules them out.
+-    text = re.sub(
+-        r"(?<!size )(?<!sizes )(?<!pages )(?<!page )(?<!first )(?<!last )(?<!middle )"
+-        r"\b(one|two|three) (and|or|vs|versus|against|with) (one|two|three)"
+-        r"(?=$|[,!?;.]| (?:here|there|please|now|again|then|in that order|on (?:this|the) page|"
+-        r"(?:from|among|of) (?:these|those|the|this|our))\b)",
+-        lambda m: f"#{_index(m[1])} {m[2]} #{_index(m[3])}",
+-        text,
+-    )
+@@ -576,5 +548,0 @@
+-    text = re.sub(
+-        rf"\b((?:first|second|third|last|middle) (?:pair of |set of )?{label}) first(?=[.!?,;]|$)",
+-        r"\1",
+-        text,
+-    )
+@@ -614,2 +582 @@
+-        r"(?<!the )(?<!and )(?<!vs )(?<!or )(?<!with )(?<!against )\bfirst[, ]+"
+-        r"(?=(?:please |can you |let's |let us )?(?:compare|show|find|look|open|pull|put|check|pick|choose|search|filter|select|line up|sort)\b)",
++        r"(?<!the )(?<!and )(?<!vs )(?<!or )(?<!with )(?<!against )\bfirst[, ]+(?=(?:please |can you )?(?:compare|show|find|look|open|pull|check|pick|choose|search|filter|select|line up|sort)\b)",
+@@ -621 +587,0 @@
+-    clean = re.sub(r"\b(we|i|you) (?:first|last) (?=did|went|had|made|gave|spoke|talked)\b", r"\1 ", clean)
+@@ -629,2 +595 @@
+-        r"criterion|priority|preference|decision|selection|recommendation|rule|pick|reason|deciding factor|"
+-        r"way (?:i|we|you) |method|occasion|appointment|visit|conversation|exchange|"
++        r"criterion|priority|preference|decision|selection|recommendation|rule|pick|deciding factor|"
+@@ -632 +597 @@
+-        r"(?:started|began|used|chose|decided|picked|compared|recommended|put side by side))\b)",
++        r"(?:used|chose|decided|picked|compared|recommended|put side by side))\b)",
+@@ -642,8 +606,0 @@
+-    clean = re.sub(r"\b(?:for me|for us|right now) first(?=[.!?,;]|$)", " ", clean)
+-    # A trailing order of operations can follow a fully specified group.
+-    clean = re.sub(
+-        r"(#\d+ (?:and|or|vs|against|with) #\d+ (?:from|among|of) (?:these|those|the|this|our)"
+-        r"(?: (?!and\b|or\b|with\b|vs\b|against\b)[a-z]+){1,4}) first(?=[.!?,;]|$)",
+-        r"\1",
+-        clean,
+-    )
+@@ -787,12 +744 @@
+-    def target_role(self, vocabulary: CatalogVocabulary, treatment: str, scores: dict[str, float]) -> str:
+-        """Mask impossible outputs. With three mentions a donor would be ambiguous."""
+-        count = len(vocabulary.topic_order(self.text, self.changes.subcategories))
+-        if count == 2:
+-            return max(("first", "last"), key=scores.__getitem__)
+-        if count == 3 and treatment in {"recall", "redirect"}:
+-            return max(scores, key=scores.__getitem__)
+-        return ""
+-
+-    def topic_roles(
+-        self, vocabulary: CatalogVocabulary, target: str, treatment: str = ""
+-    ) -> tuple[str, str]:
++    def topic_roles(self, vocabulary: CatalogVocabulary, target: str) -> tuple[str, str]:
+@@ -801 +747 @@
+-        if len(names) == 1 and not target:
++        if len(names) == 1:
+@@ -806,3 +751,0 @@
+-        roles = ("first", "middle", "last")
+-        if len(names) == 3 and treatment in {"recall", "redirect"} and target in roles:
+-            return names[roles.index(target)], ""
+@@ -812 +755 @@
+-        return TOPIC_GROUPS.get(name, frozenset({name})) - self.changes.excluded_subcategories
++        return _TOPIC_GROUPS.get(name, frozenset({name})) - self.changes.excluded_subcategories
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -50,2 +49,0 @@
+-    "seventh-context": "Seventh context policy",
+-    "seventh-heads": "Seventh adapter, new executor",
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -33 +32,0 @@
+-THREE_TYPES = SOURCE / "retention_routing.jsonl"
+@@ -62,10 +60,0 @@
+-# At least as many goals in every long-session slice as in the previous study.
+-RETENTION_MINIMUMS = {
+-    "Category change": 57,
+-    "Return to a category": 24,
+-    "5+ turns": 61,
+-    "7+ turns": 35,
+-    "12+ turns": 13,
+-    "5+ turns and category change": 36,
+-    "5+ turns within one category": 25,
+-}
+@@ -113,4 +101,0 @@
+-    def routing(self):
+-        return THREE_TYPES if self.retention else ROUTING_TASKS
+-
+-    @property
+@@ -127,3 +112 @@
+-            # Retain a direct comparison with the service before topic memory.
+-            earlier = ("sixth-context",) if self.retention else ()
+-            return ("previous", baseline, *earlier, adapter, *ARMS[2:], *controls)
++            return ("previous", baseline, adapter, *ARMS[2:], *controls)
+@@ -156,9 +139 @@
+-        return self.name == "topics" or self.retention
+-
+-    @property
+-    def retention(self):
+-        return self.name == "retention"
+-
+-    @property
+-    def minimums(self):
+-        return RETENTION_MINIMUMS if self.retention else TOPIC_MINIMUMS
++        return self.name == "topics"
+@@ -174 +148,0 @@
+-            retention=self.retention,
+@@ -185,2 +159 @@
+-RETENTION = Study("retention")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING, CONTINUITY, TOPICS, RETENTION)
++STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING, CONTINUITY, TOPICS)
+@@ -194 +166,0 @@
+-    "seventh-context": TOPICS,
+@@ -245,2 +216,0 @@
+-        if study.retention:
+-            result["readout_seeds"] = weights["seeds"].tolist()
+@@ -268,2 +238 @@
+-        result["minimum_goals"] = study.minimums
+-    if study == TOPICS:
++        result["minimum_goals"] = TOPIC_MINIMUMS
+@@ -271,3 +239,0 @@
+-    if study.retention:
+-        files.extend((ROUTING_TASKS.name, "service.py"))
+-        result["routing_pairs"] = 12
+@@ -354,73 +319,0 @@
+-def validate_three_types(prior, ids):
+-    """Match a single target against buying all three types in the same mention order."""
+-    from backend.embeddings import load_catalog
+-
+-    from .policy_examples import catalog as lexicon
+-
+-    rows = load_queries(THREE_TYPES)
+-    if (
+-        len(rows) != 24
+-        or len({t["id"] for t in rows} - ids) != len(rows)
+-        or len({t["contrast"] for t in rows}) != 12
+-    ):
+-        raise ValueError("Expected twelve fresh three-category contrasts")
+-    for group in (rows[::2], rows[1::2]):
+-        validate_tasks(group, expanded=True)
+-    catalog = load_catalog()
+-    # Use literal catalog names. Running the service's parser here could
+-    # select tasks based on its ability to interpret them before the test.
+-    labels = {key: {"en": en, "zh": zh} for key, en, zh, *_ in lexicon()}
+-    seen, triples = set(), set()
+-    counts = Counter()
+-    roles = ("first", "middle", "last")
+-    for single, bundle in zip(rows[::2], rows[1::2], strict=True):
+-        setup = single["setup"]
+-        left, right = single["probe"], bundle["probe"]
+-        items = right["items"]
+-        if (
+-            single["contrast"] != bundle["contrast"]
+-            or setup != bundle["setup"]
+-            or len(setup) not in (1, 2)
+-            or any(t["tools"] != "search_products" for t in setup)
+-            or set(items) & set(setup[-1]["filters"]["subcategories"])
+-            or len(items) != 3
+-            or len(set(items)) != 3
+-            or frozenset(items) in triples
+-            or single["family"] not in roles
+-            or left["filters"]["subcategories"] != [items[roles.index(single["family"])]]
+-            or (len(setup) == 2 and left["filters"] != setup[0]["filters"])
+-            or left["tools"] != "search_products"
+-            or bundle["family"] != "bundle"
+-            or right["filters"]
+-            or right["tools"] != "plan_bundle search_candidates optimize_bundle"
+-        ):
+-            raise ValueError(f"Invalid contrast in {single['id']}")
+-        counts[single["family"], len(setup)] += 1
+-        triples.add(frozenset(items))
+-        low = sum(
+-            min(
+-                p["price"]
+-                for p in catalog
+-                if p["subcategory"] == name and p["inventory_status"] == "in_stock"
+-            )
+-            for name in items
+-        )
+-        if low > right["total_cap"]:
+-            raise ValueError("Infeasible bundle")
+-        for lang in ("en", "zh"):
+-            words = [*left[lang], *right[lang]]
+-            for word in words:
+-                normalized_text = canonical(word)
+-                pos = [normalized_text.find(canonical(labels[key][lang])) for key in items]
+-                if not 0 <= pos[0] < pos[1] < pos[2]:
+-                    raise ValueError(f"Unmatched mention order in {single['id']} {lang}")
+-            for phrase in [*(t[lang] for t in setup), *words]:
+-                key = normalized(phrase)
+-                if key in prior or key in seen:
+-                    raise ValueError(f"Repeated routing phrase {phrase!r}")
+-                seen.add(key)
+-    if any(counts[role, length] != 2 for role in roles for length in (1, 2)):
+-        raise ValueError("Expected two switches and two returns for each target position")
+-    return {"routing_sha256": sha(THREE_TYPES), "routing_messages": len(seen)}
+-
+-
+@@ -434,2 +326,0 @@
+-    if study.retention:
+-        earlier.extend(load_queries(ROUTING_TASKS))
+@@ -516 +407 @@
+-        if any(counts[k] < n for k, n in study.minimums.items()):
++        if any(counts[k] < n for k, n in TOPIC_MINIMUMS.items()):
+@@ -519,2 +410 @@
+-        check = validate_three_types if study.retention else validate_routing
+-        coverage.update(check(old | set(seen), {t["id"] for t in [*tasks, *earlier]}))
++        coverage.update(validate_routing(old | set(seen), {t["id"] for t in [*tasks, *earlier]}))
+@@ -538 +428 @@
+-        if study.tasks.exists() or (study.topics and study.routing.exists()):
++        if study.tasks.exists() or (study.topics and ROUTING_TASKS.exists()):
+@@ -541,7 +430,0 @@
+-        if study.retention:
+-            from scripts.check_topic_pairs import TASKS as pair_tasks
+-            from scripts.check_topic_pairs import reserve
+-
+-            if pair_tasks.exists():
+-                raise ValueError("Reserve pairs before authoring the category test")
+-            payload["pair_selection"] = reserve()
+--- a/eval/planning_combinations.py
++++ b/eval/planning_combinations.py
+@@ -9 +9 @@
+-from .context_protocol import ARTIFACT, PLANNING, ROUTING_TASKS, STUDIES
++from .context_protocol import ARTIFACT, PLANNING, STUDIES
+@@ -41,2 +40,0 @@
+-    if study.retention:
+-        previous.append(ROUTING_TASKS)
+--- a/eval/topic_routing.py
++++ b/eval/topic_routing.py
+@@ -1 +1 @@
+-"""Audit target recognition against a shopping list with the same history."""
++"""Audit a category transfer against a genuine two-product request with the same history."""
+@@ -13,2 +13,2 @@
+-    BASELINES,
+-    RETENTION,
++    CONTINUITY,
++    ROUTING_TASKS,
+@@ -24,0 +25,2 @@
++
++ARMS = ("sixth-context", "context")
+@@ -44,2 +46,2 @@
+-def report(directory, protocol, current=TOPICS):
+-    cases = expand(load_queries(current.routing))
++def report(directory, protocol):
++    cases = expand(load_queries(ROUTING_TASKS))
+@@ -50,25 +52 @@
+-    if current.retention:
+-        title = "# One product or three?"
+-        intro = (
+-            "Both endings mention the same three categories in the same order. One asks for a single new or saved "
+-            "search. The other asks for one item of each type within a total budget. Every target position has "
+-            "two new searches and two returns, each with four bilingual variants. These 96 sessions are separate "
+-            "from the [main evaluation](scores.md)."
+-        )
+-        families = ("first", "middle", "last", "bundle")
+-        columns = ["First", "Middle", "Last", "All three"]
+-        types, count = "three", "twelve"
+-        note = "The column for each position measures all steps through the requested search."
+-    else:
+-        title = "# One product or two?"
+-        intro = (
+-            "Each pair starts with the same search. The follow-up names both categories either to transfer "
+-            "a filter to one new category or to request both items within a shared budget. These 64 sessions "
+-            "are separate from the [main evaluation](scores.md)."
+-        )
+-        families = ("transfer", "bundle")
+-        columns = ["Transfer", "Two items"]
+-        types, count = "two", "eight"
+-        note = "The previous service could invoke its list solver before Qwen."
+-    baseline = current.arms[1]
+-    for arm, study in ((baseline, BASELINES[baseline]), ("context", current)):
++    for arm, study in zip(ARMS, (CONTINUITY, TOPICS), strict=True):
+@@ -82 +60 @@
+-        if directory.resolve() == (current.archive / "routing").resolve():
++        if directory.resolve() == (TOPICS.archive / "routing").resolve():
+@@ -111,6 +89,5 @@
+-        pairs = contrasts(episodes, current.routing)
+-        if current.retention:
+-            for a, b in pairs:
+-                if [r["response"] for r in a.rows[:-1]] != [r["response"] for r in b.rows[:-1]]:
+-                    raise ValueError("Expected identical responses before the two endings")
+-        counts = [fraction([e for e in episodes if e.case["family"] == family]) for family in families]
++        pairs = contrasts(episodes, ROUTING_TASKS)
++        counts = [
++            fraction([e for e in episodes if e.case["family"] == family])
++            for family in ("transfer", "bundle")
++        ]
+@@ -125 +102 @@
+-    changes = grouped_delta(*scores, current.routing)
++    changes = grouped_delta(*scores, ROUTING_TASKS)
+@@ -141,3 +118,7 @@
+-                title,
+-                intro,
+-                table(["Version", *columns, "Both correct", "Final Qwen calls"], rows),
++                "# One product or two?",
++                (
++                    "Each pair starts with the same search. The follow-up names both categories either to transfer "
++                    "a filter to one new category or to request both items within a shared budget. These 64 sessions "
++                    "are separate from the [main evaluation](scores.md)."
++                ),
++                table(["Version", "Transfer", "Two items", "Both correct", "Final Qwen calls"], rows),
+@@ -146,2 +127,2 @@
+-                    f"we also check the {types} types in order, stock and total cost against the stated cap. The count of "
+-                    f"pairs keeps language and wording fixed. {note}"
++                    "we also check the two types in order, stock and total cost against the stated cap. The count of "
++                    "pairs keeps language and wording fixed. The previous service could invoke its list solver before Qwen."
+@@ -151 +132 @@
+-                    f"{changes[-2]} pp (95% interval {changes[-1]} pp, resampling {count} pairs of goals)."
++                    f"{changes[-2]} pp (95% interval {changes[-1]} pp, resampling eight pairs of goals)."
+@@ -167 +147,0 @@
+-    parser.add_argument("--retention", action="store_true")
+@@ -169,2 +149 @@
+-    study = RETENTION if args.retention else TOPICS
+-    root = args.dir or (study.archive if args.verify else ARTIFACT.with_name(study.name))
++    root = args.dir or (TOPICS.archive if args.verify else ARTIFACT.with_name(TOPICS.name))
+@@ -172,3 +151,3 @@
+-    archive = root.resolve() == study.archive.resolve()
+-    protocol = json.loads(study.protocol.read_text())
+-    if sha(study.routing) != protocol["routing_sha256"]:
++    archive = root.resolve() == TOPICS.archive.resolve()
++    protocol = json.loads(TOPICS.protocol.read_text())
++    if sha(ROUTING_TASKS) != protocol["routing_sha256"]:
+@@ -179 +158 @@
+-        if archive and any(protocol[k] != v for k, v in signatures(study).items()):
++        if archive and any(protocol[k] != v for k, v in signatures(TOPICS).items()):
+@@ -181 +160 @@
+-        for arm in (study.arms[1], "context"):
++        for arm in ARMS:
+@@ -184,2 +163,2 @@
+-            run(target, arm, study.routing)
+-    result = report(target, protocol, study)
++            run(target, arm, ROUTING_TASKS)
++    result = report(target, protocol)
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -26 +25,0 @@
+-READOUT_SEEDS = (2031, 2032, 2033)
+@@ -44,8 +43 @@
+-    *,
+-    expanded=False,
+-    planning=False,
+-    handoff=False,
+-    grounding=False,
+-    continuity=False,
+-    topics=False,
+-    retention=False,
++    *, expanded=False, planning=False, handoff=False, grounding=False, continuity=False, topics=False
+@@ -94,6 +85,0 @@
+-    if retention:
+-        if not topics:
+-            raise ValueError("The retention curriculum builds on topics")
+-        from .retention_examples import retention_batches
+-
+-        yield from retention_batches()
+@@ -167,8 +153 @@
+-    *,
+-    expanded=False,
+-    planning=False,
+-    handoff=False,
+-    grounding=False,
+-    continuity=False,
+-    topics=False,
+-    retention=False,
++    *, expanded=False, planning=False, handoff=False, grounding=False, continuity=False, topics=False
+@@ -186 +164,0 @@
+-        retention=retention,
+@@ -228,2 +206 @@
+-    # Keep the shared NumPy features unchanged for the next initialization.
+-    x = torch.from_numpy(vectors)
++    x = torch.from_numpy(vectors).mul_(SCALE)
+@@ -264 +241 @@
+-            y = model(x[idx] * SCALE, facts[idx], token_bank[positions], length).split(sizes, dim=1)
++            y = model(x[idx], facts[idx], token_bank[positions], length).split(sizes, dim=1)
+@@ -298,14 +274,0 @@
+-def combine(members):
+-    """Store ordered state tensors once per seed, sharing all category and output labels."""
+-    first = members[0]
+-    seeds = [int(m["seed"]) for m in members]
+-    if len(seeds) != len(set(seeds)):
+-        raise ValueError("Repeated context seed")
+-    keys = network(*first["shape"]).state_dict()
+-    shared = {k: v for k, v in first.items() if k not in keys and k != "seed"}
+-    if any(not np.array_equal(m[k], v) for m in members[1:] for k, v in shared.items()):
+-        raise ValueError("Cannot combine context models with different metadata or label order")
+-    params = {k: np.stack([m[k] for m in members]) for k in keys}
+-    return {**shared, **params, "seed": SEED, "seeds": seeds}
+-
+-
+@@ -321,9 +284 @@
+-        curriculum(
+-            expanded=True,
+-            planning=True,
+-            handoff=True,
+-            grounding=True,
+-            continuity=True,
+-            topics=True,
+-            retention=True,
+-        )
++        curriculum(expanded=True, planning=True, handoff=True, grounding=True, continuity=True, topics=True)
+@@ -332 +287 @@
+-    params = combine([fit(*data, args.epochs, seed=seed) for seed in READOUT_SEEDS])
++    params = fit(*data, args.epochs)
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -23,5 +22,0 @@
+-# The seventh release also changed the private socket startup helper.
+-# It predates including that file in each study's own manifest.
+-SUPPORT = {
+-    "topics": {"eval/service.py": "87a8aa89c55f5a1aa108eca4974fd075143af42ff646053161207ef8795e94bc"},
+-}
+@@ -35 +29,0 @@
+-            **SUPPORT.get(version, {}),

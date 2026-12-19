@@ -1,0 +1,20 @@
+{
+  "failure": "The first run stopped before session 6. The HTTP client rejected a session ID outside ASCII. No complete recording was created.",
+  "original_to_ascii": {
+    "周末散步": "saturday-walk",
+    "首饰盒": "jewel-case",
+    "赶车": "train-station",
+    "衬衣配饰": "menswear",
+    "换季": "new-season",
+    "通勤换装": "office-wardrobe",
+    "冬日礼物": "winter-gift",
+    "健身搭配": "workout",
+    "长裙旅行": "journey",
+    "两份礼物": "family-gifts",
+    "秋游采购": "field-trip",
+    "家居更新": "work-from-home",
+    "合唱演出": "choir",
+    "见客户": "appointment",
+    "旅行首饰": "holiday-jewellery"
+  }
+}

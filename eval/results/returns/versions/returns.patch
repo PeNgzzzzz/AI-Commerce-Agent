@@ -1,0 +1,430 @@
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -20,55 +19,0 @@
+-# A price unit can be separated from its bound by a reference to the
+-# active list. Do not cross an arbitrary noun, another amount, or an
+-# operator such as "by", "under" or "about" to recover that link.
+-_LIST = (
+-    r"(?:here|(?:for|on) (?:it|them|us|(?:these|those|this|that|my|our|the)"
+-    r"(?: (?:current |new )?(?:list|search|selection|results?|items?|ones?|category|page|pairs?))?))"
+-)
+-_LIMIT = (
+-    r"(?:budget|ceiling|(?:price |spending |upper )?limit|(?:price|spending|budget) cap|maximum(?: price)?)"
+-)
+-_SCOPED_FLOOR = re.compile(
+-    rf"\b(?:minimum(?: price| limit)?|floor|lower (?:limit|bound))(?: {_LIST})? (?:is |(?:is )?set (?:at|to) |to |of |at )(?=\$\s*\d)"
+-    r"|(?:最低限价|最低价|价格下限)(?:(?:设|改|调|定)(?:为|到|成|在)|为|是)?"
+-    r"(?=\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金)))"
+-)
+-_SCOPED_CEILING = re.compile(
+-    rf"\b(?:{_LIMIT}(?: {_LIST})? (?:is |(?:is )?set (?:at|to) |to |of |at )"
+-    rf"|(?:most|maximum) (?:i|we)(?:'ll|'d| can| will| would| could) (?:spend|pay)(?: {_LIST})? is "
+-    r"|(?:cap|limit) (?:the |my |our )?(?:price|cost|budget|spending) (?:at|to) )(?=\$\s*\d)"
+-    r"|(?:最高价|限价|(?:价格|预算)?上限|预算)(?:麻烦|请)?(?:先|就|暂时)?"
+-    r"(?:(?:更?改|调整|调|设定|设|定|换)(?:到|为|至|成|在)?|是|为)?"
+-    r"(?=\s*(?:\$\s*\d|\d+(?:\.\d+)?\s*(?:美元|美金)))"
+-)
+-
+-
+-def _spending_limits(text: str) -> str:
+-    """Keep explicit currency tied to its own clause, including postpositive units."""
+-    if not re.search(r"\$|美元|美金", text):
+-        return text
+-    text = _SCOPED_FLOOR.sub(" at least ", text)
+-    text = _SCOPED_CEILING.sub(" at most ", text)
+-    # A cap can also be merchandise. Only consume it as a bare unit in a
+-    # spending construction, never in a product description like "a $15 cap".
+-    text = re.sub(
+-        r"\b(?:set(?:ting)?|impos(?:e|ing)) (?:a |an |the )?\$\s*(\d+(?:\.\d+)?) (?:cap|limit)\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\$\s*(\d+(?:\.\d+)?) (?:limit|ceiling|(?:as|is) (?:my |the |our )?(?:new )?{_LIMIT})\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:i|we)(?: have|'ve got) (?:only |just )?\$\s*(\d+(?:\.\d+)?) to (?:pay|spend)\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    return re.sub(
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的?预算|(?:作|作为|为)(?:预算|上限))",
+-        r" at most \1 ",
+-        text,
+-    )
+-
+-
+@@ -78 +23 @@
+-    r"|(?:最多|最高)(?:能|可|可以|愿意)?(?:接受|支付|付|承受|出|花)"
++    r"|(?:最多|最高)(?:能|可|可以)?(?:接受|支付|付|承受)"
+@@ -344 +288,0 @@
+-    text = _spending_limits(text)
+@@ -388,3 +331,0 @@
+-        # A clause-initial adversative does not negate the comparison
+-        # that follows. A real negation in the same clause still blocks it.
+-        clause = re.sub(r"^\s*不过(?=\s*(?:我|这|那|现在|只|at most|at least))", "", clause)
+@@ -395,3 +336 @@
+-        if re.search(_EXCLUDE, before) or re.search(
+-            r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)", before
+-        ):
++        if re.search(_EXCLUDE, before) or re.search(r"\b(?:\w+n't|not|never|cannot)\b|不|别|勿", before):
+@@ -406,11 +344,0 @@
+-        return True
+-    # Relative adjustments, discounts and separate fees are not absolute
+-    # product prices. Block them for the learned-operator fallback as well.
+-    if re.search(
+-        r"\bby\s+(?:usd\s*|\$)\s*\d|\$\s*\d+(?:\.\d+)?\s+(?:off|discount|shipping|delivery|tax)\b"
+-        r"|\b(?:on|for) (?:the )?(?:shipping|delivery|postage|tax)\b.{0,24}\$\s*\d"
+-        r"|\$\s*\d+(?:\.\d+)?.{0,24}\b(?:on|for) (?:the )?(?:shipping|delivery|postage|tax)\b"
+-        r"|(?:优惠|运费|邮费|折扣|减掉|加上|再加)\s*\d+(?:\.\d+)?\s*(?:美元|美金)",
+-        raw,
+-        re.IGNORECASE,
+-    ):
+@@ -473,2 +401 @@
+-        r"\b(?:\w+n't|not|never|no|cannot|without|remove|ignore|skip|exclude|except)\b"
+-        r"|不要|不看|不考虑|不限|取消|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
++        r"\b(?:not|never|no|without|remove|ignore|don't|skip|exclude|except)\b|不要|不看|不考虑|不限|取消",
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -8 +8 @@
+-from .constraints import TOPIC_GROUPS, CatalogVocabulary, Constraints
++from .constraints import CatalogVocabulary, Constraints
+@@ -172,8 +171,0 @@
+-    changes = replace(req.changes, subcategories=types)
+-    if plan.target and plan.treatment in {"recall", "redirect"}:
+-        # Once the model has selected a single explicit category, a rejected
+-        # alternative outside that category is already impossible. Do not
+-        # retain it as a filter on the newly selected search. Keep exclusions
+-        # inside a broader family (e.g. bags except backpacks).
+-        family = TOPIC_GROUPS.get(target, types)
+-        changes = replace(changes, excluded_subcategories=changes.excluded_subcategories & family)
+@@ -182 +174 @@
+-        changes=changes,
++        changes=replace(req.changes, subcategories=types),
+@@ -296,2 +288 @@
+-    r"|\b(?:on|by) price(?=\s*[,;:]?\s*(?:choose |pick |go with )?(?:cheaper|cheapest|less expensive)\b)"
+-    r"|(?:按|看|比)?(?:价格|价钱)(?:(?:选|挑)(?:更|最|较)?便宜|(?:更|最|较)?(?:低|便宜))(?:的)?(?=\s*(?:[，。！？；,.!?;]|$))",
++    r"|(?:价格|价钱)(?:更|最|较)(?:低|便宜)(?:的)?(?=\s*(?:[，。！？；,.!?;]|$))",
+--- a/backend/dialogue.py
++++ b/backend/dialogue.py
+@@ -145,3 +145 @@
+-            # A budget correction can interrupt a return before the new
+-            # page exists. Keep its other fields on a second detour too.
+-            or (not self.visible and not self.budget_pending)
++            or not self.visible
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -301 +301 @@
+-    r"(?:stock(?: status)?|availability) (?:is (?:unrestricted|open(?=[,.!;]|$))|unrestricted|can be anything|"
++    r"(?:stock(?: status)?|availability) (?:is unrestricted|unrestricted|can be anything|"
+@@ -303 +303 @@
+-    r"(?:ignore|regardless of) (?:the )?(?:availability|stock status|stock|what(?:'s| is) in stock)|"
++    r"(?:ignore|regardless of) (?:the )?(?:availability|stock status|stock)|"
+@@ -374,2 +374 @@
+-    r"(?<!别)(?<!不)(?:(?:(?:不用|不必|无需)(?:再)?(?:管|考虑|在乎|在意|要求)|不(?:管|在乎|在意))"
+-    r"(?:有没有(?:现货|货)|有无(?:库存|现货)|是否有货|库存|现货)"
++    r"(?<!别)(?<!不)(?:(?:不用|不必|无需)(?:再)?(?:管|考虑|在乎|要求)(?:有没有货|有无(?:库存|现货)|是否有货|库存|现货)"
+@@ -377 +376 @@
+-    r"|(?:有无库存|有没有(?:现货|货)|有货没货)(?:均可|都行|都可以|都不限制))"
++    r"|(?:有无库存|有没有货|有货没货)(?:均可|都行|都可以|都不限制))"
+@@ -442,13 +440,0 @@
+-    # A reference point for counting dates a search. Restrict this to an
+-    # explicitly named history and keep product labels on either side.
+-    text = re.sub(
+-        rf"\b({noun} (?:back,? )?counting (?:[a-z]+ ){{1,7}}as )(?:number |#)?(?:one|1)\b",
+-        r"\1",
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\b((?:searches|queries|categories) (?:[a-z]+ ){{0,4}}?){numbered} (?:one )?from (?:the )?(?:most recent|newest|latest)\b",
+-        r"\1",
+-        text,
+-    )
+-    order += r"|from (?:the )?(?:most recent|newest|latest)(?: and)?"
+@@ -456 +442 @@
+-        rf"\b((?:{noun}(?: [a-z]+){{0,4}}[, ]+(?:{order})|(?:{order})(?: [a-z]+){{0,6}}? {noun})"
++        rf"\b((?:{noun}(?: [a-z]+){{0,4}}[, ]+{order}|{order}(?: [a-z]+){{0,6}}? {noun})"
+@@ -469,6 +454,0 @@
+-    text = re.sub(
+-        rf"((?:搜索|查询|品类|类别)(?:里|中)?从(?:最新|最近)(?:的)?(?:那|这)?(?:份|条|项|个)?算)"
+-        rf"第[一1](?:份|次|项|类)[，, ]*(?:调出|打开|恢复|看|重开)?第{number}(?:份|类|次|项)(?!商品|产品)",
+-        r"\1 ",
+-        text,
+-    )
+@@ -496,4 +475,0 @@
+-TOP_COUNT = re.compile(r"\btop (?=two\b|three\b|\d+\b)")
+-TOP_RATING = re.compile(r"\btop[ -](rated|rating|reviews)\b")
+-
+-
+@@ -504,2 +480,2 @@
+-    text = TOP_COUNT.sub("first ", text)
+-    text = TOP_RATING.sub(r"highest \1", text)
++    text = re.sub(r"\btop (?=two\b|three\b|\d+\b)", "first ", text)
++    text = re.sub(r"\btop[ -](rated|rating|reviews)\b", r"highest \1", text)
+@@ -595,2 +571 @@
+-            r"第[一二三四五六七八九十\d]+(?:项|样)(?=(?:我|咱们|我们)(?:打算|计划|准备|想|需要))"
+-            rf"|(?:^|[。！？；，,])第[一二三四五六七八九十\d]+(?:项|样)(?=先?(?:看|查|搜|找|买|挑){_ZH_LABEL})",
++            r"第[一二三四五六七八九十\d]+(?:项|样)(?=(?:我|咱们|我们)(?:打算|计划|准备|想|需要))",
+@@ -599,3 +573,0 @@
+-        )
+-        text = re.sub(
+-            r"(?:最[前后]|最末)(?=的?(?:条件|设置|预算|要求|筛选|搜索|清单|决定|一次))", " ", text
+@@ -777,7 +748,0 @@
+-    clean = re.sub(
+-        r"\bon second thoughts?\b|\b(?:come|comes|came|go|goes|went|back) (?:first|last)(?=[,.!?;]|$| and\b)"
+-        r"|\b(?:first|last) (?:settings|conditions|requirements|preferences)\b"
+-        r"|\b(?:the|my|our) last results (?=(?:we|i|you|from|for|on|of)\b)",
+-        " ",
+-        clean,
+-    )
+--- a/backend/qwen_policy.py
++++ b/backend/qwen_policy.py
+@@ -26 +26 @@
+-def encode(qwen: Qwen, texts: list[str], *, with_tokens: bool = False, with_offsets: bool = False):
++def encode(qwen: Qwen, texts: list[str], *, with_tokens: bool = False):
+@@ -30,7 +30 @@
+-    batch = qwen.tokenizer(
+-        texts,
+-        padding=True,
+-        return_tensors="pt",
+-        add_special_tokens=False,
+-        return_offsets_mapping=with_offsets,
+-    )
++    batch = qwen.tokenizer(texts, padding=True, return_tensors="pt", add_special_tokens=False)
+@@ -57,2 +51 @@
+-        encoded = sentence, local.cpu().numpy(), mask.sum(dim=1).cpu().numpy()
+-        return (*encoded, batch.offset_mapping.tolist()) if with_offsets else encoded
++        return sentence, local.cpu().numpy(), mask.sum(dim=1).cpu().numpy()
+@@ -242,2 +235 @@
+-        message = prompt(context.mode, text)
+-        hidden, tokens, lengths, offsets = encode(self.qwen, [message], with_tokens=True, with_offsets=True)
++        hidden, tokens, lengths = encode(self.qwen, [prompt(context.mode, text)], with_tokens=True)
+@@ -247,10 +239 @@
+-            self.context.decode(
+-                vectors,
+-                context,
+-                text,
+-                get_lexical_index().vocabulary,
+-                tokens,
+-                lengths,
+-                offsets=offsets[0],
+-                prefix=message.index("\n") + 1,
+-            )
++            self.context.decode(vectors, context, text, get_lexical_index().vocabulary, tokens, lengths)
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -10 +9,0 @@
+-import re
+@@ -259,80 +257,0 @@
+-SPAN_ROLES = ("first", "middle", "last")
+-SPAN_ACTIONS = ("recall", "redirect")
+-SPAN_SOURCES = ("current", "saved", "recall", "literal")
+-
+-
+-def named_spans(text, vocabulary):
+-    """Locate catalog nouns without selecting a target or interpreting their verbs."""
+-    from .shopping_language import _ZH_ITEMS, _ZH_PATTERN, TOP_COUNT, TOP_RATING
+-
+-    # Keep offsets in the original text, including the hyphen in T-shirts.
+-    # The catalog vocabulary already resolves singular/plural and family aliases.
+-    words = list(re.finditer(r"[a-zA-Z0-9]+", text))
+-    normalized = " ".join(m[0].lower() for m in words)
+-    places = []
+-    for match in vocabulary.topic_pattern.finditer(normalized):
+-        # "Top two" and "top-rated" describe results. They are not a
+-        # fourth product type. Use the same expressions as the parser.
+-        if match[0] == "top" and (
+-            TOP_COUNT.match(normalized, match.start()) or TOP_RATING.match(normalized, match.start())
+-        ):
+-            continue
+-        i = normalized.count(" ", 0, match.start())
+-        j = i + match[0].count(" ")
+-        places.append((words[i].start(), words[j].end(), vocabulary.topics[match[0]]))
+-    for match in _ZH_PATTERN.finditer(text.lower()):
+-        name = vocabulary.topics.get(_ZH_ITEMS.get(match[0]))
+-        if name:
+-            places.append((*match.span(), name))
+-    return sorted(places)
+-
+-
+-def token_spans(mentions, offsets, prefix):
+-    """Return inclusive token intervals. A token may cover part of a Chinese character."""
+-    result = []
+-    for start, end, _ in mentions:
+-        indices = [i for i, (a, b) in enumerate(offsets) if b > prefix + start and a < prefix + end]
+-        if not indices:
+-            return None
+-        result.append((indices[0], indices[-1]))
+-    return result
+-
+-
+-def span_network(width, outputs=2):
+-    """Score each noun with shared weights and a relative attention bias."""
+-    import torch
+-    from torch import nn
+-
+-    class SpanNetwork(nn.Module):
+-        def __init__(self):
+-            super().__init__()
+-            self.local = nn.Sequential(nn.Linear(width, 64), nn.GELU())
+-            self.keys = nn.Linear(64, 6, bias=False)
+-            self.bias = nn.Embedding(33, 6)
+-            # Initialize heads on short and long left/right neighborhoods,
+-            # the noun itself and the utterance. Every weight is trainable.
+-            with torch.no_grad():
+-                distance = torch.arange(-16, 17)[:, None]
+-                centers = torch.tensor([-6, -2, 0, 2, 6, 0])
+-                widths = torch.tensor([4, 2, 1, 2, 4, 100])
+-                self.bias.weight.copy_(-torch.abs(distance - centers) / widths)
+-            self.score = nn.Sequential(
+-                nn.Dropout(0.2), nn.Linear(6 * 64, 96), nn.GELU(), nn.Dropout(0.15), nn.Linear(96, outputs)
+-            )
+-
+-        def forward(self, tokens, lengths, spans, *, with_attention=False):
+-            position = torch.arange(tokens.shape[1])[None, None, :]
+-            delta = (position - spans[:, :, :1]).clamp(max=0) + (position - spans[:, :, 1:]).clamp(min=0)
+-            local = self.local(tokens.float() / 24)
+-            weights = self.keys(local)[:, None] + self.bias(delta.clamp(-16, 16) + 16)
+-            weights = weights.masked_fill((position >= lengths[:, None, None])[..., None], -torch.inf)
+-            weights = weights.softmax(dim=2)
+-            pooled = torch.bmm(weights.transpose(2, 3).flatten(1, 2), local)
+-            scores = self.score(pooled.reshape(len(spans), spans.shape[1], -1))
+-            if with_attention:
+-                return scores, weights[:, 0, :, -1]
+-            return scores
+-
+-    return SpanNetwork()
+-
+-
+@@ -368,27 +286,0 @@
+-            self.spans = {
+-                3: self._load_spans(data, seeds, "span.", SPAN_ROLES, SPAN_ACTIONS),
+-                1: self._load_spans(data, seeds, "owner.", ("single",), SPAN_SOURCES),
+-            }
+-
+-    @staticmethod
+-    def _load_spans(data, seeds, prefix, roles, actions):
+-        """The frozen parent can be evaluated without the newer per-mention weights."""
+-        import torch
+-
+-        if not any(k.startswith(prefix) for k in data.files):
+-            return []
+-        members = [span_network(int(data["shape"][-1]), len(actions)) for _ in seeds]
+-        keys = members[0].state_dict()
+-        if (
+-            not all(prefix + k in data.files for k in ("seeds", "roles", "actions", *keys))
+-            or data[prefix + "seeds"].tolist() != seeds
+-            or tuple(data[prefix + "roles"]) != roles
+-            or tuple(data[prefix + "actions"]) != actions
+-            or any(data[prefix + k].shape != (len(seeds), *v.shape) for k, v in keys.items())
+-        ):
+-            raise ValueError("Invalid category span checkpoint")
+-        weights = {k: torch.from_numpy(data[prefix + k].astype(np.float32)) for k in keys}
+-        for i, member in enumerate(members):
+-            member.load_state_dict({k: value[i] for k, value in weights.items()})
+-            member.eval()
+-        return members
+@@ -463,33 +355 @@
+-    def mention_scores(self, order, message, vocabulary, offsets, prefix, tokens, lengths):
+-        """Add local evidence only if the resolved nouns align with the original token order."""
+-        members = self.spans.get(len(order))
+-        if not members or offsets is None:
+-            return
+-        mentions = named_spans(message.strip(), vocabulary)
+-        if tuple(name for _, _, name in mentions) != tuple(order):
+-            return
+-        locations = token_spans(mentions, offsets, prefix)
+-        if not locations:
+-            return
+-        import torch
+-
+-        with torch.inference_mode():
+-            spans = torch.tensor([locations])
+-            return torch.stack([model(tokens, lengths, spans)[0] for model in members]).mean(dim=0)
+-
+-    @staticmethod
+-    def refine_binding(intent, scores):
+-        if scores is None:
+-            return
+-        import torch
+-
+-        with torch.inference_mode():
+-            # The local context can identify a noun even when the action
+-            # remains ambiguous. Give equal weight to the marginal and
+-            # joint evidence. Scale chosen on prior development contrasts.
+-            scores = 2 * (scores + scores.logsumexp(dim=1, keepdim=True))
+-        for role, row in zip(SPAN_ROLES, scores.tolist(), strict=True):
+-            for action, score in zip(SPAN_ACTIONS, row, strict=True):
+-                intent["binding"][role + "_" + action] += score
+-
+-    def decode(self, vectors, context, message, vocabulary, tokens, lengths, *, offsets=None, prefix=0):
++    def decode(self, vectors, context, message, vocabulary, tokens, lengths):
+@@ -542,7 +402 @@
+-                    independent = intent["independent"]
+-                    resolve_anchor(
+-                        result["goal"],
+-                        intent["anchor"],
+-                        has_reference=bool(req.refs),
+-                        separate_search=independent["yes"] > independent["no"],
+-                    )
++                    resolve_anchor(result["goal"], intent["anchor"], has_reference=bool(req.refs))
+@@ -552,3 +405,0 @@
+-                    local = self.mention_scores(
+-                        order, message, vocabulary, offsets, prefix, inputs[2], inputs[3]
+-                    )
+@@ -560,7 +410,0 @@
+-                        if (
+-                            local is not None
+-                            and treatment.startswith("carry_")
+-                            and treatment != "carry_filters"
+-                        ):
+-                            source = dict(zip(SPAN_SOURCES, local[0].tolist(), strict=True))
+-                            treatment = resolve_owner(result, treatment, source, req, saved=bool(facts[3]))
+@@ -569 +412,0 @@
+-                        self.refine_binding(intent, local)
+@@ -628 +471 @@
+-def resolve_anchor(goals, estimates, *, has_reference, separate_search=False):
++def resolve_anchor(goals, estimates, *, has_reference):
+@@ -633,0 +477,4 @@
++    # The ordinal classifier can only add an inspection with a card to
++    # inspect. An unrelated filter mention must not invent a position.
++    if choice == "card" and not has_reference:
++        return
+@@ -635,7 +481,0 @@
+-    if not has_reference:
+-        # An independent lookup has no page-local focus to inherit. Without
+-        # a card reference, the ordinal head cannot add an inspection.
+-        if separate_search:
+-            selected = "list"
+-        elif choice == "card":
+-            return
+@@ -713,23 +552,0 @@
+-def resolve_owner(scores, treatment, local, req, *, saved):
+-    """Resolve a named field transfer or a model-predicted independent price."""
+-    if (
+-        treatment == "carry_budget"
+-        and not req.carry
+-        and not req.invalid_budget
+-        and (req.changes.max_price is not None or req.changes.min_price is not None)
+-        and local["literal"] - max(local[k] for k in ("current", "saved", "recall")) >= 3
+-    ):
+-        # The shopper provided the new price. No inferred number or
+-        # missing price can authorize dropping a previous constraint.
+-        scores["treatment"]["literal"] = scores["treatment"].pop(treatment)
+-        scores.pop("source")
+-        return "literal"
+-    if saved:
+-        # The local head also learns from paired changes to the source
+-        # phrase. Weight it twice, as calibrated on earlier transfer
+-        # requests, while retaining the existing abstention threshold.
+-        for key in ("current", "saved"):
+-            scores["source"][key] = (scores["source"][key] + 2 * local[key]) / 3
+-    return treatment
+-
+-
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -23 +22,0 @@
+-CONTEXTS["returns"] = ROOT / "eval/results/returns"

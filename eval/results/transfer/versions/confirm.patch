@@ -1,0 +1,26 @@
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -13 +13 @@
+-from .prices import supports_operator, unresolved_exclusion, unsupported_amount
++from .prices import supports_operator, unsupported_amount
+@@ -50,6 +49,0 @@
+-    # Never apply a negation twice. A rejected brand or product type does
+-    # not authorize the policy to invert a positive color as well.
+-    assigned = changes.excluded_colors or changes.excluded_brands or changes.excluded_subcategories
+-    priced = changes.min_price is not None or changes.max_price is not None
+-    if priced and not assigned and unresolved_exclusion(req.raw):
+-        return replace(req, invalid_budget=True)
+@@ -83 +77 @@
+-    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not assigned:
++    if plan.treatment == "exclude_color" and len(changes.colors) == 1 and not changes.excluded_colors:
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -154,8 +153,0 @@
+-def unresolved_exclusion(raw: str) -> bool:
+-    """A comma may separate an exclusion from its numeric description."""
+-    for sentence in re.split(r"[!?;。！？；]|\.(?!\d)", normalize_prices(raw)):
+-        if _BOUND.search(sentence) and re.search(_EXCLUDE, sentence):
+-            return True
+-    return False
+-
+-

@@ -1,0 +1,799 @@
+[
+  [
+    "Clean slate on scarves please. My only requirement now is up to $74.",
+    "Pull up my old scarf search, adjusting just the ceiling to $74.",
+    "For scarves, take the current color filter along and go up to $74."
+  ],
+  [
+    "Bring me a fresh selection of sandals with nothing left over, maximum $81.",
+    "Give me the sandals again with their own settings except that my maximum is now $81.",
+    "I want sandals with the color and stock restrictions used here and a maximum of $81."
+  ],
+  [
+    "My plans for watches have changed completely. Wipe the filters and start at $93 or below.",
+    "Nothing has changed for watches except my limit, now $93. Please put the other settings back.",
+    "For watches keep everything I have here except the budget. Set that to $93."
+  ],
+  [
+    "For socks I'd like a separate list with the ceiling at $46.",
+    "Bring my list of socks back, keeping all but the ceiling. I'd like it at $46.",
+    "Could you show socks with our present color and a ceiling of $46?"
+  ],
+  [
+    "Back to dresses. Scrap everything, save for a new limit of $84.",
+    "Back to dresses. Keep everything from that visit but set the new limit at $84.",
+    "Back to dresses. Use only the color from here with a new limit of $84."
+  ],
+  [
+    "Next up, belts. Reset the search entirely. I can go to $58.",
+    "Can you recover the earlier belt settings and change the price to $58 at most?",
+    "For belts just transfer this page's stock requirement and allow prices up to $58."
+  ],
+  [
+    "What are the options for wallets if I ignore the old filters and only set $90 as my maximum?",
+    "What are the options for wallets if I keep the saved search for them and only change my maximum to $90?",
+    "Find wallets. Keep just my earlier color preference from that category and stay within $90."
+  ],
+  [
+    "How about another look at pendants? Use no filters at all apart from a $66 ceiling.",
+    "How about another look at pendants? Leave all the filters on them except the ceiling. Let that be $66.",
+    "How about pendants? I'd like just this page's color, with a new maximum of $66."
+  ],
+  [
+    "New search for jackets. Only the $150 limit applies.",
+    "Return to my jacket search with its criteria unchanged except for a new $150 limit.",
+    "For jackets apply the filters from what's open, with a new $150 limit."
+  ],
+  [
+    "Search for sunglasses separately. Up to $95, no other conditions.",
+    "Retrieve my search for sunglasses, update the budget to $95 and keep the rest.",
+    "Use this page's color for sunglasses with a $95 limit."
+  ],
+  [
+    "再看围巾。全部重来，只把最高价定到74美元。",
+    "再看围巾。恢复以前的要求，就把最高价定到74美元。",
+    "再看围巾。沿用当前的颜色，最高价定到74美元。"
+  ],
+  [
+    "凉鞋给我单独找一下，没有别的要求，能花到81美元。",
+    "把之前那份凉鞋清单带条件调回来，只更新限价到81美元。",
+    "找凉鞋，颜色和库存跟眼前一样，限价给81美元。"
+  ],
+  [
+    "手表这次方案全换，之前的要求都清除，只要93美元以内。",
+    "手表我还按之前挑它时的要求，价格上限改成93美元。",
+    "手表照我现在这页的筛选来，最高改成93美元。"
+  ],
+  [
+    "袜子另起一份清单，唯一要求是不超过46美元。",
+    "回到上次筛的袜子，原样保留，就改最高价为46美元。",
+    "袜子我要跟这边一样的颜色，再加个上限46美元。"
+  ],
+  [
+    "回去看连衣裙，不过条件全部重新设，单独给个84美元上限。",
+    "回去看连衣裙，恢复原来的设置，只改价格上限到84美元。",
+    "回去看连衣裙，只用我们当前的颜色，限价84美元。"
+  ],
+  [
+    "皮带按新要求来，清空旧设置，最多58美元。",
+    "皮带那边按上次所有条件来，只把价格改成58美元以内。",
+    "去挑皮带，只带当前的库存条件，允许到58美元。"
+  ],
+  [
+    "钱包还可以看看，原先的筛选不再要了，最高90美元。",
+    "钱包还可以看看，用当时那套筛选，把价格上限改成90美元。",
+    "钱包还可以看看。仅恢复钱包原来的颜色，最高90美元。"
+  ],
+  [
+    "吊坠有别的用途，条件别继承，只设66美元封顶。",
+    "请把吊坠上次的条件都带回来，仅更新限价到66美元。",
+    "接下来搜吊坠，颜色从这批里带过去，最高66美元。"
+  ],
+  [
+    "夹克另搜，全新设置，预算150美元。",
+    "之前那次找夹克的记录恢复一下，预算改到150美元，剩下别动。",
+    "夹克也用正在看的筛选，预算换成150美元。"
+  ],
+  [
+    "太阳镜从头找吧，限价95美元是我全部的要求。",
+    "太阳镜上次那些筛选重新启用，只把最高限价设到95美元。",
+    "太阳镜单独沿用这儿的颜色，另外最高不能过95美元。"
+  ],
+  [
+    "Stick to this selection and compare #1 and #2, please.",
+    "Show the following selection and compare #1 and #2, please."
+  ],
+  [
+    "While I still have this screen in front of me, open #2.",
+    "As soon as the next screen is loaded, open #2."
+  ],
+  [
+    "Without scrolling ahead, pick the cheaper of #3 and #1.",
+    "Scroll ahead to another page and pick the cheaper of #3 and #1."
+  ],
+  [
+    "Here are the two I'd like to compare on the same screen, #2 and #3.",
+    "Would you compare #2 and #3 in the next batch of results?"
+  ],
+  [
+    "On the page I'm about to leave show me the description of #1.",
+    "On the page right after this one show me the description of #1."
+  ],
+  [
+    "Before bringing in new items, compare #2 against #1.",
+    "After bringing in new items, compare #2 against #1."
+  ],
+  [
+    "I'd like to see #2 on the open page in detail.",
+    "I'd like to see #2 in detail once you've turned the page."
+  ],
+  [
+    "One more question about this lot. Is #1 or #3 rated higher? Choose that one.",
+    "Once we go to the next lot, pick the better-rated one of #1 and #3."
+  ],
+  [
+    "继续逛这批，帮我对比第1和第2款。",
+    "继续往下一批逛，帮我对比第1和第2款。"
+  ],
+  [
+    "接着看这页，展开第2款。",
+    "接着往下一页看，展开第2款。"
+  ],
+  [
+    "还在这页里，第3款和第1款帮我选价格低的。",
+    "往后翻一页，第3款和第1款帮我选价格低的。"
+  ],
+  [
+    "先别往后翻，列个第2款和第3款的比较。",
+    "先往后翻，再列个第2款和第3款的比较。"
+  ],
+  [
+    "就之前显示的这批，让我看看第1款的详情。",
+    "请再加载后面一批，让我看看第1款的详情。"
+  ],
+  [
+    "换下一拨以前先比第2和第1款。",
+    "换下一拨之后再比第2和第1款。"
+  ],
+  [
+    "我们留在眼前这个页面，再仔细看看第2款。",
+    "我们去后面那一页，再仔细看看第2款。"
+  ],
+  [
+    "还看这一组，挑第1款和第3款里评分高的。",
+    "再看另一页，挑第1款和第3款里评分高的。"
+  ],
+  [
+    "$43 would be as far as I could stretch. Details for #2 please."
+  ],
+  [
+    "$62 is as far as I can stretch."
+  ],
+  [
+    "43美元的优惠券能用吗？"
+  ],
+  [
+    "A cap with a $50 price tag."
+  ],
+  [
+    "Can go as high as $50."
+  ],
+  [
+    "Can you help with wallets? All I have is $61 for these."
+  ],
+  [
+    "Caps from these results with only a $20 cap. Open #2."
+  ],
+  [
+    "Caps with only a $43 cap. Show #2."
+  ],
+  [
+    "Coats must be $43 or less. Ignore sold-out items."
+  ],
+  [
+    "Could you take this screen's filters over to belts and change just the budget to $49?"
+  ],
+  [
+    "Don't draw the line at $43."
+  ],
+  [
+    "Don't ignore sold-out items."
+  ],
+  [
+    "Don't raise what's allowed here to $80."
+  ],
+  [
+    "Don't stop at $81."
+  ],
+  [
+    "Dresses under $100 with the colors from the current search."
+  ],
+  [
+    "Earlier jackets from $91."
+  ],
+  [
+    "Find a top. I can only do $45 for this."
+  ],
+  [
+    "Find a top. We could spend $43 for this. Show item #2."
+  ],
+  [
+    "Find hats again."
+  ],
+  [
+    "Find jackets."
+  ],
+  [
+    "Find jeans. Ignore sold-out styles."
+  ],
+  [
+    "Find socks with $43 for a budget."
+  ],
+  [
+    "Find the hats up to $46 with the same budget."
+  ],
+  [
+    "Find things with $43 for a budget gift card."
+  ],
+  [
+    "For hoodies I'd like a separate list, at most $72."
+  ],
+  [
+    "Give me a clean list with a $43 cap. Open #2."
+  ],
+  [
+    "Give me hoodies with only the color from this screen. Cap that at $72."
+  ],
+  [
+    "Go back to my earlier filters for ties but adjust the price to under $40 and open #2."
+  ],
+  [
+    "Hats $46 off."
+  ],
+  [
+    "Hats below $46, except red."
+  ],
+  [
+    "Hats below $46, excluding coats."
+  ],
+  [
+    "Hats below $46, excluding socks."
+  ],
+  [
+    "Hats below $46, not shirts."
+  ],
+  [
+    "Hats from €46."
+  ],
+  [
+    "Hats or belts up to $46."
+  ],
+  [
+    "Hats under $46, except gloves."
+  ],
+  [
+    "Hats with the same color, up to $46."
+  ],
+  [
+    "Hats. It's a separate search up to $46."
+  ],
+  [
+    "Hoodies from before with just one difference. Allow up to $72."
+  ],
+  [
+    "I can allocate $54 for boots."
+  ],
+  [
+    "I can go as high as $50."
+  ],
+  [
+    "I can only do $43 for these. Show item #2."
+  ],
+  [
+    "I can put $43 towards tax."
+  ],
+  [
+    "I can put $48 toward socks and $17 toward boots."
+  ],
+  [
+    "I can put $85 towards a gift card."
+  ],
+  [
+    "I can put $85 towards the tax."
+  ],
+  [
+    "I can't put $43 towards them."
+  ],
+  [
+    "I can't spend $43 on these."
+  ],
+  [
+    "I can't spend $92 for those caps."
+  ],
+  [
+    "I could allocate $75 for an installment."
+  ],
+  [
+    "I could put $43 on a deposit."
+  ],
+  [
+    "I could put $43 toward the shipping fee."
+  ],
+  [
+    "I don't need current stock for shoes."
+  ],
+  [
+    "I don't need current stock."
+  ],
+  [
+    "I had a search going for belts, can you just put the limit at $49 and leave all else as I had it?"
+  ],
+  [
+    "I have $83 earmarked for sandals, can you list some?"
+  ],
+  [
+    "I need hats. Leave the current stock restriction and set my budget to $57."
+  ],
+  [
+    "I never require current stock."
+  ],
+  [
+    "I spent $43 on these before."
+  ],
+  [
+    "I used to have $43 to spend."
+  ],
+  [
+    "I want a $43 cap."
+  ],
+  [
+    "I want a $50 cap."
+  ],
+  [
+    "I want current stock for the gift."
+  ],
+  [
+    "I want the jacket filters from before, save for a ceiling of $89."
+  ],
+  [
+    "I'd pay as much as $43 on this page."
+  ],
+  [
+    "I'd prefer my limit to be USD 43."
+  ],
+  [
+    "I'd spend $90 on shipping."
+  ],
+  [
+    "I'll allocate USD 43 for hats. Show #2."
+  ],
+  [
+    "I'm buying a $43 cap."
+  ],
+  [
+    "I'm unable to go as high as $90."
+  ],
+  [
+    "I'm willing to spend $43 more."
+  ],
+  [
+    "I'm willing to spend $43 now."
+  ],
+  [
+    "I've looked at belts but I want to start over with $49 to spend."
+  ],
+  [
+    "Ignore the stock restriction for bags."
+  ],
+  [
+    "Jackets or ties up to $91."
+  ],
+  [
+    "Jackets, same brand, up to $91."
+  ],
+  [
+    "Keep everything cleared except for the $43 maximum."
+  ],
+  [
+    "Last time we set up a hat search. Everything there still goes except now $57 is my max."
+  ],
+  [
+    "Let me get a clean list of ties under $40 and open the second one."
+  ],
+  [
+    "Let the price floor be $43."
+  ],
+  [
+    "Let's begin a watch search, please keep prices at or below $101."
+  ],
+  [
+    "Let's stop at $43. Tell me about #2."
+  ],
+  [
+    "Look for socks without spending more than $43. Open #2."
+  ],
+  [
+    "Look up hats again, priced at most $57. Nothing else."
+  ],
+  [
+    "Make it a $43 cap for this page."
+  ],
+  [
+    "Make it a $43 cap for this page. Show #2."
+  ],
+  [
+    "Make it an $80 cap here instead please."
+  ],
+  [
+    "Make it an $80 cap here instead."
+  ],
+  [
+    "Make it an €43 cap on this list."
+  ],
+  [
+    "Max out at 43 dollars. Show #2."
+  ],
+  [
+    "Max out at USD 36 for these."
+  ],
+  [
+    "New request for dresses costing less than $100, none of my old settings."
+  ],
+  [
+    "No delays, please. Show available stock."
+  ],
+  [
+    "Nothing out of stock, thanks."
+  ],
+  [
+    "Only my old wallet color matters, plus a new maximum of $61."
+  ],
+  [
+    "Our gift card will top out at $65."
+  ],
+  [
+    "Over $46."
+  ],
+  [
+    "Please bring me jackets for up to $89 in stock."
+  ],
+  [
+    "Please draw the line at $43. Open #2."
+  ],
+  [
+    "Put a $12 cap on the page."
+  ],
+  [
+    "Raise what is allowed on the current page to $43. Open item #2."
+  ],
+  [
+    "Reinstate what I wanted in sandals and adjust the spending limit to $83."
+  ],
+  [
+    "Repeat the old search for gloves in full."
+  ],
+  [
+    "Sandals up to $83, keeping only the current brand."
+  ],
+  [
+    "Set a floor of $46 for hats."
+  ],
+  [
+    "Shipping only costs $43."
+  ],
+  [
+    "Shipping will top out at $34."
+  ],
+  [
+    "Shirts, stopping at $63."
+  ],
+  [
+    "Should these products stop at $43?"
+  ],
+  [
+    "Show gloves. Set it a $43 cap on the current page."
+  ],
+  [
+    "Skip jeans, show hats up to $46."
+  ],
+  [
+    "Socks under $46, exclude shoes."
+  ],
+  [
+    "Socks without going below $43."
+  ],
+  [
+    "Spend wisely. I'm able to go as high as $43. Compare #2 with #1."
+  ],
+  [
+    "Stock is unrestricted. Don't ignore sold-out items."
+  ],
+  [
+    "Take my watch search as it stood, but with $101 for a budget."
+  ],
+  [
+    "That shop has current stock."
+  ],
+  [
+    "That thermostat will stop at $25."
+  ],
+  [
+    "The cost of delivery will max out at $43."
+  ],
+  [
+    "The discount might top out at $43."
+  ],
+  [
+    "This can go as high as $43."
+  ],
+  [
+    "Ties under $40 with my current brand, show me #2."
+  ],
+  [
+    "Top out at $43 per hour."
+  ],
+  [
+    "Try a clean search for backpacks with only a $107 cap."
+  ],
+  [
+    "Try shirts without going over $43. Show option #2."
+  ],
+  [
+    "Under $100 for dresses, all of the past dress settings should remain apart from price."
+  ],
+  [
+    "Use my earlier jacket filters with the maximum changed to $91."
+  ],
+  [
+    "Use the exact wallet search I had except I'm willing to spend $61 now."
+  ],
+  [
+    "Use the same brand as for those jackets, up to $89."
+  ],
+  [
+    "Watches up to $101. I want the same availability as I have now."
+  ],
+  [
+    "We are not prepared to pay as much as $43."
+  ],
+  [
+    "We are prepared to pay as much as 43 dollars for this. Open #2."
+  ],
+  [
+    "We are prepared to spend $43 a month."
+  ],
+  [
+    "We can allocate $43 towards an installment."
+  ],
+  [
+    "We can put $43 toward socks. Open #2."
+  ],
+  [
+    "We can put $55 towards the shipping fee."
+  ],
+  [
+    "We can stop at $84."
+  ],
+  [
+    "We could allocate $43 for a gift card."
+  ],
+  [
+    "You can go as high as $50."
+  ],
+  [
+    "上限改一下，43美元就好。看看第2款。"
+  ],
+  [
+    "上限调成43美元，超过的就好。"
+  ],
+  [
+    "不想把预算设到25美元"
+  ],
+  [
+    "不要把预算设限到43美元。"
+  ],
+  [
+    "不要超过65美元，别的不要动。"
+  ],
+  [
+    "不要高于43美元，超过的不要。"
+  ],
+  [
+    "之前的筛选统统清空，价格收紧到43美元。"
+  ],
+  [
+    "价格43美元或更高"
+  ],
+  [
+    "价格不要小于等于43美元，其他不要动。"
+  ],
+  [
+    "价格最高到43美元。打开第2款。"
+  ],
+  [
+    "其他的筛选都保留，限价不要改到43美元。"
+  ],
+  [
+    "再来些新的夹克，预算98美元，条件重新算。"
+  ],
+  [
+    "再看看西装，麻烦保留当时定的那些，预算调到160美元。"
+  ],
+  [
+    "单价能一直到43美金，给我看第2款。"
+  ],
+  [
+    "单独看袜子，最多给到46美元。"
+  ],
+  [
+    "单独设限77美元"
+  ],
+  [
+    "去掉旧设置，价格小于等于43美元，其他不要改。"
+  ],
+  [
+    "只想看毛衣，库存必须有。"
+  ],
+  [
+    "售价大于等于43美元"
+  ],
+  [
+    "墨镜63美元以内，借用这页的库存筛选就好。"
+  ],
+  [
+    "墨镜恢复当初的各项设置，价格按新的63美元封顶。"
+  ],
+  [
+    "夹克之前留下的条件全部拿回来，然后单独把预算改成98美元。"
+  ],
+  [
+    "夹克只借用上次看的颜色，预算98美元。"
+  ],
+  [
+    "库存一定要充足，款式无所谓。"
+  ],
+  [
+    "库存要有问题就联系客服。"
+  ],
+  [
+    "恢复围巾当时的搜索，全部条件照旧。"
+  ],
+  [
+    "想挑43美元内的。看看第2款。"
+  ],
+  [
+    "想重选手提包，以前那次的筛选不留，低于96美元就行。"
+  ],
+  [
+    "我不愿意承担到65美元。"
+  ],
+  [
+    "我不能接受到25美元"
+  ],
+  [
+    "我又想买墨镜了，之前的要求全撤，这回预算63美元。"
+  ],
+  [
+    "我现在预算改成43美元，其他筛选不要动。打开第2款。"
+  ],
+  [
+    "我那份背包清单再搜一次，限价现在100美元，别的都别动。"
+  ],
+  [
+    "手提包低于96美元，条件只延用当前搜索的颜色。"
+  ],
+  [
+    "手提包按旧清单来就可以，只是这次要低于96美元。"
+  ],
+  [
+    "找回上次查袜子的筛选，继续用，只把价格调到32美元以内。"
+  ],
+  [
+    "把面前这些的全部筛选项带到运动鞋去，只换限价80美元。"
+  ],
+  [
+    "换个单独的搜索，看看80美元以内的运动鞋。"
+  ],
+  [
+    "无论库存有没有都要。"
+  ],
+  [
+    "明天要买袜子，预算32美元，不用其他条件。"
+  ],
+  [
+    "最多肯出43美元，再打开第2款。"
+  ],
+  [
+    "最多肯给63美元，看看皮带。"
+  ],
+  [
+    "最高价调至43美元，其余的不要改。点开第2款。"
+  ],
+  [
+    "有没有不超过92美元的牛仔裤能推荐？"
+  ],
+  [
+    "牛仔裤这次就按当前的品牌找，92美元封顶。"
+  ],
+  [
+    "现在想看点西装，预算不超160美元，不用参考从前。"
+  ],
+  [
+    "现在至少有几款？我最多只能花43美元。看第2款。"
+  ],
+  [
+    "背包要从头挑了，单价最多100美元。"
+  ],
+  [
+    "背包要和眼前的商品库存要求一样，上限100美元。"
+  ],
+  [
+    "能不能不要把价格上限设到25美元"
+  ],
+  [
+    "能不能接受到25美元"
+  ],
+  [
+    "能不能接受到43美元？"
+  ],
+  [
+    "衬衫沿用当前条件，最高改成74美元，看看第一件。"
+  ],
+  [
+    "衬衫用上次的筛选，不过最高价变成74美元，看看第一件。"
+  ],
+  [
+    "袜子最多32美元，颜色跟我现在看的一样就好。"
+  ],
+  [
+    "西装用我手上这批的全部限制，不过预算变成160美元。"
+  ],
+  [
+    "要在原来基础上再加43美元。"
+  ],
+  [
+    "请按43美元或更低的价格来。"
+  ],
+  [
+    "请设限为43美元。看第2款。"
+  ],
+  [
+    "请问能不能接受到25美元"
+  ],
+  [
+    "超过43美元的就好"
+  ],
+  [
+    "运动鞋还照之前帮我筛的那样，上限换到80美元。"
+  ],
+  [
+    "还想按以前的要求找牛仔裤，就改成最多花92美元。"
+  ],
+  [
+    "这个限制不要改到85美元，其他都别碰。"
+  ],
+  [
+    "这批我可以接受到43美元。看看第2款。"
+  ],
+  [
+    "这批的下限是43美元，我不要。"
+  ],
+  [
+    "这次的限价现在43美元。"
+  ],
+  [
+    "这笔运费设限43美元。"
+  ],
+  [
+    "这边我不能接受到43美元。"
+  ],
+  [
+    "邮费最多肯花68美元。"
+  ],
+  [
+    "重新找点衬衫，74美元以内，看看第一件。"
+  ],
+  [
+    "预算我不想换成43美元。"
+  ]
+]

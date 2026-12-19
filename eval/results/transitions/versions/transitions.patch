@@ -1,0 +1,691 @@
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -407,2 +407 @@
+-                self.origins = self._load_spans(extra, seeds, "origin.", ("request",), review.ORIGINS)
+-                if not self.review or not self.nouns or not self.origins:
++                if not self.review or not self.nouns:
+@@ -642,13 +640,0 @@
+-                        if (
+-                            treatment == "carry_budget"
+-                            and "source" in result
+-                            and self.spans.get(1)
+-                            and not req.invalid_budget
+-                            and "budget" not in req.clear
+-                            and req.changes.max_price is None
+-                            and req.changes.min_price is None
+-                        ):
+-                            ownership = review.request_scores(
+-                                self.origins, message, offsets, prefix, inputs[2], inputs[3]
+-                            )
+-                            review.refine_origin(result, ownership, REFERENCE_MARGIN)
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -26,5 +25,0 @@
+-_DIFFERENCE = r"(?:of|from|apart|either|above|below|difference|more|less)\b"
+-_OTHER_COST = (
+-    r"(?:shipping|delivery|postage|tax(?:es)?|fees?|coupons?|vouchers?|warrant(?:y|ies)|"
+-    r"discounts?|refunds?|savings|save|difference|gap|order total)"
+-)
+@@ -41,4 +36,2 @@
+-_LIST = (
+-    rf"(?:here|there|for now|(?:for|on) (?:it|them|us|(?:these|those|this|that|my|our|the)(?: {_PAGE})?))"
+-)
+-_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|(?:top|upper|highest) price|max(?:imum)?(?: price)?)"
++_LIST = rf"(?:here|(?:for|on) (?:it|them|us|(?:these|those|this|that|my|our|the)(?: {_PAGE})?))"
++_LIMIT = r"(?:budget|(?:price |spending |budget |upper )?(?:ceiling|limit)|(?:price|spending|budget) cap|top price|maximum(?: price)?)"
+@@ -54 +47 @@
+-    r"(?:at|to)|is(?: now)?|will be|of|(?:up|down)(?: a (?:bit|notch|little))? to|tops? out at)"
++    r"(?:at|to)|is(?: now)?|of)"
+@@ -57,2 +50,2 @@
+-    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:我(?:们)?|咱们)?(?:能否|可否|能不能|能|可以|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时?|还是)?"
+-    r"(?:(?:重新|往上|往下)?(?:更?改|调[整高低]?|重?设[定置]?|重?定|换|更新|降|提|提高|降低|上调|下调|收紧|放宽|放|挪|卡|压|控制)(?:到|为|至|成|在)|给到|是|为)"
++    r"(?:[吧呢]?[，,]?\s*(?:现在|当前|这次|这回|接下来)?(?:我(?:们)?|咱们)?(?:能否|可否|能不能|能|可以|麻烦|请)?(?:帮我|给我|替我)?(?:先|就|暂时)?"
++    r"(?:(?:重新)?(?:更?改|调整|调|重?设[定置]?|重?定|换|更新|降|提高|降低|上调|下调)(?:到|为|至|成|在)|给到|放在|是|为)"
+@@ -64,5 +57 @@
+-_CAP_ASSIGN = (
+-    rf"(?:cap (?:it|them|this|that|these|those|{_CAP_PAGE}|(?:the |my |our )?(?:price|cost|budget|spending)) (?:at|to)"
+-    rf"|(?:the|my|our|this|that) cap {_LIST} {_ASSIGN})"
+-)
+-_CURRENCY = r"(?:\$\s*\d|(?:usd|us\$)\s*\$?\d|\d+(?:\.\d+)?\s*(?:usd|(?:us )?dollars?)\b)"
++_CAP_ASSIGN = rf"(?:cap {_CAP_PAGE} (?:at|to)|(?:my|our) cap {_LIST} {_ASSIGN})"
+@@ -70,9 +59 @@
+-CAP_EDIT = re.compile(
+-    r"\b((?:adjust|update|revise|tighten|raise|lower) (?:only |just )?(?:the|my|our) )cap\b"
+-    rf"(?= (?:alone\b|only\b|(?:{_LIST} )?{_ASSIGN} {_CURRENCY}))",
+-    re.IGNORECASE,
+-)
+-CAP_USAGE = re.compile(
+-    rf"\b(?:(?:{_CAP_ASSIGN}|cap (?:up|down) to|cap of) (?={_CURRENCY})|{_PUT_CAP}|{CAP_EDIT.pattern})",
+-    re.IGNORECASE,
+-)
++CAP_USAGE = re.compile(rf"\b(?:{_CAP_ASSIGN} (?=(?:\$\s*|usd )\d)|{_PUT_CAP})", re.IGNORECASE)
+@@ -82 +63 @@
+-    rf"|(?:最低限价|最低价格?|最低要求|(?:价格)?下限){_ZH_ASSIGN}?"
++    rf"|(?:最低限价|最低价格?|最低要求|价格下限){_ZH_ASSIGN}?"
+@@ -86 +67 @@
+-    rf"\b(?:{_LIMIT}(?: (?:i|we) (?:want to|will|can|would|could) (?:use|pay|accept|spend|afford))?(?: {_LIST})? {_ASSIGN} "
++    rf"\b(?:{_LIMIT}(?: (?:i|we) (?:want to|will|can) use)?(?: {_LIST})? {_ASSIGN} "
+@@ -92,3 +73,3 @@
+-    r"|limit (?:the |my |our )?(?:price|cost|budget|spending) (?:at|to) "
+-    r"|capped at )(?=\$\s*\d)"
+-    rf"|(?:最高(?:价格?|金额|限价)?|最贵|限价|(?:价格|预算)?上限|预算|封顶)(?:{_ZH_ASSIGN}|(?:麻烦|请)?(?:先|就|暂时)?(?:更?改|调整|调|设定|设|定|换|到|至)?)"
++    r"|(?:cap|limit) (?:the |my |our )?(?:price|cost|budget|spending) (?:at|to) "
++    rf"|(?:price|cost|spending) (?:is )?capped at )(?=\$\s*\d)"
++    rf"|(?:最高价格?|限价|(?:价格|预算)?上限|预算)(?:{_ZH_ASSIGN}|(?:麻烦|请)?(?:先|就|暂时)?(?:更?改|调整|调|设定|设|定|换)?)"
+@@ -110,14 +90,0 @@
+-    # A change in direction may be stated just before the new amount.
+-    # Require a single explicit subject and an absolute replacement.
+-    text = re.sub(
+-        rf"\b({_LOWER}|{_LIMIT})(?: {_LIST})? (?:needs? to|should|must) (?:come|go|move) (?:up|down)"
+-        r"[.,;]\s*(?:please )?(?:set|change|move|adjust) (?:it|that) to (?=\$\s*\d)",
+-        r"\1 to ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(上限|下限|限价)(?:还)?(?:得|需要|要)(?:降|调低|提|调高|提高)(?:下来|上去|一点)?[，,。]\s*"
+-        r"(?:请|麻烦)?(?:设|改|调|换)(?:为|到|成|至)(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))",
+-        r"\1改到",
+-        text,
+-    )
+@@ -143 +110 @@
+-        r"(?:let's|let us|(?:i|we) (?:will|can|could|would)|(?:i|we)'(?:ll|d)) (?:only )?go as high as) (?=\$\s*\d)",
++        r"(?:let's|let us|(?:i|we) (?:will|can|could)|(?:i|we)'ll) (?:only )?go as high as) (?=\$\s*\d)",
+@@ -161,2 +128 @@
+-        r"\b(?:i|we)(?: also)?(?: have|'ve got) (?:only |just )?\$\s*(\d+(?:\.\d+)?) "
+-        rf"(?:to (?:pay|spend)|set aside|at (?:my|our) disposal {_LIST})\b",
++        r"\b(?:i|we)(?: have|'ve got) (?:only |just )?\$\s*(\d+(?:\.\d+)?) to (?:pay|spend)\b",
+@@ -164,5 +129,0 @@
+-        text,
+-    )
+-    text = re.sub(
+-        rf"\breplace (?:just |only )?(?:my |our |the )?(?:old |previous )?{_LIMIT} with (?=\$\s*\d)",
+-        " at most ",
+@@ -177 +138 @@
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的?预算|(?:的|作(?:为)?|(?:设|定|改)?为)(?:我的?|我们的?)?新?(?:(?:价格|预算)?上限|最高价|限价|预算))",
++        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:的?预算|(?:的|作(?:为)?|为)(?:(?:价格|预算)?上限|最高价|限价|预算))",
+@@ -184 +145 @@
+-    rf"{_NEGATION}\s*(?:买|购买|推荐|给我看|付|花|花费|支付)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|多过|超)"
++    rf"{_NEGATION}\s*(?:推荐|给我看)?(?:价格|售价)?(?:超过|超出|高于|大于|多于|多过|超)"
+@@ -186,3 +147,3 @@
+-    r"|(?:最多|至多|最高)(?:我(?:们)?|咱们)?(?:能|可以?|愿意)?(?:只?看|接受|支付|付|承受|出|花|卖|给(?:它们?)?)(?:到|至)?"
+-    r"|(?:可以|能|最多|愿意)(?:花|出|给|付|支付)?到(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
+-    r"|预算(?:放宽到|调低到|调高到|提高到|降到|调整为|改为|改到|改成|是|为|给)?"
++    r"|(?:最多|至多|最高)(?:我(?:们)?|咱们)?(?:能|可以?|愿意)?(?:接受|支付|付|承受|出|花|给)(?:到|至)?"
++    r"|(?:可以|能|最多)(?:花|出|给|付|支付)?到(?=\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
++    r"|预算(?:放宽到|调低到|调高到|提高到|降到|调整为|改为|改到|改成|是|为)?"
+@@ -192,3 +153,3 @@
+-    r"(?:(?:(?:want|plan|prepared) to )?(?:spend |pay |go |cost (?:me )?)?|(?:want |show (?:me )?)?(?:anything|items?|products?) )"
+-    r"(?:over|above|more than|exceed)|not to exceed|nothing (?:should|may|can|must) exceed"
+-    r"|(?:can'?t|cannot|can not|won't|do not|don't|wouldn't) (?:want to )?(?:go|pay|spend) past"
++    r"(?:(?:want to )?(?:spend |pay |go |cost (?:me )?)?|(?:want |show (?:me )?)?(?:anything|items?|products?) )"
++    r"(?:over|above|more than|exceed)|not to exceed"
++    r"|(?:can'?t|cannot|can not|won't|do not|don't) (?:go|pay|spend) past"
+@@ -229 +190 @@
+-    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以上|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)贵))"
++    r"|\s*(?:美元|美金|元)?(?:及?以上|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)贵))"
+@@ -232,3 +193,2 @@
+-    # "and lower the ceiling" starts a separate edit.
+-    r"(?:\s+(?:or|and)\s+(?:below|less|lower(?! (?:my|our|the|this|that)\b)|cheaper|down)\b"
+-    r"|\s*(?:美元|美金|元)?(?:(?:及|或)?以下|以内|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
++    r"(?:\s+(?:or|and)\s+(?:below|less|lower|cheaper|down)\b"
++    r"|\s*(?:美元|美金|元)?(?:及?以下|以内|的?(?:或(?:者)?|和|跟|以及)(?:比(?:这|那)还|更)便宜))"
+@@ -237 +197 @@
+-    r"(?:略过(?:去)?|跳过|忽略|排除|剔除|去掉|过滤掉|不考虑|不看|不要|不用|免了|不行|算了|(?:别|不用|不要|不)(?:看|推荐|显示|展示|列出?|给我(?:看|推荐)?))"
++    r"(?:略过(?:去)?|跳过|忽略|排除|剔除|去掉|过滤掉|不考虑|不看|不要|不用|免了|不行|算了|别(?:看|推荐|给我(?:看|推荐)?))"
+@@ -258 +218 @@
+-    AMOUNT + r"\s*(?:美元|美金|元)((?:及|或)?以上|(?:及|或)?以下|以内)"
++    AMOUNT + r"\s*(?:美元|美金|元)(及?以上|及?以下|以内)"
+@@ -439,31 +398,0 @@
+-    # A dollar amount after "within" can also specify a distance
+-    # between two prices. Only the absolute form is a ceiling.
+-    text = re.sub(
+-        rf"\bwithin\s+(?=\$\s*\d+(?:\.\d+)?(?!\d|\.\d|\s+{_DIFFERENCE}))",
+-        "at most ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"\b(?:how far (?:will|would|can)|how much (?:will|would)) (\$\s*\d+(?:\.\d+)?) (?:get|buy) (?:me|us)\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    # An amount standing alone is ambiguous, even if a dollar sign
+-    # or currency suffix is present. Retain its stated role on an edit.
+-    text = re.sub(
+-        rf"(?<!\w)(\$\s*\d+(?:\.\d+)?) (?:work|do) as (?:my |our |the )?(?:new )?{_LIMIT}\b",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(?<!不)(?:搜|查|查找|只?看|能看|可以看|单价|价格|价钱|花|付)到\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
+-        r"(?:为止|都(?:行|可以)|也(?:行|可以)|了(?=[，,。！？?!]|$))",
+-        r" at most \1 ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"(\d+(?:\.\d+)?)\s*(?:美元|美金)(?:也行|也可以|没问题)?[，,]\s*"
+-        r"(?:别|不能|不要)(?:再|更|再更)(?:贵|高)(?:了|啦|吧)?(?=[，,。！？?!]|$)",
+-        r" at most \1 ",
+-        text,
+-    )
+@@ -477 +406 @@
+-        r"(?:(?:价格|售价|单价|价钱)(?:可以|能)?|(?:^|(?<=[，。！？,;；]))\s*)到\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
++        r"(?:价格|售价|单价|价钱)(?:可以|能)?到\s*(\d+(?:\.\d+)?)\s*(?:美元|美金)"
+@@ -486 +415 @@
+-_OLD_SETTINGS = r"(?:(?:之前|先前|以前|原来|上次|旧|老)的?|(?:给|为)它们?设过的(?:全部|所有)?)(?:筛选(?:条件)?|条件|偏好|设置)"
++_OLD_SETTINGS = r"(?:之前|先前|以前|原来|上次|旧)的?(?:筛选(?:条件)?|条件|设置)"
+@@ -491,3 +419,0 @@
+-_SOLD_OUT = r"(?:没(?:有)?(?:货|现货|库存)|缺货|无货|断货|卖光|卖完|售罄)"
+-_STOCK_NOUN = rf"{_SOLD_OUT}的?(?:商品|款式|选项)?"
+-_OMIT_STOCK = r"(?:就|都|全都|全部|一律)?(?:不要|不看|跳过|不考虑|略过|(?:不用|别|不要)(?:显示|列出?|放进来|算进去|给我看|推荐))"
+@@ -495,4 +421,2 @@
+-    # Match the object of the exclusion too. An unresolved "exclude"
+-    # elsewhere in the same clause must still block a monetary edit.
+-    rf"(?:^|(?<=[,，。.!！？?；;]))\s*(?:这次|这回|请|麻烦|那些)?"
+-    rf"(?:{_STOCK_NOUN}{_OMIT_STOCK}|(?:过滤掉?|去掉|排除|跳过|略过|剔除|不看|不要){_STOCK_NOUN})"
++    r"(?:^|(?<=[,，。.!！？?；;]))\s*(?:这次|这回|请|麻烦|那些)?"
++    r"(?:没(?:有)?(?:货|现货|库存)|缺货|无货)的(?:商品|款式)?(?:就|都|一律)?(?:不要|不看|跳过|不考虑)"
+@@ -500,32 +424 @@
+-    r"|\b(?<!not )(?<!don't )(?<!never )(?:leav(?:e|ing) out|exclud(?:e|ing)|omit(?:ting)?|skip(?:ping)?|"
+-    r"remov(?:e|ing)|filter(?:ing)? out|hide|avoid(?:ing)?) "
+-    r"(?:(?:the|anything|everything|all|any|items|products|styles|those) )?(?:that(?:'s| is| are) )?"
+-    r"(?:sold[ -]out|out[ -]of[ -]stock)(?: (?:items|styles|products|options|listings))?(?=\s*[,.;!?]|$)"
+-)
+-
+-
+-def _filter_clauses(text: str) -> str:
+-    """Separate constraints before translation removes Chinese punctuation."""
+-    # A shared trailing rejection applies both to an interval and to
+-    # unavailable items. Keep the operator attached to the amount.
+-    text = re.sub(
+-        rf"({_ZH_PRICE}\s*(?:美元|美金))的?(?:以及|和|或|、|跟){_STOCK_NOUN}{_OMIT_STOCK}"
+-        r"(?:了|吧)?(?=[。！？,，;；]|$)",
+-        r"排除\1，in stock ",
+-        text,
+-    )
+-    # Clearing old requirements cannot flip a newly specified interval.
+-    text = re.sub(
+-        r"\b(?:all )?(?:my |our |the )?(?:previous |old )?(?:filters|conditions|settings|limits) "
+-        r"(?:removed|cleared|reset) except (?:for )?(?=(?:a |the )?(?:new )?(?:price |budget )?"
+-        r"(?:cap|ceiling|maximum|limit|floor|minimum)\b)",
+-        " ",
+-        text,
+-    )
+-    text = re.sub(
+-        r"除了((?:价格|预算|最高价?|最低价?|上限|下限|限价)\s*(?:为|是)?\s*\d+(?:\.\d+)?\s*(?:美元|美金))"
+-        r"(?:以外|之外)?(?:不加|没有|不要)(?:其他|别的|任何)(?:限制|条件|要求)",
+-        r"\1 ",
+-        text,
+-    )
+-    return _DISCARD_SETTINGS.sub(" ", text)
++)
+@@ -549 +442 @@
+-        text = _filter_clauses(text)
++        text = _DISCARD_SETTINGS.sub(" ", text)
+@@ -574 +467 @@
+-    text = re.sub(r"\$\s*(\d+(?:\.\d+)?),?\s+tops\b(?! out)", r" at most \1 ", text)
++    text = re.sub(r"\$\s*(\d+(?:\.\d+)?)\s+tops\b", r" at most \1 ", text)
+@@ -672 +565 @@
+-            re.search(r"\bno(?: (?:changing|raising|updating|lowering)\b|\s*$)", before)
++            re.search(r"\bno\s*$", before)
+@@ -675 +568 @@
+-                r"\b(?:\w+n't|not|never|cannot|no need to|unless|used to have)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
++                r"\b(?:\w+n't|not|never|cannot|no need to)\b|不|别|勿|没(?:有)?(?:说|要|想|让|同意|打算|决定)",
+@@ -689,12 +581,0 @@
+-    # Test the object and units before reducing "within" or "up to" to
+-    # an interval. A price difference or a fee isn't a product budget.
+-    if re.search(
+-        rf"\bwithin\s+\$\s*\d+(?:\.\d+)?\s+{_DIFFERENCE}"
+-        rf"|\b{_OTHER_COST}\b(?: costs?| fees?| prices?)?,? (?:is |are |of |for |stays? |should be )?"
+-        r"(?:(?:within|up to|capped at|at most|under|below|over|at least|above) )?\$\s*\d"
+-        r"|\$\s*\d+(?:\.\d+)?\s*(?:or so\b|\+\s*(?:tax|shipping|delivery)\b|per (?:month|week|hour|year)\b)"
+-        r"|(?:运费|邮费|配送费|税费|手续费|优惠|折扣|差价|整单|订单总价)[^，,。！？；\d]{0,12}\d+(?:\.\d+)?\s*(?:美元|美金)",
+-        raw,
+-        re.IGNORECASE,
+-    ):
+-        return True
+--- a/backend/review.py
++++ b/backend/review.py
+@@ -15 +14,0 @@
+-ORIGINS = ("current", "saved", "other")
+@@ -20 +18,0 @@
+-ORIGIN_WEIGHT = 2.0
+@@ -30 +28 @@
+-def request_scores(models, text, offsets, prefix, tokens, lengths):
++def predict(models, text, offsets, prefix, tokens, lengths):
+@@ -43,11 +41,6 @@
+-        return torch.stack([model(tokens, lengths, locations)[0, 0] for model in models]).mean(0)
+-
+-
+-def predict(models, text, offsets, prefix, tokens, lengths):
+-    votes = request_scores(models, text, offsets, prefix, tokens, lengths)
+-    if votes is None:
+-        return None
+-    return Evidence(
+-        *(
+-            dict(zip(choices, scores.tolist(), strict=True))
+-            for choices, scores in zip(TASKS.values(), votes.split(SIZES), strict=True)
++        votes = torch.stack([model(tokens, lengths, locations)[0, 0] for model in models]).mean(0)
++        return Evidence(
++            *(
++                dict(zip(choices, scores.tolist(), strict=True))
++                for choices, scores in zip(TASKS.values(), votes.split(SIZES), strict=True)
++            )
+@@ -55,17 +47,0 @@
+-    )
+-
+-
+-def refine_origin(scores, votes, margin):
+-    """A vote about ownership cannot create a transfer or choose its destination."""
+-    if votes is None or "source" not in scores:
+-        return
+-    local = dict(zip(ORIGINS, votes.tolist(), strict=True))
+-    owner, gap = winner(local)
+-    # A wrong transfer can increase the spending limit. Require twice
+-    # the ordinary abstention margin before adding this evidence.
+-    if owner == "other" or gap < 2 * margin:
+-        return
+-    # The final decoder still abstains if the two donors are too close.
+-    prior = scores["source"]
+-    for name in ("current", "saved"):
+-        prior[name] = (prior[name] + ORIGIN_WEIGHT * local[name]) / (1 + ORIGIN_WEIGHT)
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -13 +12,0 @@
+-    CAP_EDIT,
+@@ -531,32 +529,0 @@
+-# A sum set aside for one catalog article becomes a ceiling only when the
+-# next clause explicitly says to stay within it. Do not span quantities,
+-# fees, rejected allocations or an unrelated second amount.
+-_ARTICLE_ALLOWANCE = re.compile(
+-    r"(?:^|(?<=[。！？；]))(?:这次|这回)?(?:我(?:们)?|咱们)?(?:还|能|打算|想|准备)?"
+-    rf"(?:(?:给|为)(?P<item>{_ZH_LABEL})预?留[出了]?|拿出)"
+-    rf"(?P<amount>\s*\d+(?:\.\d+)?\s*(?:美元|美金))(?(item)|买(?P<purchase>{_ZH_LABEL}))"
+-    r"(?=[，,]\s*(?:请|麻烦|帮我)?(?:只)?(?:看[看下]?|挑|找|搜|查)?(?:在)?"
+-    r"这(?:笔钱|个(?:数|价位|金额|额度|预算))以内(?!的?(?:不|别|就不|都不|排除)))"
+-)
+-
+-
+-def _browse_question(text: str, articles: re.Pattern) -> str:
+-    """Disambiguate a question about browsing a category from a checkout request."""
+-    if "check out" not in text.lower() or re.search(
+-        r"\b(?:cart|basket|orders?|checkout|payment|pay|buy|purchase|transaction)\b", text, re.IGNORECASE
+-    ):
+-        return text
+-
+-    def browsing(match):
+-        noun = match[2].lower().replace("-", " ")
+-        return match[1] + "browse " + match[2] if articles.fullmatch(noun) else match[0]
+-
+-    # Keep bare "check out", imperatives, individual items and any
+-    # transaction language for the read-only guard. The model sees the
+-    # original request and decides what to search for.
+-    return re.sub(
+-        r"\b((?:can|could|may) (?:i|we) (?:also |please )?)check out ([a-z-]+(?: [a-z-]+){0,4})(?=\s*\?)",
+-        browsing,
+-        text,
+-        flags=re.IGNORECASE,
+-    )
+@@ -576 +542,0 @@
+-    text = _ARTICLE_ALLOWANCE.sub(r"\g<item>\g<purchase>\g<amount>以内", text)
+@@ -586 +551,0 @@
+-    text = re.sub(r"(?<!don't )(?<!not )(?<!never )\bcheck (?:the )?stock for\b", "in stock for", text)
+@@ -602 +566,0 @@
+-    text = CAP_EDIT.sub(r"\1budget", text)
+@@ -627,7 +590,0 @@
+-        # An availability question names a product class. Keep a second
+-        # request to place an order intact, even in the same message.
+-        text = re.sub(
+-            rf"((?:有哪些|哪些|哪几款){_ZH_LABEL})(?:现在|目前|今天)?(?:就)?(?:能|可以)下单(?=[？?]|$)",
+-            r"\1 in stock ",
+-            text,
+-        )
+@@ -1202 +1159 @@
+-        text = normalize(_browse_question(primary, vocabulary.article_pattern))
++        text = normalize(primary)
+--- a/eval/reopen_protocol.py
++++ b/eval/reopen_protocol.py
+@@ -34,2 +34 @@
+-CONTROLS = {"parser": "reviews", "prior-heads": "transitions"}
+-ARMS = ("parent", *CONTROLS, "context", "no-spans", "recent-only", "without-message")
++ARMS = ("parent", "parser", "context", "no-spans", "recent-only", "without-message")
+@@ -39,2 +38,2 @@
+-BASE_TASKS = SOURCE / "transition_tasks.jsonl"
+-BASE_ARCHIVE = SOURCE / "results/transitions"
++BASE_TASKS = SOURCE / "review_tasks.jsonl"
++BASE_ARCHIVE = SOURCE / "results/reviews"
+@@ -48,2 +47 @@
+-    "reviews": (SOURCE / "review_tasks.jsonl", SOURCE / "results/reviews/protocol.json"),
+-    "transitions": (BASE_TASKS, BASE_PROTOCOL),
++    "reviews": (BASE_TASKS, BASE_PROTOCOL),
+@@ -51,3 +49,2 @@
+-REPLAYS = ("transitions",)
+-TASKS = SOURCE / "boundary_tasks.jsonl"
+-CHAT_TASKS = SOURCE / "chat_tasks.jsonl"
++REPLAYS = ("reviews",)
++TASKS = SOURCE / "transition_tasks.jsonl"
+@@ -56 +53 @@
+-    for name in ("reopen", "ordinal", "limit", "interval", "review", "transition", "boundary")
++    for name in ("reopen", "ordinal", "limit", "interval", "review", "transition")
+@@ -58 +55 @@
+-ARCHIVE = SOURCE / "results/boundaries"
++ARCHIVE = SOURCE / "results/transitions"
+@@ -63,2 +60,2 @@
+-def price_control(tag):
+-    """Compare the older action model with identical price and availability handling."""
++def price_control():
++    """Apply just the new filter grammar to a verified copy of the preceding service."""
+@@ -69 +66 @@
+-    with snapshot(CONTROLS[tag]) as root:
++    with snapshot("reviews") as root:
+@@ -108,10 +105,6 @@
+-    digests = {result["planner_sha256"], parent["planner_sha256"]}
+-    for tag in CONTROLS:
+-        with price_control(tag) as run:
+-            digest = run(
+-                "from eval.planner_benchmark import planner_digest; print(planner_digest())"
+-            ).stdout.strip()
+-        result[f"{tag}_sha256"] = digest
+-        digests.add(digest)
+-    if len(digests) != len(CONTROLS) + 2:
+-        raise ValueError("Expected separate programs for the four versions")
++    with price_control() as run:
++        result["parser_sha256"] = run(
++            "from eval.planner_benchmark import planner_digest; print(planner_digest())"
++        ).stdout.strip()
++    if len({result["planner_sha256"], parent["planner_sha256"], result["parser_sha256"]}) != 3:
++        raise ValueError("Expected separate programs for all three versions")
+@@ -129,7 +121,0 @@
+-        "source_examples.py",
+-        "results/transitions/versions/review_policy.npz",
+-        "chat_tasks.jsonl",
+-        "chat_sessions.py",
+-        "results/chat/design.json",
+-        "results/chat/versions/design.py.txt",
+-        "results/transitions/versions/transitions.patch",
+@@ -154 +139,0 @@
+-        "replay_transitions.py",
+@@ -170,3 +155,2 @@
+-    reviews = json.loads(BRANCHED["reviews"][1].read_bytes())
+-    if sha(SOURCE / "results/reviews/versions/review_policy.npz") != reviews["review_sha256"]:
+-        raise ValueError("Choice checkpoint for the parser control changed")
++    if sha(BASE_ARCHIVE / "versions/review_policy.npz") != parent["review_sha256"]:
++        raise ValueError("Previous choice model changed")
+@@ -174,6 +157,0 @@
+-    archived = BASE_ARCHIVE / "versions/review_policy.npz"
+-    if sha(archived) != parent["review_sha256"]:
+-        raise ValueError("Archived page and category readouts changed")
+-    with np.load(archived, allow_pickle=False) as prior, np.load(REVIEW, allow_pickle=False) as current:
+-        if any(not np.array_equal(prior[k], current[k]) for k in prior.files):
+-            raise ValueError("The origin model must retain the earlier action and noun weights")
+@@ -185 +162,0 @@
+-            or data["origin.seeds"].tolist() != result["readout_seeds"]
+@@ -198,2 +174,0 @@
+-                "origins",
+-                "origin_sha256",
+@@ -248,8 +222,0 @@
+-def reserved_chats():
+-    """Exclude every prompt and topic combination in the separately frozen conversations."""
+-    expected = json.loads((SOURCE / "results/chat/design.json").read_bytes())
+-    if sha(CHAT_TASKS) != expected["task_sha256"]:
+-        raise ValueError("Changed conversation input")
+-    return [[t["say"] for t in c["turns"]] for c in load_queries(CHAT_TASKS)]
+-
+-
+@@ -270 +236,0 @@
+-    from .source_examples import dataset as origin_dataset
+@@ -276 +241,0 @@
+-    source_batches, origins = origin_dataset()
+@@ -283,2 +247,0 @@
+-            or len(origins) != int(data["origins"])
+-            or fingerprint(origins) != data["origin_sha256"].item()
+@@ -294 +256,0 @@
+-    requests.extend(reserved_chats())
+@@ -306,6 +267,0 @@
+-    for tag, batch in source_batches:
+-        if tag == "sources":
+-            for row, _ in batch:
+-                if len(named_spans(row.message, vocabulary)) != 1:
+-                    raise ValueError("A budget contrast needs exactly one category")
+-                requests.append([row.message])
+@@ -347 +303 @@
+-            return hashlib.sha256(f"boundaries/{i}/{key}".encode()).digest()
++            return hashlib.sha256(f"transitions/{i}/{key}".encode()).digest()
+@@ -574 +529,0 @@
+-    additions.extend(chain.from_iterable(reserved_chats()))
+@@ -578 +532,0 @@
+-    from .source_examples import contrasts as origin_pairs
+@@ -583 +536,0 @@
+-    additions.extend(row.message for row in origin_pairs())
+--- a/eval/reopen_study.py
++++ b/eval/reopen_study.py
+@@ -86 +86 @@
+-    elif tag in protocol.CONTROLS:
++    elif tag == "parser":
+@@ -89 +89 @@
+-        with protocol.price_control(tag) as run:
++        with protocol.price_control() as run:
+@@ -97 +97 @@
+-        base.collect(folder, tag, tasks=TASKS, release="transitions")
++        base.collect(folder, tag, tasks=TASKS, release="reviews")
+@@ -103 +103 @@
+-        **{tag: {**meta, "planner_sha256": meta[f"{tag}_sha256"]} for tag in protocol.CONTROLS},
++        "parser": {**meta, "planner_sha256": meta["parser_sha256"]},
+@@ -108 +108 @@
+-            (folder / tag, "context", TASKS) if tag in protocol.CONTROLS else base.location(folder, tag)
++            (folder / tag, "context", TASKS) if tag == "parser" else base.location(folder, tag)
+@@ -171 +171 @@
+-            for name in ("context", "parent", *protocol.CONTROLS)
++            for name in ("context", "parent", "parser")
+@@ -206,116 +205,0 @@
+-
+-
+-def budget_exposure(series):
+-    """Count every recorded reply once, separating failures by prior history."""
+-    clean, prior = [], []
+-    for e in series:
+-        success = True
+-        for row in e.rows:
+-            if "reused_from" not in row:
+-                (clean if success else prior).append(row)
+-            success &= row["passed"]
+-    return clean, prior
+-
+-
+-def policy_diagnostics(results):
+-    """Avoid conditioning the model comparison on the older parser's successes."""
+-    exposure = []
+-    for name, series in results.items():
+-        clean, prior = budget_exposure(series)
+-        exposure.append([name, base.safety(clean), base.safety(prior), base.safety(clean + prior)])
+-    policies = {key: results[key] for key in (*protocol.CONTROLS, "context")}
+-    common = common_setups(policies)
+-    rows = []
+-    for name, series in policies.items():
+-        examples = [e for e in series if e.case["id"] in common]
+-        for size in LENGTHS:
+-            subset = [e for e in examples if len(e.rows) == size]
+-            available = [e for e in subset if "filters" in e.case["turns"][-1]]
+-            expired = [e for e in subset if "pending" in e.case["turns"][-1]]
+-            targets = [base.destination(e) for e in available]
+-            rows.append(
+-                [
+-                    name,
+-                    size,
+-                    len(available),
+-                    sum(a for a, _ in targets),
+-                    sum(b for _, b in targets),
+-                    fraction(expired),
+-                    fraction(subset),
+-                ]
+-            )
+-    return "\n\n".join(
+-        [
+-            "## Decisions with the same parser",
+-            (
+-                "All three versions passed every earlier turn on the same inputs below. The original parser does not determine which setups qualify. "
+-                "A correct category requires a search in the intended category. Exact filters include the price and stock condition. "
+-                "An expired search requires a clarification. Completion also requires any requested follow-up on the right products."
+-            ),
+-            table(
+-                ["Policy", "Turns", "Search expected", "Category", "Exact filters", "Expired", "Complete"],
+-                rows,
+-            ),
+-            "## Replies outside the expected budget",
+-            (
+-                "Every actual price-protected reply counts once. A failure early in a conversation can affect many later replies. "
+-                "The first column counts violations with all preceding turns correct. The next column counts violations after any earlier failed check."
+-            ),
+-            table(["Policy", "Prior turns correct", "Earlier failure", "All"], exposure),
+-        ]
+-    )
+-
+-
+-def source_report(results):
+-    """Compare the same last request with and without the price-source head."""
+-    prior, full = results["prior-heads"], results["context"]
+-    matched = [(a, b) for a, b in zip(prior, full, strict=True) if a.setup_ok and b.setup_ok]
+-    rows = []
+-    for i, name in enumerate(("prior-heads", "context")):
+-        for family in ("active", "saved"):
+-            attempts = [pair[i] for pair in matched if pair[i].case["family"] == family]
+-            sources = []
+-            for episode in attempts:
+-                plan = episode.rows[-1]["plan"] or {}
+-                if plan.get("route") == "new" and plan.get("treatment") == "carry_budget":
+-                    # With a single named destination the empty donor
+-                    # denotes the active page. "unknown" is a refusal.
+-                    sources.append(plan.get("source") or "active")
+-            rows.append(
+-                [
+-                    name,
+-                    family,
+-                    len(attempts),
+-                    sources.count(family),
+-                    sources.count("active" if family == "saved" else "saved"),
+-                    sources.count("unknown"),
+-                    len(attempts) - len(sources),
+-                    fraction(attempts),
+-                    base.safety([e.rows[-1] for e in attempts]),
+-                ]
+-            )
+-    return "\n\n".join(
+-        [
+-            "## Which search supplies the budget?",
+-            (
+-                "Both models passed every turn before the last request on these paths. The table checks the source in the proposed plan. "
+-                "When the shopper asks for a missing saved budget, choosing the saved source lets the executor ask about that limit. "
+-                "Unknown means the planner declined to choose a source. Other covers plans that did not propose transferring just a budget. "
+-                "Completion requires the correct tool sequence, filters and products or the correct clarification."
+-            ),
+-            table(
+-                [
+-                    "Policy",
+-                    "Requested",
+-                    "Paths",
+-                    "Right source",
+-                    "Wrong source",
+-                    "Unknown",
+-                    "Other",
+-                    "Complete",
+-                    "Outside budget",
+-                ],
+-                rows,
+-            ),
+-        ]
+-    )
+@@ -370,4 +254,3 @@
+-                        ("Price and availability parsing", "parent", "prior-heads"),
+-                        ("Action and category models", "parser", "prior-heads"),
+-                        ("Price source model", "prior-heads", "context"),
+-                        ("All model changes", "parser", "context"),
++                        ("Filter grammar", "parent", "parser"),
++                        ("Action model", "parser", "context"),
++                        ("Both", "parent", "context"),
+@@ -446 +329 @@
+-                "# Can a shopper switch categories and recover the right constraints?",
++                "# Does the action belong on this page or on an earlier search?",
+@@ -455 +338 @@
+-                    f"The [scripts](../../boundary_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
++                    f"The [scripts](../../transition_tasks.jsonl) contain {meta['messages']:,} distinct messages, including {meta['endings']} final requests "
+@@ -483,4 +366,2 @@
+-                    "The parent runs [transitions](../transitions/README.md) unchanged. The parser control runs [reviews](../reviews/README.md) "
+-                    "with updated [price](../../../backend/prices.py) and [availability](../../../backend/shopping_language.py) parsing. "
+-                    "Prior-heads uses the same parser and switches to the [action and category models](../../../backend/review.py) from transitions. "
+-                    "Context also predicts the owner of a budget using [paired examples](../../source_examples.py). "
++                    "The parent runs the [previous service](../reviews/README.md). The parser control uses that same service "
++                    "with updated [amount](../../../backend/prices.py) and [availability](../../../backend/shopping_language.py) validation. The context service also runs the [new action model](../../../backend/review.py) on the same Qwen states. "
+@@ -502,2 +382,0 @@
+-                policy_diagnostics(results),
+-                source_report(results),
+@@ -621 +500 @@
+-                    f"All four service versions completed every earlier action on {len(common):,} paths. The table keeps exactly those inputs for every policy. "
++                    f"All three service versions completed every earlier action on {len(common):,} paths. The table keeps exactly those inputs for every policy. "
+@@ -676 +555 @@
+-            ("Earlier models", results["parser"], BLUE),
++            ("New filter parser", results["parser"], BLUE),
+@@ -693 +572 @@
+-        folder / "replay" / "transitions",
++        folder / "replay" / "reviews",
+@@ -705 +584 @@
+-            "[Earlier page transition test](../transitions/README.md)",
++            "[Earlier comparison test](../reviews/README.md)",
+@@ -719 +598 @@
+-                    "The preceding test exposed frequent price clarifications and missed availability filters. Those failures informed the parser and price-source experiments. The new sample excludes the earlier prompts, histories and named triples. "
++                    "The preceding test exposed unwanted page changes, mistakes on references to an earlier list and errors in parsing price filters. Its prompts, histories and named triples are excluded from the fresh sample. "
+--- a/eval/train_review.py
++++ b/eval/train_review.py
+@@ -18 +17,0 @@
+-    ORIGINS,
+@@ -29 +27,0 @@
+-from .source_examples import dataset as origin_dataset
+@@ -114 +112 @@
+-def fit(bank, order, spans, targets, *, seed, epochs, outputs=SIZES):
++def fit(bank, order, spans, targets, *, seed, epochs):
+@@ -120,2 +118,2 @@
+-    sizes = (len(TARGETS),) if nouns else outputs
+-    model = span_network(bank.shape[1], 1 if nouns else sum(sizes))
++    sizes = (len(TARGETS),) if nouns else SIZES
++    model = span_network(bank.shape[1], 1 if nouns else len(TAGS))
+@@ -149 +146,0 @@
+-    origin_batches, origins = origin_dataset()
+@@ -156,2 +152,0 @@
+-        "origins": len(origins),
+-        "origin_sha256": fingerprint(origins),
+@@ -160 +155 @@
+-    # Release each bank before building the next one. All use the same
++    # Release each bank before building the next one. Both use the same
+@@ -162,4 +157,3 @@
+-    for prefix, examples, roles, actions, inputs, outputs in (
+-        ("review.", labels, ("request",), TAGS, batches, SIZES),
+-        ("noun.", names, TARGETS, ("requested",), batches, (len(TARGETS),)),
+-        ("origin.", origins, ("request",), ORIGINS, origin_batches, (len(ORIGINS),)),
++    for prefix, examples, roles, actions in (
++        ("review.", labels, ("request",), TAGS),
++        ("noun.", names, TARGETS, ("requested",)),
+@@ -170 +164 @@
+-            for key, batch in inputs
++            for key, batch in batches
+@@ -181,4 +175 @@
+-        members = [
+-            fit(bank, order, spans, targets, seed=seed, epochs=epochs, outputs=outputs)
+-            for seed in READOUT_SEEDS
+-        ]
++        members = [fit(bank, order, spans, targets, seed=seed, epochs=epochs) for seed in READOUT_SEEDS]
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -30 +29,0 @@
+-CONTEXTS["transitions"] = ROOT / "eval/results/transitions"
+@@ -102 +101 @@
+-        if version in {"reviews", "transitions"}:
++        if version == "reviews":
+@@ -107,9 +106 @@
+-        if version not in {
+-            "bindings",
+-            "reopens",
+-            "ordinals",
+-            "limits",
+-            "intervals",
+-            "reviews",
+-            "transitions",
+-        }:
++        if version not in {"bindings", "reopens", "ordinals", "limits", "intervals", "reviews"}:

@@ -1,0 +1,242 @@
+--- a/backend/agent.py
++++ b/backend/agent.py
+@@ -820,4 +820,2 @@
+-            if reference.get("subcategory"):
+-                anchor = frozenset({reference["subcategory"]})
+-                types = req.compatible_types(anchor) if self.policy else changes.subcategories
+-                filters = replace(filters, subcategories=types or anchor)
++            if not changes.subcategories and reference.get("subcategory"):
++                filters = replace(filters, subcategories=frozenset({reference["subcategory"]}))
+--- a/backend/context_policy.py
++++ b/backend/context_policy.py
+@@ -71 +71 @@
+-        old, new = self.filters, req.on_page(self.filters).changes
++        old, new = self.filters, req.changes
+--- a/backend/plan_execution.py
++++ b/backend/plan_execution.py
+@@ -28,9 +27,0 @@
+-def different_topic(state: Conversation, req: Request) -> bool:
+-    """Only an explicit, disjoint product type is evidence of a topic change."""
+-    active = state.search.retrieval_filters().subcategories if state.search else frozenset()
+-    if not active:
+-        active = frozenset(p["subcategory"] for p in state.visible if p.get("subcategory"))
+-    requested = req.compatible_types(active)
+-    return bool(requested and requested.isdisjoint(active))
+-
+-
+@@ -54 +45,2 @@
+-        and different_topic(state, req)
++        and changes.subcategories
++        and changes.subcategories.isdisjoint(state.filters.subcategories)
+@@ -212,0 +205 @@
++        and not req.carry
+@@ -215,7 +208,4 @@
+-            not req.carry
+-            or (
+-                (state.filters.min_price is not None or state.filters.max_price is not None)
+-                and "budget" not in req.carry | req.clear
+-            )
+-        )
+-        and (state.pending == "product" or not different_topic(state, req))
++            not req.changes.subcategories
++            or state.pending == "product"
++            or req.changes.subcategories == state.filters.subcategories
++        )
+--- a/backend/prices.py
++++ b/backend/prices.py
+@@ -286 +286 @@
+-        r"[€£¥￥]\s*\d|\d\s*(?:欧元|英镑|(?:元\s*)?人民币|日元|港元|港币|加元|澳元|eur|gbp|cny|rmb|euros?|pounds?|yen|yuan)|"
++        r"[€£¥￥]\s*\d|\d\s*(?:欧元|英镑|人民币|日元|eur|gbp|cny|rmb|euros?|pounds?|yen|yuan)|"
+--- a/backend/shopping_language.py
++++ b/backend/shopping_language.py
+@@ -273,8 +273,3 @@
+-_SHOES = frozenset({"formal_shoes", "casual_shoes", "sports_shoes"})
+-_BAGS = frozenset({"backpacks", "handbags", "laptop_bag", "messenger_bag", "duffel_bag"})
+-_FAMILIES = {r"\b(?:shoes?|sneakers?)\b": _SHOES, r"\bbags?\b": _BAGS}
+-# A generic search uses a small default set. An existing page can contain a
+-# more specific member which is outside that set (e.g. flats or clutches).
+-_FAMILY_MEMBERS = {
+-    _SHOES: _SHOES | {"heels", "flats", "sandals", "sports_sandals", "flip_flops"},
+-    _BAGS: _BAGS | {"clutches"},
++_FAMILIES = {
++    r"\b(?:shoes?|sneakers?)\b": {"formal_shoes", "casual_shoes", "sports_shoes"},
++    r"\bbags?\b": {"backpacks", "handbags", "laptop_bag", "messenger_bag", "duffel_bag"},
+@@ -396,11 +391 @@
+-        text = re.sub(
+-            "(?:开头|最前|头一|首|排头)的?那?一?[个件款双副条顶只块种样把枚]", " first one ", text
+-        )
+-        text = re.sub(
+-            r"(?:序号|编号)([一二三四五六七八九十]|\d+)(?!\d|号)", lambda m: f" #{_number(m[1])} ", text
+-        )
+-        text = re.sub(
+-            r"(?<![第一二三十])([一二三])([一二三])号(?!码)",
+-            lambda m: f" #{_number(m[1])} and #{_number(m[2])} ",
+-            text,
+-        )
++        text = re.sub("(?:开头|最前|头一)的?那?一?[个件款双副条顶只块种样把枚]", " first one ", text)
+@@ -465,7 +449,0 @@
+-    # Mark both ends in the requested order before extracting catalog nouns.
+-    # An actual clothing request such as “a top and bottom” stays intact.
+-    text = re.sub(
+-        r"\bthe (top|bottom) (?:and|or|against|vs) (?:the )?(top|bottom)\b",
+-        lambda m: " and ".join("first" if end == "top" else "last" for end in m.groups()),
+-        text,
+-    )
+@@ -473 +451 @@
+-    label = rf"(?:{vocabulary.article_pattern.pattern}|{families}|\b(?:options|results|numbers|listings|choices|matches|match|pairs?|items|positions|products)\b)"
++    label = rf"(?:{vocabulary.article_pattern.pattern}|{families}|\b(?:options|results|numbers|listings|choices|matches|items|positions|products)\b)"
+@@ -488,6 +465,0 @@
+-    # Time and discourse markers do not refer to cards on the page.
+-    clean = re.sub(
+-        r"\b(?:for (?:just )?a second(?! (?:one|item|pair))|(?:my |the )?(?:first|last) (?:message|request|question|turn|instruction|reply))\b",
+-        " ",
+-        clean,
+-    )
+@@ -645,11 +616,0 @@
+-    def compatible_types(self, active: frozenset[str]) -> frozenset[str]:
+-        """Resolve a generic family name against the narrower type already displayed."""
+-        supplied = self.changes.subcategories
+-        if (
+-            active
+-            and active <= _FAMILY_MEMBERS.get(supplied, frozenset())
+-            and not re.search(r"\bsneakers?\b", self.text)
+-        ):
+-            return active
+-        return supplied
+-
+@@ -657,3 +618,5 @@
+-        types = self.compatible_types(filters.subcategories)
+-        if types != self.changes.subcategories:
+-            return replace(self, changes=replace(self.changes, subcategories=types))
++        """A generic 'bag' on a page of laptop bags is compatible with that more specific filter."""
++        old = filters.subcategories
++        new = self.changes.subcategories
++        if old and old < new and any(new == family for family in _FAMILIES.values()):
++            return replace(self, changes=replace(self.changes, subcategories=old))
+--- a/eval/context_policy_report.py
++++ b/eval/context_policy_report.py
+@@ -41,2 +40,0 @@
+-    "fourth-context": "Fourth context policy",
+-    "fourth-heads": "Fourth adapter, new executor",
+@@ -299,9 +296,0 @@
+-    baseline = next((name for name in scores if name in BASELINES), None)
+-    earlier = ""
+-    adapter = "old"
+-    if baseline:
+-        version = baseline.split("-")[0]
+-        source = BASELINES[baseline]
+-        earlier = f"{NAMES[baseline]} runs the archived service from the [{version} sample](../{source.name}/scores.md). "
+-        if source.expanded:
+-            adapter = version
+@@ -479 +468,9 @@
+-                    earlier
++                    (
++                        "Third context policy runs the archived service from the [third sample](../planning/scores.md). "
++                        if study.handoff
++                        else "Second context policy runs the archived service from the [second sample](../followup/scores.md). "
++                        if study.planning
++                        else "First context policy runs the archived service from the [first sample](../context/scores.md). "
++                        if study.expanded
++                        else ""
++                    )
+@@ -481 +478 @@
+-                    + adapter
++                    + ("third" if study.handoff else "second" if study.planning else "old")
+--- a/eval/context_protocol.py
++++ b/eval/context_protocol.py
+@@ -70,0 +71,2 @@
++        if self.handoff:
++            return ("previous", "third-context", "third-heads", *ARMS[2:])
+@@ -72,4 +74 @@
+-            prior = STUDIES[STUDIES.index(self) - 1]
+-            baseline = next(key for key, source in BASELINES.items() if source == prior)
+-            adapter = next(key for key, source in ADAPTERS.items() if source == prior)
+-            return ("previous", baseline, adapter, *ARMS[2:])
++            return ("previous", "second-context", "second-heads", *ARMS[2:])
+@@ -86 +85 @@
+-        return self.name == "planning" or self.handoff
++        return self.name in {"planning", "handoff"}
+@@ -90,5 +89 @@
+-        return self.name == "handoff" or self.grounding
+-
+-    @property
+-    def grounding(self):
+-        return self.name == "grounding"
++        return self.name == "handoff"
+@@ -97,3 +92 @@
+-        return curriculum(
+-            expanded=self.expanded, planning=self.planning, handoff=self.handoff, grounding=self.grounding
+-        )
++        return curriculum(expanded=self.expanded, planning=self.planning, handoff=self.handoff)
+@@ -106,9 +99,3 @@
+-GROUNDING = Study("grounding")
+-STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF, GROUNDING)
+-BASELINES = {
+-    "first-context": INITIAL,
+-    "second-context": FOLLOWUP,
+-    "third-context": PLANNING,
+-    "fourth-context": HANDOFF,
+-}
+-ADAPTERS = {key.replace("-context", "-heads"): study for key, study in BASELINES.items() if study.expanded}
++STUDIES = (INITIAL, FOLLOWUP, PLANNING, HANDOFF)
++BASELINES = {"first-context": INITIAL, "second-context": FOLLOWUP, "third-context": PLANNING}
++ADAPTERS = {"second-heads": FOLLOWUP, "third-heads": PLANNING}
+@@ -198,10 +184,0 @@
+-    if study.grounding:
+-        files.extend(
+-            (
+-                "grounding_examples.py",
+-                "results/handoff/versions/handoff.patch",
+-                "results/handoff/versions/context_policy.npz",
+-            )
+-        )
+-        result["handoff_sha256"] = sha(HANDOFF.tasks)
+-        result["handoff_protocol_sha256"] = sha(HANDOFF.protocol)
+--- a/eval/planning_ablation.py
++++ b/eval/planning_ablation.py
+@@ -19 +19 @@
+-from .context_protocol import ARTIFACT, HANDOFF, PLANNING, STUDIES, signatures
++from .context_protocol import ARTIFACT, PLANNING, STUDIES, signatures
+@@ -81 +81 @@
+-            protocol = json.loads(study.protocol.read_text())
++            protocol = json.loads(PLANNING.protocol.read_text())
+@@ -90,6 +89,0 @@
+-    diagnostic = sha(Path(__file__))
+-    if verify and directory.resolve() == study.archive.resolve():
+-        # The first message intervention was exploratory. The following
+-        # study pinned the same source before running its own intervention.
+-        manifest = HANDOFF if study == PLANNING else study
+-        diagnostic = json.loads(manifest.protocol.read_text())["study_sha256"]["planning_ablation.py"]
+@@ -100 +94 @@
+-        "diagnostic_sha256": diagnostic,
++        "diagnostic_sha256": sha(Path(__file__)),
+--- a/eval/train_context.py
++++ b/eval/train_context.py
+@@ -42 +42 @@
+-def series(*, expanded=False, planning=False, handoff=False, grounding=False):
++def series(*, expanded=False, planning=False, handoff=False):
+@@ -66,6 +65,0 @@
+-    if grounding:
+-        if not handoff:
+-            raise ValueError("The grounding examples build on the handoff curriculum")
+-        from .grounding_examples import grounding_batches
+-
+-        yield from grounding_batches()
+@@ -117 +111 @@
+-def curriculum(*, expanded=False, planning=False, handoff=False, grounding=False):
++def curriculum(*, expanded=False, planning=False, handoff=False):
+@@ -120,3 +114 @@
+-    for directory, rows in series(
+-        expanded=expanded, planning=planning, handoff=handoff, grounding=grounding
+-    ):
++    for directory, rows in series(expanded=expanded, planning=planning, handoff=handoff):
+@@ -222 +214 @@
+-    batches = list(curriculum(expanded=True, planning=True, handoff=True, grounding=True))
++    batches = list(curriculum(expanded=True, planning=True, handoff=True))
+--- a/eval/transfer_snapshot.py
++++ b/eval/transfer_snapshot.py
+@@ -15 +14,0 @@
+-from .context_protocol import STUDIES
+@@ -22 +21 @@
+-CONTEXTS = {study.name: study.archive for study in STUDIES[:-1]}
++CONTEXTS = {name: SAVED.parent / name for name in ("context", "followup", "planning")}

@@ -1,0 +1,24 @@
+"""Replay real decisions under paired changes to one input or one model output."""
+
+import argparse
+from pathlib import Path
+
+from eval import conditions
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_mutually_exclusive_group(required=True)
+    actions.add_argument("--record", type=Path)
+    actions.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    from eval.transfer_snapshot import replay_module
+
+    if args.record and args.record.resolve().is_relative_to(conditions.ARCHIVE.parent):
+        parser.error("Choose an output path outside the archive")
+    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+    replay_module(conditions.LATEST, "scripts.check_condition_decisions", *action)
+
+
+if __name__ == "__main__":
+    main()

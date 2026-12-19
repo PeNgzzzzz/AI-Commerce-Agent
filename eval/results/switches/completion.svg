@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 536" width="1050" height="536" role="img" aria-labelledby="title desc">
+<title id="title">How often did the agent complete every step?</title>
+<desc id="desc">The same English and Chinese shopping requests are scored in each row. Each bar runs from zero to 100 percent. Groups overlap.</desc>
+<rect width="1050" height="536" rx="16" fill="#f7faf8"/>
+<g font-family="Inter, Segoe UI, Arial, sans-serif" style="font-variant-numeric:tabular-nums">
+<text x="32" y="45" font-size="29" fill="#153331" font-weight="700" text-anchor="start">How often did the agent complete every step?</text>
+<text x="32" y="76" font-size="18" fill="#506562" font-weight="500" text-anchor="start">24 unseen category triples   ·   prior comparisons   ·   five endings   ·   English and Chinese</text>
+<text x="32" y="121" font-size="18" fill="#506562" font-weight="650" text-anchor="start">Policy</text>
+<text x="283" y="121" font-size="18" fill="#506562" font-weight="650" text-anchor="start">All sessions</text>
+<text x="537" y="121" font-size="18" fill="#506562" font-weight="650" text-anchor="start">11 turns</text>
+<text x="791" y="121" font-size="18" fill="#506562" font-weight="650" text-anchor="start">31 turns</text>
+<path d="M32 135 H1018 M32 333 H1018" stroke="#c5d5ce"/>
+<rect x="20" y="260" width="1010" height="62" rx="9" fill="#e3f2ea"/>
+<text x="32" y="362" font-size="19" fill="#153331" font-weight="650" text-anchor="start">Effect of removing saved state for the last request</text>
+<text x="32" y="176" font-size="19" fill="#153331" font-weight="500" text-anchor="start">Previous service</text>
+<text x="283" y="165" font-size="21" fill="#506562" font-weight="700" text-anchor="start">8.5%</text>
+<text x="499" y="165" font-size="17" fill="#506562" font-weight="500" text-anchor="end">163/1920</text>
+<rect x="283" y="175" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="283" y="175" width="18.34" height="9" rx="3" fill="#506562"/>
+<text x="537" y="165" font-size="21" fill="#506562" font-weight="700" text-anchor="start">15.8%</text>
+<text x="753" y="165" font-size="17" fill="#506562" font-weight="500" text-anchor="end">152/960</text>
+<rect x="537" y="175" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="537" y="175" width="34.20" height="9" rx="3" fill="#506562"/>
+<text x="791" y="165" font-size="21" fill="#506562" font-weight="700" text-anchor="start">1.1%</text>
+<text x="1007" y="165" font-size="17" fill="#506562" font-weight="500" text-anchor="end">11/960</text>
+<rect x="791" y="175" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="791" y="175" width="2.47" height="9" rx="3" fill="#506562"/>
+<text x="32" y="236" font-size="19" fill="#153331" font-weight="500" text-anchor="start">Updated parser</text>
+<text x="283" y="225" font-size="21" fill="#477992" font-weight="700" text-anchor="start">14.1%</text>
+<text x="499" y="225" font-size="17" fill="#506562" font-weight="500" text-anchor="end">271/1920</text>
+<rect x="283" y="235" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="283" y="235" width="30.49" height="9" rx="3" fill="#477992"/>
+<text x="537" y="225" font-size="21" fill="#477992" font-weight="700" text-anchor="start">23.4%</text>
+<text x="753" y="225" font-size="17" fill="#506562" font-weight="500" text-anchor="end">225/960</text>
+<rect x="537" y="235" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="537" y="235" width="50.62" height="9" rx="3" fill="#477992"/>
+<text x="791" y="225" font-size="21" fill="#477992" font-weight="700" text-anchor="start">4.8%</text>
+<text x="1007" y="225" font-size="17" fill="#506562" font-weight="500" text-anchor="end">46/960</text>
+<rect x="791" y="235" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="791" y="235" width="10.35" height="9" rx="3" fill="#477992"/>
+<text x="32" y="296" font-size="19" fill="#153331" font-weight="700" text-anchor="start">Full service</text>
+<text x="283" y="285" font-size="21" fill="#087868" font-weight="700" text-anchor="start">13.9%</text>
+<text x="499" y="285" font-size="17" fill="#506562" font-weight="500" text-anchor="end">266/1920</text>
+<rect x="283" y="295" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="283" y="295" width="29.93" height="9" rx="3" fill="#087868"/>
+<text x="537" y="285" font-size="21" fill="#087868" font-weight="700" text-anchor="start">22.9%</text>
+<text x="753" y="285" font-size="17" fill="#506562" font-weight="500" text-anchor="end">220/960</text>
+<rect x="537" y="295" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="537" y="295" width="49.50" height="9" rx="3" fill="#087868"/>
+<text x="791" y="285" font-size="21" fill="#087868" font-weight="700" text-anchor="start">4.8%</text>
+<text x="1007" y="285" font-size="17" fill="#506562" font-weight="500" text-anchor="end">46/960</text>
+<rect x="791" y="295" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="791" y="295" width="10.35" height="9" rx="3" fill="#087868"/>
+<text x="32" y="408" font-size="19" fill="#153331" font-weight="700" text-anchor="start">Full service</text>
+<text x="283" y="397" font-size="21" fill="#087868" font-weight="700" text-anchor="start">13.9%</text>
+<text x="499" y="397" font-size="17" fill="#506562" font-weight="500" text-anchor="end">266/1920</text>
+<rect x="283" y="407" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="283" y="407" width="29.93" height="9" rx="3" fill="#087868"/>
+<text x="537" y="397" font-size="21" fill="#087868" font-weight="700" text-anchor="start">22.9%</text>
+<text x="753" y="397" font-size="17" fill="#506562" font-weight="500" text-anchor="end">220/960</text>
+<rect x="537" y="407" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="537" y="407" width="49.50" height="9" rx="3" fill="#087868"/>
+<text x="791" y="397" font-size="21" fill="#087868" font-weight="700" text-anchor="start">4.8%</text>
+<text x="1007" y="397" font-size="17" fill="#506562" font-weight="500" text-anchor="end">46/960</text>
+<rect x="791" y="407" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="791" y="407" width="10.35" height="9" rx="3" fill="#087868"/>
+<text x="32" y="468" font-size="19" fill="#153331" font-weight="500" text-anchor="start">Recent state only</text>
+<text x="283" y="457" font-size="21" fill="#506562" font-weight="700" text-anchor="start">8.2%</text>
+<text x="499" y="457" font-size="17" fill="#506562" font-weight="500" text-anchor="end">157/1920</text>
+<rect x="283" y="467" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="283" y="467" width="17.66" height="9" rx="3" fill="#506562"/>
+<text x="537" y="457" font-size="21" fill="#506562" font-weight="700" text-anchor="start">13.8%</text>
+<text x="753" y="457" font-size="17" fill="#506562" font-weight="500" text-anchor="end">132/960</text>
+<rect x="537" y="467" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="537" y="467" width="29.70" height="9" rx="3" fill="#506562"/>
+<text x="791" y="457" font-size="21" fill="#506562" font-weight="700" text-anchor="start">2.6%</text>
+<text x="1007" y="457" font-size="17" fill="#506562" font-weight="500" text-anchor="end">25/960</text>
+<rect x="791" y="467" width="216.00" height="9" rx="3" fill="#d9e4e1"/>
+<rect x="791" y="467" width="5.62" height="9" rx="3" fill="#506562"/>
+<text x="32" y="512" font-size="17" fill="#506562" font-weight="500" text-anchor="start">One earlier search changes per matched pair. Every action and product choice must pass.</text>
+</g></svg>

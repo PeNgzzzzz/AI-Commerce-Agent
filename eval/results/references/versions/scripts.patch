@@ -1,0 +1,78 @@
+--- a/scripts/check_journey_decisions.py
++++ b/scripts/check_journey_decisions.py
+@@ -28 +28 @@
+-CONTROLS = ("repeat", "hide-topics", "hide-message", "without-program", "rules")
++CONTROLS = ("repeat", "hide-topics", "hide-message", "rules")
+@@ -77,4 +76,0 @@
+-        if arm == "without-program":
+-            if not model.context.programs:
+-                raise ValueError("No request classifier to remove")
+-            stack.enter_context(patch.object(model.context, "programs", ()))
+@@ -234,3 +230 @@
+-                    "the saved filters and literal request in both controls. Without-program removes only the "
+-                    "new classifier for locations and operations. Qwen, the other classifiers, the service and "
+-                    "the saved history remain unchanged. The local rules control has no Qwen proposal. "
++                    "the saved filters and literal request in both controls. The local rules control has no Qwen proposal. "
+@@ -240,2 +234,2 @@
+-                    "Run `make check-itinerary-decisions` to repeat the live experiment. "
+-                    "Use `make verify-itineraries` to regrade the [recorded observations](decisions.jsonl.gz)."
++                    "Run `make check-reference-decisions` to repeat the live experiment. "
++                    "Use `make verify-references` to regrade the [recorded observations](decisions.jsonl.gz)."
+@@ -295 +289 @@
+-        replay_module("references", "scripts.check_journey_decisions", "--previous")
++        replay_module("renewals", "scripts.check_journey_decisions", "--previous")
+--- a/scripts/plot_renewals.py
++++ b/scripts/plot_renewals.py
+@@ -26 +26 @@
+-            ("Previous policy", runs["references"], BLUE),
++            ("Previous policy", runs["renewals"], BLUE),
+@@ -28,2 +28,2 @@
+-            ("Full update", runs["itineraries"], GREEN),
+-            ("Without direction model", runs["no-direction"], SLATE),
++            ("Full update", runs["references"], GREEN),
++            ("Without retraining", runs["decoder"], SLATE),
+--- a/scripts/audit_renewal_memory.py
++++ b/scripts/audit_renewal_memory.py
+@@ -99,4 +98,0 @@
+-def singular(study):
+-    return "itinerary" if study == "itineraries" else study.removesuffix("s")
+-
+-
+@@ -106,6 +101,0 @@
+-    # Earlier reports are checked byte for byte with the original wording.
+-    scope = (
+-        "We check stored filters here. Choice criteria, positions and whole sessions are graded separately."
+-        if after == "itineraries"
+-        else "This check measures stored filters, not the choice criterion, card positions or correctness of the entire dialogue."
+-    )
+@@ -116,3 +106 @@
+-        for group, cells in audit(
+-            episodes, records, distances=after in {"references", "itineraries"}
+-        ).items():
++        for group, cells in audit(episodes, records, distances=after == "references").items():
+@@ -162 +150,2 @@
+-                    f"can result from a failed earlier search. {scope} The clean prefix subset "
++                    "can result from a failed earlier search. This check measures stored filters, not the choice "
++                    "criterion, card positions or correctness of the entire dialogue. The clean prefix subset "
+@@ -168 +157 @@
+-                    f"the table offline or `make check-{singular(after)}-memory` for a new replay."
++                    f"the table offline or `make check-{after.removesuffix('s')}-memory` for a new replay."
+@@ -178,3 +167 @@
+-    study = parser.add_mutually_exclusive_group()
+-    study.add_argument("--references", action="store_true", help="Use the page reference study")
+-    study.add_argument("--itineraries", action="store_true", help="Use the itinerary study")
++    parser.add_argument("--references", action="store_true", help="Use the page reference study")
+@@ -186,6 +173 @@
+-    if args.itineraries:
+-        before, after = "references", "itineraries"
+-    elif args.references:
+-        before, after = "renewals", "references"
+-    else:
+-        before, after = "journeys", "renewals"
++    before, after = ("renewals", "references") if args.references else ("journeys", "renewals")
+@@ -193 +175 @@
+-    tasks = chat.TASKS.with_name(singular(after) + "_tasks.jsonl")
++    tasks = chat.TASKS.with_name(after.removesuffix("s") + "_tasks.jsonl")
+@@ -209 +191 @@
+-        flags = ["--itineraries"] if args.itineraries else ["--references"] if args.references else []
++        flags = ["--references"] if args.references else []

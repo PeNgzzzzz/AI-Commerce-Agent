@@ -1,0 +1,56 @@
+--- a/scripts/check_discourse_decisions.py
++++ b/scripts/check_discourse_decisions.py
+@@ -3,0 +4 @@
++from contextlib import nullcontext
+@@ -4,0 +6 @@
++from unittest.mock import patch
+@@ -6 +8,40 @@
+-from eval import discourse
++import numpy as np
++
++from backend import grounding
++from backend.context_policy import ContextReadout
++from eval import discourse, pointers
++from eval.generalization import sha
++from scripts.check_pointer_decisions import evaluate
++
++ARMS = ("repeat", discourse.CONTROL, "without-recipient", "hide-topics", "hide-message", "rules")
++NOTE = (
++    "Old-weights restores the earlier request classifier and disables the new description and per-mention predictions. "
++    "Without-recipient disables only the latter. All other arrays and the service stay fixed."
++)
++
++
++def interventions():
++    path = pointers.ARCHIVE / "versions/review_policy.npz"
++    if sha(path) != pointers.chat.protocol(pointers.LATEST)["review_sha256"]:
++        raise ValueError("Wrong parent weights")
++    with np.load(path, allow_pickle=False) as old:
++        previous = ContextReadout._load_spans(
++            old, old["grounding.seeds"].tolist(), "grounding.", ("request",), grounding.TAGS
++        )
++    if not previous:
++        raise ValueError("Missing earlier role predictions")
++
++    def intervene(context, arm):
++        if not context.spans.get(2):
++            raise ValueError("Missing recipient weights")
++        if arm in (discourse.CONTROL, "without-recipient"):
++            heads = previous if arm == discourse.CONTROL else context.groundings
++            return patch.multiple(
++                context,
++                groundings=heads,
++                spans={**context.spans, 2: []},
++                descriptions=None if arm == discourse.CONTROL else context.descriptions,
++            )
++        return nullcontext()
++
++    return intervene
+@@ -15,6 +56 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(discourse.ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(discourse.LATEST, "scripts.check_discourse_decisions", *action)
++    evaluate(args, parser, discourse, ARMS, interventions() if args.record else None, NOTE)

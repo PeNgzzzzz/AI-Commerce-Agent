@@ -1,0 +1,12 @@
+--- a/scripts/check_clause_decisions.py
++++ b/scripts/check_clause_decisions.py
+@@ -8,0 +9 @@
++from scripts.check_pointer_decisions import evaluate
+@@ -32,6 +33 @@
+-    from eval.transfer_snapshot import replay_module
+-
+-    if args.record and args.record.resolve().is_relative_to(clauses.ARCHIVE.parent):
+-        parser.error("Choose an output path outside the archive")
+-    action = ["--record", str(args.record.resolve())] if args.record else ["--verify"]
+-    replay_module(clauses.LATEST, "scripts.check_clause_decisions", *action)
++    evaluate(args, parser, clauses, ARMS, intervene, NOTE)

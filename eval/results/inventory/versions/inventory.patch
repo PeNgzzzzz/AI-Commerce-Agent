@@ -23,6 +23,17 @@
 @@ -770 +759 @@
 -        comparison,
 +        lambda m: (" under " if m[2] in {"低", "少", "便宜"} else " over ") + m[1] + " ",
+--- a/backend/retrieval.py
++++ b/backend/retrieval.py
+@@ -396,3 +396,2 @@
+-    # Both entry points can resolve an alias even when its literal tokens
+-    # have no postings. Keep unplanned retrieval baselines unchanged.
+-    fill_category = mode == "text" and (use_rules or (use_filters and constraints is not None))
++    # A conversation can carry validated filters and a visual reference across turns.
++    planned_text = constraints is not None and mode == "text" and use_filters
+@@ -507 +506 @@
+-        fill_to=top_k if fill_category else 0,
++        fill_to=top_k if planned_text else 0,
 --- a/eval/inventory.py
 +++ b/eval/inventory.py
 @@ -31,0 +32 @@

@@ -106,6 +106,16 @@ class ConversationTests(unittest.TestCase):
         reply.raise_for_status()
         return reply.json()
 
+    def test_category_aliases_return_the_same_first_page_as_chat(self):
+        for alias, category in (("trainers", "sports_shoes"), ("joggers", "track_pants")):
+            with self.subTest(alias=alias):
+                direct = retrieve_products(query=alias, strategy="bm25-rules", top_k=3)
+                answer = self.send(alias, category)
+                self.assertEqual(len(direct), 3)
+                self.assertEqual({p["subcategory"] for p in direct}, {category})
+                self.assertEqual([p["id"] for p in direct], [p["id"] for p in answer["products"]])
+                self.assertFalse(retrieve_products(query=f"{alias} under $1", strategy="bm25-rules"))
+
     def test_shared_usage_cues_respect_filters_and_explicit_products(self):
         for message, category in (
             ("Something warm for my hands under $75", "gloves"),

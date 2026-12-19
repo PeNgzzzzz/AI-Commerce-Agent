@@ -393,8 +393,9 @@ def retrieve_products_debug(
     exclude_id = str(exclude_id) if exclude_id is not None else None
     index = get_lexical_index()
     use_filters = use_rules or strategy == "filtered"
-    # A conversation can carry validated filters and a visual reference across turns.
-    planned_text = constraints is not None and mode == "text" and use_filters
+    # Both entry points can resolve an alias even when its literal tokens
+    # have no postings. Keep unplanned retrieval baselines unchanged.
+    fill_category = mode == "text" and (use_rules or (use_filters and constraints is not None))
     if constraints is None:
         constraints = index.vocabulary.parse(raw) if use_filters else Constraints()
         # A standalone text search and the first chat turn share the same interpretation.
@@ -503,7 +504,7 @@ def retrieve_products_debug(
         exclude_id=exclude_id,
         cross_scores=cross_scores,
         reserved=reserved,
-        fill_to=top_k if planned_text else 0,
+        fill_to=top_k if fill_category else 0,
     )
     ranked = candidates
     policy = settings.personalization_policy if settings.enable_personalization else "off"

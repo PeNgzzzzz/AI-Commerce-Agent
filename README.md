@@ -43,7 +43,7 @@ In [`ski-chalet`](eval/inventory_tasks.jsonl), a shopper wants in-stock gloves b
 
 The evaluated planner passed **648/734 turns**, up from **638/734** on the same scripts. It completed **11/16** short conversations, **9/16** medium ones and **3/16** lasting 23–31 turns. Every turn has to pass. One of the three gains came from correctly allowing sold-out items. The other two corrected the order of items without changing the final choice. All 20 previous successes were retained (two-sided sign test, `p = 0.25`).
 
-These scores predate a fix for negated Chinese price comparisons such as “不能比75美元贵” (at most $75). The [price tests](tests/test_decisions.py) cover the fix. The replay commands restore the [original implementation](eval/results/inventory/versions/inventory.patch) in a temporary directory so the published scores remain reproducible.
+These scores predate two fixes. The agent now handles negated Chinese price comparisons such as “不能比75美元贵” (at most $75), and direct searches for category aliases such as “trainers” use the same fallback as chat. [Regression tests](tests/test_decisions.py) cover both cases. The replay commands restore the [original implementation](eval/results/inventory/versions/inventory.patch) in a temporary directory so the published scores remain reproducible.
 
 ![Complete conversations overall, after filter changes and over 23–31 turns](eval/results/inventory/completion.svg)
 

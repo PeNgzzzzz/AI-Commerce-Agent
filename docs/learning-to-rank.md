@@ -74,4 +74,4 @@ make dev-ltr
 
 - `backend/.artifacts/ltr/` holds the native model, manifest, numeric training snapshot, extra query records and development predictions.
 - `backend/.artifacts/eval/` holds generated reports, the full test JSON and compact replay file. Append `REPORT_DIR=eval/results` to the training and evaluation commands to regenerate the checked-in evidence.
-- `make dev-local` uses rules by default. `make dev-ltr` selects the guarded policy. `make dev-ltr LTR_SERVING=ltr` selects unrestricted learned scoring. The local CLIP model and pool size must match the model manifest. Retrain after changing the feature schema or indexes.
+- `make dev-local` uses the rule-based ranker. `make dev-ltr` selects guarded ranking. [Text planning](model-policy.md) is configured separately. `make dev-ltr LTR_SERVING=ltr` selects unrestricted learned scoring. The local CLIP model and pool size must match the model manifest. Retrain after changing the feature schema or indexes.

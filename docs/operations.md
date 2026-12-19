@@ -43,6 +43,8 @@ The [Redis store](../backend/shared_session.py) watches a key derived from the s
 
 The [conversation codec](../backend/dialogue.py) stores visible IDs and match diagnostics. Each replica restores product fields from its own matching catalog. It validates the catalog digest and CLIP model identity. A photo refinement uses a float32 vector after the uploaded file is removed. The Redis document still contains user text, model replies and shopping preferences. Keep it private. The demo uses random session identifiers and has no account authentication. Public use would require access control, protected transport and an explicit data-retention policy.
 
+The [topic history](model-policy.md#transferring-filters-between-categories) shares this transaction and expires with the session. Each of the four earlier searches holds hard constraints, a flag for an unfinished price edit and up to two decision criteria. A flagged saved search cannot supply an old limit. Older snapshots with a pending budget question and no flag on the active search require a new price before that budget can be copied. The service validates saved categories, bounds and page references when a worker loads the session. Reopening a search retrieves a new page from the catalog.
+
 | Symptom | Meaning and recovery |
 |---|---|
 | `context-sync` response | The client's acknowledged turn is stale. Show the returned list before interpreting another reference. |
@@ -63,11 +65,62 @@ make test-redis
 make test-all
 make check-replicas check-replicas-ltr
 make check-bundle-replicas
+# With the pinned Qwen weights from make download-planner
+make test-policy-redis
+make check-topic-replicas
+make check-triple-replicas
+make check-interruption-replicas
+make check-return-replicas
+make check-revisit-replicas
+make check-binding-replicas
+make check-limit-replicas
+make check-interval-replicas
+make check-review-replicas
+make check-transition-replicas
+make check-boundary-replicas
+make check-reopen-replicas
+make check-navigation-replicas
+make check-journey-replicas
+make check-renewal-replicas
+make check-reference-replicas
+make check-itinerary-replicas
+make check-pointer-replicas
+make check-discourse-replicas
+make check-conditions-replicas
+make check-clauses-replicas
+make check-evidence-replicas
+make check-inventory-replicas
 ```
+
+Run `make -j1 check-inventory-replicas` to check 734 main requests, 768 long-history requests, 370 category-switch requests and 240 price and availability requests from [the current study](../eval/results/inventory/README.md). The two workers alternate requests within each session. They share Redis. Each response and plan must agree with the single-worker recording.
+
+Run `make -j1 check-evidence-replicas` to check 734 main requests, 768 long-history requests, 370 category-switch requests and 240 price and availability requests from [the evidence study](../eval/results/evidence/README.md). The alternating workers share Redis. The check compares both plans and responses with the saved single-worker recording.
+
+Run `make -j1 check-clauses-replicas` to replay 734 main requests, 768 paired-history turns, 370 category-switch turns and 240 price and availability turns from [the clauses study](../eval/results/clauses/README.md). Only one replica serves a turn at a time. The test checks reproducibility against both correct and incorrect archived decisions.
+
+Run `make -j1 check-conditions-replicas` to compare two alternating API workers against the [conditions recording](../eval/results/conditions/README.md). They use a private Redis socket and process one turn at a time. The check covers 734 main requests, 768 turns in paired histories, 370 turns involving an implicit product change and 240 turns varying price and stock independently. It checks agreement with the archived decisions, including incorrect ones.
+
+Run `make -j1 check-discourse-replicas` for three panels with two alternating API workers and a private Redis socket. They replay the 734 main requests, 768 turns from paired histories and 370 turns from the implicit product test. Both workers keep only one exchange of raw dialogue. [The recorded replies](../eval/results/discourse/README.md) are the reference, including any errors. `make -j1 verify-discourse` checks the archived observations and `make -j1 eval-discourse` runs services sequentially.
+
+Run `make -j1 check-pointer-replicas` to alternate 734 requests between two API processes with a shared private Redis socket. The live replay checks that the plans, visible products and selected positions match the recordings, including any misses. `make -j1 verify-pointers` regrades [the pointers conversations](../eval/results/pointers/README.md) and the [interventions](../eval/results/pointers/decisions.md). The six services in `make -j1 eval-pointers` run sequentially.
+
+Run `make -j1 check-itinerary-replicas` for the [previous set of 48 conversations](../eval/results/itineraries/README.md). Two API processes alternate requests against one private Redis socket. Only the most recent exchange is retained as raw text. This check compares 734 responses to the recordings, including any wrong answers. Use `make -j1 verify-itineraries` to grade task success. The seven services in `make -j1 eval-itineraries` run one at a time.
+
+Use `make -j1 check-reference-replicas` to alternate [48 sessions](../eval/results/references/README.md) across two local Qwen workers with private Redis and a single exchange of raw dialogue. The test compares all 728 turns with the archived service, including incorrect decisions. Use `make -j1 verify-references` for task success and the checks on saved filters.
+
+To check [category returns after a change of criteria](../eval/results/renewals/README.md), run `make check-renewal-replicas`. It interleaves sessions between two processes with one exchange of raw dialogue in Redis. Both workers reproduced all 698 recorded turns across 48 interleaved sessions, including errors. The temporary Redis instance uses a private Unix socket and exits after the check. Use `make verify-renewals` to check task success separately. The earlier [journeys study](../eval/results/journeys/README.md) has its own frozen service and replica check.
+
+On a shared machine, run the heavy targets in sequence. For example, `make -j1 train-review eval-inventory REPORT_DIR=backend/.artifacts/run-1` finishes training before it starts inference. Use a fresh directory. The study runs one service at a time and limits its numerical libraries to one thread. Replica tests require two copies of the model and indexes. They send one request at a time.
 
 The [replica test](../eval/check_replicas.py) starts two independent Uvicorn processes with local inference. Requests from each shopper alternate between the processes. A reset in one process must immediately clear the other process's view. The [rules trace](../eval/results/replicas-rules.json) and [guarded LambdaMART trace](../eval/results/replicas-ltr.json) each passed **26/26 dialogues, 84/84 turns and 23/23 reference checks**. These are scripted scenarios using simulated catalog fields.
 
 With guarded LambdaMART, `make check-bundle-replicas` also reproduced all [48 shopping-list dialogues](../eval/results/bundle-replay.md) across those two processes. It compares 480 alternating responses with the single-process trace, including stale unlock attempts, failed cap changes and rollback. The two processes share Redis and load their own retrieval indexes.
+
+The [Qwen test](../tests/test_context_topics.py) alternates one English and one Chinese dialogue between two real API processes with guarded LambdaMART. Each runs for 14 turns. The test confines the transcript to the latest exchange and checks the stored length in Redis. It verifies the earlier category's filters and both the initial and most recent criteria after a return. The final choice is checked against catalog prices on the restored page. These cases are integration tests used during development.
+
+A separate bilingual test in the [same file](../tests/test_context_topics.py) checks the four-search capacity. It swaps just the first two of six searches. The last 16 turns and the request on turn 25 are identical. In one ordering, belts are the oldest saved category and the service restores the exclusive $128 maximum, in-stock filter and both decision criteria. In the other, belts have expired from the list. The agent must ask for clarification and leave the active category and the saved searches intact.
+
+An earlier [long-session replay](../scripts/check_topic_replicas.py) covered 608 conversations of 12 or more turns. These include 76 from the [main sample](../eval/results/retention/README.md), 68 from [the 17-pair test](../eval/results/retention/pairs/README.md), 48 from the [three-category contrasts](../eval/results/roles/README.md), 32 from the [budget source contrasts](../eval/results/roles/sources.md), 192 from the [four endings](../eval/results/filters/README.md) and 192 from the [unseen triples](../eval/results/triples/README.md). It reverses session order within each group, interleaves the shoppers and switches workers after each request. Redis retains at most one raw exchange per shopper. After applying explicit session controls, the test compares decision state, proposals, tools, visible IDs, returned products and filters with the same build's single-process recording. Both processes reproduced all 8,200 turns for that version. Task completion is graded separately.
 
 ## Latency experiment
 
